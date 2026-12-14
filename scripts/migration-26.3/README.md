@@ -1,0 +1,48 @@
+# 26.3 migration tools
+
+The installed server target is still **26.2** until the protocol, catalog and
+world-admission gates pass. These tools stage genuine 26.3 data separately.
+They never rename 26.2 fixtures or rewrite player worlds.
+
+Run native work through `scripts/run_generation_check.py`. Outputs must be new
+paths under `target/`; failed attempts remain available for inspection.
+
+```powershell
+python -B scripts/run_generation_check.py prepare-26_3 -- python -B scripts/migration-26.3/prepare.py --output target/prepare-26_3 --restore-java
+python -B scripts/run_generation_check.py core-26_3 -- python -B scripts/migration-26.3/core.py --preparation target/prepare-26_3/results.json --output target/core-26_3
+python -B scripts/run_generation_check.py core-26_2 -- python -B scripts/migration-26.3/core.py --preparation target/prepare-26_3/results.json --version 26.2 --output target/core-26_2
+python -B scripts/run_generation_check.py project-26_3 -- python -B scripts/migration-26.3/project.py --preparation target/prepare-26_3/results.json --core target/core-26_3 --output target/project-26_3
+python -B scripts/run_generation_check.py audit-26_3 -- python -B scripts/migration-26.3/audit.py --preparation target/prepare-26_3/results.json --before target/core-26_2 --after target/core-26_3 --projection target/project-26_3 --output target/audit-26_3.json
+python -B -m unittest discover -s scripts/migration-26.3 -p 'test_*.py'
+```
+
+Reuse a successful preparation for subsequent captures. Libraries shared by both
+releases are installed once, addressed by SHA-256. `prepare.py` verifies Mojang's
+metadata and bundle SHA-1/size, inner bundle SHA-256 manifests, the pinned inner
+server identity, and private-world membership/content before and after.
+
+`core.py` preserves helper sources, commands, logs, native registry output and
+datagen reports. The 26.3 loader uses `fullResources()` with `SERVER_DATA` and
+`WORLD_REGISTRIES`; `asResourceManager()` is a client-resource view in this release.
+The API adaptation was cross-checked against the pinned Tuff worldgen probe and
+the native class bytecode. The prior 26.2 helper remains unchanged.
+
+`project.py` cross-checks block identities through two native paths, builds the
+complete name/property-based state mapping, and stages Rust constants, registry
+and density data. Missing states are explicit; numeric IDs are never used as
+cross-version identities. `audit.py` compares native packet-ID inventories.
+An unchanged packet ID is **not** evidence of an unchanged codec.
+
+## Build retention
+
+`build_check.py` checks the current workspace and saves the server, benchmark,
+test counts, source/private hashes and compressed sources without an expanded
+copy. `compare_cache.py` builds the pinned baseline in the same Cargo target
+directory, then alternates ten pairs of fresh processes. Its benchmark uses
+ordered FEATURES requests and also hashes neighbours after subsequent writes.
+This is an internal same-schema comparison, not native parity or TCP throughput.
+
+After successful checks, `cleanup.py --candidate ... --comparison ... --output ...`
+removes only `target/build` and the comparison's verified expanded baseline.
+Server/benchmark executables, source archives, native artifacts, raw results,
+commands and logs are retained. Failed gates block cleanup.

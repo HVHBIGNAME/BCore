@@ -193,6 +193,10 @@ fn sculk_entity_defaults_keep_typed_nbt_and_survive_compatible_writes() {
 }
 
 fn converted_neighbour() -> FeatureRegion {
+    converted_neighbours([(0, 0)].into())
+}
+
+fn converted_neighbours(converted: BTreeSet<(i32, i32)>) -> FeatureRegion {
     let source = ChunkPos::new(-1, 0);
     let mut region = FeatureRegion::shared(WorldGenerator::new(0));
     let chunk = region.owned_chunk_mut(ChunkPos::new(0, 0));
@@ -221,7 +225,7 @@ fn converted_neighbour() -> FeatureRegion {
         .map(|pos| ((pos.x, pos.z), step.direct.at(source, pos).unwrap()))
         .collect();
     // Conversion admission is independent of available/requested coverage.
-    region.begin_source_with_levels(source, ChunkStatus::Features, available, [(0, 0)].into());
+    region.begin_source_with_levels(source, ChunkStatus::Features, available, converted);
     region
 }
 
@@ -428,14 +432,10 @@ fn full_review_read_only_noops_still_enforce_direct_read_dependencies() {
     use crate::tree::standing::StandingTreeWorld;
     use std::panic::{catch_unwind, AssertUnwindSafe};
 
-    let mut region = converted_neighbour();
     let owner = ChunkPos::new(0, 0);
     let far = ChunkPos::new(9, 0);
+    let mut region = converted_neighbours([(owner.x, owner.z), (far.x, far.z)].into());
     region.owned_chunk_mut(far);
-    let RegionAccess::Source { converted, .. } = &mut region.access else {
-        panic!("source guard");
-    };
-    converted.insert((far.x, far.z));
     let before = region.owned_chunk_ref(owner).unwrap().clone();
     let far_before = region.owned_chunk_ref(far).unwrap().clone();
     let pos = (far.x * 16, 80, 1);
@@ -459,4 +459,311 @@ fn full_review_read_only_noops_still_enforce_direct_read_dependencies() {
     assert_eq!(region.tree_effects, effects);
     assert_eq!(*region.owned_chunk_ref(owner).unwrap(), before);
     assert_eq!(*region.owned_chunk_ref(far).unwrap(), far_before);
+}
+
+fn access_positions(source: ChunkPos, status: ChunkStatus) -> Vec<ChunkPos> {
+    let radius = ChunkPyramid::Generation.step(status).direct.radius() as i32 + 1;
+    let mut positions = Vec::new();
+    for dx in -radius..=radius {
+        for dz in -radius..=radius {
+            if let (Some(x), Some(z)) = (source.x.checked_add(dx), source.z.checked_add(dz)) {
+                positions.push(ChunkPos::new(x, z));
+            }
+        }
+    }
+    positions.extend([
+        ChunkPos::new(i32::MIN, i32::MIN),
+        ChunkPos::new(i32::MIN, i32::MAX),
+        ChunkPos::new(i32::MAX, i32::MIN),
+        ChunkPos::new(i32::MAX, i32::MAX),
+    ]);
+    positions.sort_by_key(|pos| (pos.x, pos.z));
+    positions.dedup();
+    positions
+}
+
+fn mixed_availability(positions: &[ChunkPos]) -> BTreeMap<(i32, i32), ChunkStatus> {
+    positions
+        .iter()
+        .enumerate()
+        .filter_map(|(index, pos)| {
+            ChunkStatus::ALL
+                .get((index * 5 + 3) % (ChunkStatus::ALL.len() + 1))
+                .map(|&status| ((pos.x, pos.z), status))
+        })
+        .collect()
+}
+
+// Reference decisions use the original pyramid/map contract, not cache entries.
+fn assert_access_matches_source_maps(
+    region: &FeatureRegion,
+    source: ChunkPos,
+    status: ChunkStatus,
+    available: &BTreeMap<(i32, i32), ChunkStatus>,
+    converted: &BTreeSet<(i32, i32)>,
+    positions: &[ChunkPos],
+) {
+    let step = ChunkPyramid::Generation.step(status);
+    for &destination in positions {
+        let key = (destination.x, destination.z);
+        let allowed = step.direct.at(source, destination);
+        let actual = available.get(&key).copied();
+        for requested in ChunkStatus::ALL {
+            let expected = if allowed.is_some_and(|s| s >= requested)
+                && actual.is_some_and(|s| s >= requested)
+            {
+                Ok(())
+            } else {
+                Err(RegionError {
+                    destination,
+                    requested,
+                    allowed,
+                    available: actual,
+                })
+            };
+            assert_eq!(
+                region.check_access(destination, requested),
+                expected,
+                "source {source:?}, stage {status:?}, destination {destination:?}, request {requested:?}"
+            );
+        }
+        assert_eq!(
+            region.is_read_only(destination),
+            converted.contains(&key),
+            "source {source:?}, stage {status:?}, destination {destination:?}"
+        );
+        let distance = source
+            .x
+            .abs_diff(destination.x)
+            .max(source.z.abs_diff(destination.z));
+        let writable = !converted.contains(&key)
+            && step.block_state_write_radius >= 0
+            && distance <= step.block_state_write_radius as u32
+            && actual.is_some_and(|s| allowed.is_some_and(|required| s >= required));
+        for local in [0, 15] {
+            let x = destination
+                .x
+                .checked_mul(16)
+                .and_then(|x| x.checked_add(local));
+            let z = destination
+                .z
+                .checked_mul(16)
+                .and_then(|z| z.checked_add(local));
+            let (Some(x), Some(z)) = (x, z) else {
+                continue;
+            };
+            for y in [i32::MIN, MIN_Y - 1, MIN_Y, 64, MAX_Y, MAX_Y + 1, i32::MAX] {
+                assert_eq!(
+                    region.can_write_feature((x, y, z)),
+                    writable && (MIN_Y..=MAX_Y).contains(&y),
+                    "source {source:?}, stage {status:?}, block {:?}",
+                    (x, y, z)
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn dense_access_metadata_matches_every_stage_and_available_status() {
+    let mut region = FeatureRegion::shared(WorldGenerator::new(1234));
+    for source in [ChunkPos::new(-2, 3), ChunkPos::new(5, -11)] {
+        for status in ChunkStatus::ALL {
+            let positions = access_positions(source, status);
+            let mut cases = vec![BTreeMap::new()];
+            for actual in ChunkStatus::ALL {
+                cases.push(positions.iter().map(|p| ((p.x, p.z), actual)).collect());
+            }
+            cases.push(mixed_availability(&positions));
+            let conversions = [
+                BTreeSet::new(),
+                positions.iter().step_by(2).map(|p| (p.x, p.z)).collect(),
+                positions.iter().map(|p| (p.x, p.z)).collect(),
+            ];
+            for available in cases {
+                for converted in &conversions {
+                    region.begin_source_with_levels(
+                        source,
+                        status,
+                        available.clone(),
+                        converted.clone(),
+                    );
+                    assert_access_matches_source_maps(
+                        &region, source, status, &available, converted, &positions,
+                    );
+                    region.end_source();
+                }
+            }
+        }
+    }
+    assert!(region.chunks.borrow().is_empty());
+    assert_eq!(region.tree_effects, Default::default());
+    assert!(region.light_updates.is_empty());
+}
+
+#[test]
+fn dense_access_metadata_clips_extreme_windows_without_coordinate_aliasing() {
+    let mut region = FeatureRegion::shared(WorldGenerator::new(0));
+    for source in [
+        ChunkPos::new(i32::MIN, i32::MIN),
+        ChunkPos::new(i32::MIN, i32::MAX),
+        ChunkPos::new(i32::MAX, i32::MIN),
+        ChunkPos::new(i32::MAX, i32::MAX),
+        ChunkPos::new(i32::MIN + 4, -3),
+        ChunkPos::new(-3, i32::MAX - 4),
+        ChunkPos::new(i32::MIN >> 4, i32::MAX >> 4),
+        ChunkPos::new(i32::MAX >> 4, i32::MIN >> 4),
+    ] {
+        for status in ChunkStatus::ALL {
+            let positions = access_positions(source, status);
+            let full = positions
+                .iter()
+                .map(|p| ((p.x, p.z), ChunkStatus::Full))
+                .collect();
+            let converted: BTreeSet<_> = positions.iter().step_by(3).map(|p| (p.x, p.z)).collect();
+            for available in [full, mixed_availability(&positions)] {
+                region.begin_source_with_levels(
+                    source,
+                    status,
+                    available.clone(),
+                    converted.clone(),
+                );
+                assert_access_matches_source_maps(
+                    &region, source, status, &available, &converted, &positions,
+                );
+                region.end_source();
+            }
+        }
+    }
+    assert!(region.chunks.borrow().is_empty());
+}
+
+#[test]
+fn dense_access_metadata_source_changes_preserve_canonical_storage_and_effects() {
+    use crate::block_entity::PendingBlockEntity;
+    use crate::generated_entity::GeneratedEntity;
+
+    let owner = ChunkPos::new(0, 0);
+    let source = ChunkPos::new(-1, 0);
+    let mut region = FeatureRegion::shared(WorldGenerator::new(0));
+    let chunk = region.owned_chunk_mut(owner);
+    assert!(chunk.set(1, 80, 1, block::BEE_NEST));
+    assert!(chunk.set_block_entity(
+        1,
+        80,
+        1,
+        BlockEntity::Beehive {
+            ticks_in_hive: vec![97]
+        }
+    ));
+    assert!(chunk.set(2, 80, 1, block::BEE_NEST));
+    assert!(chunk.set_pending_block_entity(2, 80, 1, PendingBlockEntity::dummy((2, 80, 1))));
+    chunk.postprocessing.extend([(8, 80, 8), (8, 80, 8)]);
+    let request = TickRequest {
+        block_pos: [8, 80, 8],
+        target: TickTarget::Fluid(2),
+        delay: -7,
+    };
+    assert!(chunk.add_tick_request(request));
+    assert!(chunk.add_tick_request(request));
+    chunk.entities.push(GeneratedEntity::ChestMinecart {
+        block_pos: [8, 80, 8],
+        loot_seed: 12,
+    });
+    region
+        .tree_effects
+        .beehives
+        .insert((1, 80, 1), vec![97, -7]);
+    region.tree_effects.tick_requests.push([8, 80, 8, 2, -9, 1]);
+    region.light_updates.push(((1, 80, 1), block::BEE_NEST));
+    let retained = region.owned_chunk(owner).unwrap();
+    let before = retained.as_ref().clone();
+    let owners = Arc::strong_count(&retained);
+    let effects = region.tree_effects.clone();
+    let light_updates = region.light_updates.clone();
+
+    for (source, status, actual, converted) in [
+        (
+            source,
+            ChunkStatus::Features,
+            Some(ChunkStatus::Carvers),
+            true,
+        ),
+        (
+            source,
+            ChunkStatus::Features,
+            Some(ChunkStatus::Carvers),
+            false,
+        ),
+        (owner, ChunkStatus::Surface, Some(ChunkStatus::Noise), false),
+        (
+            ChunkPos::new(12, -9),
+            ChunkStatus::Features,
+            Some(ChunkStatus::Full),
+            true,
+        ),
+        (source, ChunkStatus::Features, None, false),
+        (
+            source,
+            ChunkStatus::Features,
+            Some(ChunkStatus::StructureStarts),
+            false,
+        ),
+    ] {
+        let available: BTreeMap<_, _> = actual
+            .into_iter()
+            .map(|status| ((owner.x, owner.z), status))
+            .collect();
+        let converted: BTreeSet<_> = if converted {
+            [(owner.x, owner.z)].into()
+        } else {
+            BTreeSet::new()
+        };
+        region.begin_source_with_levels(source, status, available.clone(), converted.clone());
+        assert_access_matches_source_maps(
+            &region,
+            source,
+            status,
+            &available,
+            &converted,
+            &[owner],
+        );
+        assert_eq!(
+            Arc::strong_count(&retained),
+            owners,
+            "metadata must not retain chunk snapshots"
+        );
+        region.end_source();
+        assert_eq!(
+            region.check_access(owner, ChunkStatus::Empty),
+            Err(RegionError {
+                destination: owner,
+                requested: ChunkStatus::Empty,
+                allowed: None,
+                available: None,
+            })
+        );
+        assert!(!region.is_read_only(owner));
+        assert!(!region.can_write_feature((8, 80, 8)));
+        let chunks = region.chunks.borrow();
+        assert_eq!(chunks.len(), 1);
+        assert!(Arc::ptr_eq(&chunks[&(owner.x, owner.z)], &retained));
+        assert_eq!(chunks[&(owner.x, owner.z)].as_ref(), &before);
+        assert_eq!(region.tree_effects, effects);
+        assert_eq!(region.light_updates, light_updates);
+        assert_eq!(Arc::strong_count(&retained), owners);
+    }
+}
+
+#[test]
+#[should_panic(expected = "source dependency radius exceeds metadata cache limit")]
+fn dense_access_metadata_rejects_a_dependency_window_larger_than_its_bound() {
+    let mut step = ChunkPyramid::Generation.step(ChunkStatus::Features).clone();
+    step.direct.by_radius.resize(10, ChunkStatus::Empty);
+    AccessCache::new(
+        ChunkPos::new(0, 0),
+        &step,
+        &BTreeMap::new(),
+        &BTreeSet::new(),
+    );
 }

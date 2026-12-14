@@ -4,6 +4,13 @@ The README and project site use versioned JSON evidence from this directory.
 Charts are rendered locally with `python scripts/render_readme.py`; `--check`
 verifies that the committed SVGs still match the data.
 
+- `migration-26_3-preparation-2026-11-09.json`: authenticated 26.3 / 777 / 5023
+  native registries/datagen, 35,723 states, 32,339 renumbered existing states and
+  137 packet-inventory changes. Runtime is still 26.2. Cache candidate:
+  **949 / 0 / 4**, ten exact-output pairs; mixed timings, median 1.012527×,
+  **no established throughput gain**. Includes retained binary/archive identities
+  and 7.73 GiB rebuildable-output cleanup. [Report](../migration-26.3-2026-11-09.md).
+
 - `creative-flight-validation-2026-10-27.json`: **945 / 0 / 4**, 72 suites,
   871 unchanged source inputs, 5070 protected world/operator files, 233 focused tests.
   Eight accepted TCP flight sessions: **2522 samples / 0 missing-current**, nearest

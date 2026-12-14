@@ -17,6 +17,12 @@ BCore is an **independent implementation** (not a fork) aiming for vanilla parit
 
 > **Status: alpha, vanilla parity incomplete.** Offline login, chunk streaming, chat, commands and persistence are implemented. Current work targets generation parity and responsive gameplay. See the [implementation tracker](https://HVHBIGNAME.github.io/BCore/) and [measured parity report](docs/parity-report.md).
 
+[26.3 migration work](docs/migration-26.3-2026-11-09.md) has authenticated protocol
+777 / data 5023 artifacts and staged their native registries. Runtime activation,
+catalog/codec migration and client validation are still pending; the currently
+supported server version remains 26.2. The report also records the pinned
+SteelMC, Horizon and Tuff implementation references.
+
 The [26.2 migration checkpoint](docs/migration-26.2.md) includes **886 passing
 workspace release tests**, native decoding of **1,179 BCore frames / 127 terrain
 packets**, reconnect/process-session checks and a saved-block edit observed after
@@ -43,7 +49,7 @@ place/break actions** with saved readback. The report retains latency tails,
 delivery-rate tradeoffs and the exact before/after BCore workload.
 
 [Creative-flight chunk delivery](docs/creative-flight-2026-10-27.md) adds refreshable
-view demand and movement-ahead admission. The latest checkpoint is **945 passed /
+view demand and movement-ahead admission. That flight checkpoint is **945 passed /
 0 failed / 4 ignored**. Across eight frozen TCP trajectories, **2522 samples** have
 the current and nearest 3×3 chunks loaded. Fresh-flight median forward margin is
 **88 blocks**, versus **16/24/24** before; the 60-second check stays at least **80

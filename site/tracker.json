@@ -1,9 +1,20 @@
 {
   "project": "BCore",
   "version": "0.7.0-alpha.1",
-  "updated": "2026-10-27",
+  "updated": "2026-11-09",
   "minecraft": "26.2",
   "protocol": 776,
+  "next_migration": {
+    "minecraft": "26.3",
+    "protocol": 777,
+    "data_version": 5023,
+    "status": "staged-not-active",
+    "native_block_states": 35723,
+    "renumbered_existing_states": 32339,
+    "unmapped_existing_states": 0,
+    "report": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/migration-26.3-2026-11-09.md",
+    "scope": "Official JAR and native registries/datagen verified; packet codecs, catalog migration and client/runtime activation are pending. Current supported version remains 26.2."
+  },
   "maintenance": {
     "removed_bytes": 20139506184,
     "verified_source_archives": 33,
@@ -156,6 +167,7 @@
     {
       "name": "Protocol & Networking",
       "items": [
+        { "name": "26.3 migration: native data staged; codecs and runtime pending", "status": "partial" },
         { "name": "Handshake", "status": "done" },
         { "name": "Server list ping (status)", "status": "done" },
         { "name": "Login (offline mode)", "status": "done" },

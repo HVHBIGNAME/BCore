@@ -7,10 +7,13 @@ use bcore_core::ChunkPos;
 
 use crate::block_entity::BlockEntity;
 use crate::feature_world::{FeatureError, FeatureHeightmap, FeatureWorld};
-use crate::generation::graph::{chessboard_distance, ChunkPyramid, ChunkStatus};
+use crate::generation::graph::{ChunkPyramid, ChunkStatus};
 use crate::ore::OreWorld;
 use crate::tick_request::{TickRequest, TickTarget};
 use crate::{block, GeneratedChunk, WorldGenerator, MAX_Y, MIN_Y};
+
+mod access_cache;
+use access_cache::AccessCache;
 
 const UPDATE_KNOWN_SHAPE: i32 = 16;
 
@@ -109,6 +112,7 @@ enum RegionAccess {
         status: ChunkStatus,
         available: BTreeMap<(i32, i32), ChunkStatus>,
         converted: BTreeSet<(i32, i32)>,
+        cache: AccessCache,
     },
 }
 
@@ -262,11 +266,18 @@ impl FeatureRegion {
             matches!(self.access, RegionAccess::Inactive),
             "source writes already claimed"
         );
+        let cache = AccessCache::new(
+            source,
+            ChunkPyramid::Generation.step(status),
+            &available,
+            &converted,
+        );
         self.access = RegionAccess::Source {
             source,
             status,
             available,
             converted,
+            cache,
         };
     }
 
@@ -316,8 +327,15 @@ impl FeatureRegion {
     }
 
     fn is_read_only(&self, pos: ChunkPos) -> bool {
-        matches!(&self.access, RegionAccess::Source { converted, .. }
-            if converted.contains(&(pos.x, pos.z)))
+        match &self.access {
+            RegionAccess::Source {
+                converted, cache, ..
+            } => cache.get(pos).map_or_else(
+                || converted.contains(&(pos.x, pos.z)),
+                |entry| entry.converted,
+            ),
+            _ => false,
+        }
     }
 
     /// A worldgen lookup is logically a read but may instantiate pending proto
@@ -400,14 +418,18 @@ impl FeatureRegion {
                 source,
                 status,
                 available,
+                cache,
                 ..
-            } => (
-                ChunkPyramid::Generation
-                    .step(*status)
-                    .direct
-                    .at(*source, destination),
-                available.get(&(destination.x, destination.z)).copied(),
-            ),
+            } => match cache.get(destination) {
+                Some(entry) => (entry.allowed, entry.available),
+                None => (
+                    ChunkPyramid::Generation
+                        .step(*status)
+                        .direct
+                        .at(*source, destination),
+                    available.get(&(destination.x, destination.z)).copied(),
+                ),
+            },
         };
         if allowed.is_some_and(|s| s >= requested) && available.is_some_and(|s| s >= requested) {
             Ok(())
@@ -427,16 +449,17 @@ impl FeatureRegion {
         requested: ChunkStatus,
     ) -> Result<Ref<'_, GeneratedChunk>, RegionError> {
         self.check_access(pos, requested)?;
-        if !self.chunks.borrow().contains_key(&(pos.x, pos.z)) {
-            let chunk = match self.access {
-                #[cfg(test)]
-                RegionAccess::Fixture => crate::terrain_cache::get(self.generator, pos),
-                // A retained EMPTY/STARTS holder has no terrain. Never replace it
-                // with a fully carved chunk merely because a feature reads it.
-                _ => Arc::new(GeneratedChunk::new(pos)),
-            };
-            self.chunks.borrow_mut().insert((pos.x, pos.z), chunk);
+        if let Some(chunk) = self.owned_chunk_ref(pos) {
+            return Ok(chunk);
         }
+        let chunk = match self.access {
+            #[cfg(test)]
+            RegionAccess::Fixture => crate::terrain_cache::get(self.generator, pos),
+            // A retained EMPTY/STARTS holder has no terrain. Never replace it
+            // with a fully carved chunk merely because a feature reads it.
+            _ => Arc::new(GeneratedChunk::new(pos)),
+        };
+        self.chunks.borrow_mut().insert((pos.x, pos.z), chunk);
         Ok(Ref::map(self.chunks.borrow(), |chunks| {
             chunks[&(pos.x, pos.z)].as_ref()
         }))
@@ -847,32 +870,16 @@ impl FeatureWorld for FeatureRegion {
     }
 
     fn can_write_feature(&self, (x, y, z): (i32, i32, i32)) -> bool {
-        if !(MIN_Y..=MAX_Y).contains(&y) || self.is_read_only(ChunkPos::new(x >> 4, z >> 4)) {
+        if !(MIN_Y..=MAX_Y).contains(&y) {
             return false;
         }
         match &self.access {
             #[cfg(test)]
             RegionAccess::Fixture => true,
             RegionAccess::Inactive => false,
-            RegionAccess::Source {
-                source,
-                status,
-                available,
-                ..
-            } => {
-                let radius = ChunkPyramid::Generation
-                    .step(*status)
-                    .block_state_write_radius;
-                radius >= 0
-                    && chessboard_distance(*source, ChunkPos::new(x >> 4, z >> 4)) <= radius as u32
-                    && available.get(&(x >> 4, z >> 4)).is_some_and(|&actual| {
-                        ChunkPyramid::Generation
-                            .step(*status)
-                            .direct
-                            .at(*source, ChunkPos::new(x >> 4, z >> 4))
-                            .is_some_and(|required| actual >= required)
-                    })
-            }
+            RegionAccess::Source { cache, .. } => cache
+                .get(ChunkPos::new(x >> 4, z >> 4))
+                .is_some_and(|entry| entry.writable),
         }
     }
 

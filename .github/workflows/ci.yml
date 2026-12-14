@@ -38,4 +38,5 @@ jobs:
           python -B -m unittest discover -s scripts/benchmarks -p 'test_*.py'
           python -B -m unittest discover -s scripts/native-generation-reference -p 'test_*.py'
           python -B -m unittest discover -s scripts/migration-26.2 -p 'test_*.py'
+          python -B -m unittest discover -s scripts/migration-26.3 -p 'test_*.py'
           python -B scripts/render_readme.py --check
