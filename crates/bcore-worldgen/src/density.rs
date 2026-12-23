@@ -3,7 +3,7 @@
 use crate::fast_hash::FastMap;
 use crate::noise_perlin;
 use crate::simplex::NoiseRegistry;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
@@ -44,12 +44,8 @@ fn build_noise_registry(
     registry
 }
 
-thread_local! {
-    static USE_26_3_ASSETS: Cell<bool> = const { Cell::new(false) };
-}
-
-fn active_noise_registry() -> &'static NoiseRegistry {
-    if USE_26_3_ASSETS.with(Cell::get) {
+fn active_noise_registry(v26_3: bool) -> &'static NoiseRegistry {
+    if v26_3 {
         noise_registry_26_3()
     } else {
         noise_registry()
@@ -58,16 +54,11 @@ fn active_noise_registry() -> &'static NoiseRegistry {
 
 /// Evaluate a density function with the staged 26.3 assets/noise registry.
 pub fn evaluate_26_3(f: &DensityFunction, x: f64, y: f64, z: f64, ctx: &EvalContext) -> f64 {
-    struct Reset(bool);
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            USE_26_3_ASSETS.with(|flag| flag.set(self.0));
-        }
-    }
-    let previous = USE_26_3_ASSETS.with(Cell::get);
-    USE_26_3_ASSETS.with(|flag| flag.set(true));
-    let _reset = Reset(previous);
-    f.evaluate(x, y, z, ctx)
+    let ctx = EvalContext {
+        v26_3: true,
+        ..*ctx
+    };
+    f.evaluate(x, y, z, &ctx)
 }
 
 /// Resolve a router field through the same bundled/explicit datapack as worldgen.
@@ -251,6 +242,8 @@ pub enum EvaluationMode {
 pub struct EvalContext {
     pub seed: i64,
     pub mode: EvaluationMode,
+    /// Use the staged 26.3 noise schema/registry and asset bundle.
+    pub v26_3: bool,
     pub cell_width: i32,
     pub cell_height: i32,
     /// Inclusive quart X/Z bounds of NoiseChunk's precomputed FlatCache grid.
@@ -278,6 +271,7 @@ impl Default for EvalContext {
         Self {
             seed: 0,
             mode: EvaluationMode::NoiseChunk,
+            v26_3: false,
             cell_width: 4,
             cell_height: 8,
             flat_cache_bounds: None,
@@ -494,7 +488,7 @@ impl DensityFunction {
             }
             Self::Constant(v) => *v,
             Self::Noise { name, xz, y: ys } => {
-                active_noise_registry().sample(name, ctx.seed, x * xz, y * ys, z * xz)
+                active_noise_registry(ctx.v26_3).sample(name, ctx.seed, x * xz, y * ys, z * xz)
             }
             Self::Add(a, b) => a.evaluate(x, y, z, ctx) + b.evaluate(x, y, z, ctx),
             Self::Mul(a, b) => a.evaluate(x, y, z, ctx) * b.evaluate(x, y, z, ctx),
@@ -596,7 +590,7 @@ impl DensityFunction {
                 let sx = shift_x.evaluate(x, y, z, ctx);
                 let sy = shift_y.evaluate(x, y, z, ctx);
                 let sz = shift_z.evaluate(x, y, z, ctx);
-                active_noise_registry().sample(
+                active_noise_registry(ctx.v26_3).sample(
                     name,
                     ctx.seed,
                     x * xz + sx,
@@ -610,12 +604,14 @@ impl DensityFunction {
             Self::BlendAlpha(_) => blend_2d(ctx.blend_alpha, x, z),
             Self::ShiftA(name) => {
                 // `ShiftA.compute` = `compute(x, 0, z)`.
-                active_noise_registry().sample(name, ctx.seed, x * 0.25, 0., z * 0.25) * 4.0
+                active_noise_registry(ctx.v26_3).sample(name, ctx.seed, x * 0.25, 0., z * 0.25)
+                    * 4.0
             }
             Self::ShiftB(name) => {
                 // `ShiftB.compute` = `compute(z, x, 0)` — the x/z arguments are
                 // swapped relative to ShiftA.
-                active_noise_registry().sample(name, ctx.seed, z * 0.25, x * 0.25, 0.) * 4.0
+                active_noise_registry(ctx.v26_3).sample(name, ctx.seed, z * 0.25, x * 0.25, 0.)
+                    * 4.0
             }
             Self::WeirdScaledSampler {
                 input,
@@ -624,7 +620,7 @@ impl DensityFunction {
             } => {
                 let scale = rarity_mapper.scale(input.evaluate(x, y, z, ctx));
                 scale
-                    * active_noise_registry()
+                    * active_noise_registry(ctx.v26_3)
                         .sample(noise, ctx.seed, x / scale, y / scale, z / scale)
                         .abs()
             }
@@ -1292,7 +1288,12 @@ fn parse_value(v: &J, parser: &mut FunctionParser<'_>) -> Result<DensityFunction
                 "minecraft:cache_all_in_cell" => DensityFunction::CacheAllInCell(Box::new(
                     parser.boxed(o.get("input").or_else(|| o.get("argument")))?,
                 )),
-                "minecraft:flat_cache" | "minecraft:cache" => DensityFunction::FlatCache(Box::new(
+                "minecraft:flat_cache" => DensityFunction::FlatCache(Box::new(
+                    parser.boxed(o.get("input").or_else(|| o.get("argument")))?,
+                )),
+                // 26.3 unified `cache` is a 3D per-point sampler cache, not the
+                // legacy 2D quart-keyed `flat_cache`.
+                "minecraft:cache" => DensityFunction::CacheOnce(Box::new(
                     parser.boxed(o.get("input").or_else(|| o.get("argument")))?,
                 )),
                 "minecraft:blend_offset" => DensityFunction::BlendOffset(Box::new(
@@ -1723,6 +1724,7 @@ mod tests {
         let mut failures = Vec::new();
         for (field, expected_values) in expected {
             let function = parse_router_26_3("overworld", field).unwrap();
+            clear_density_caches();
             for (index, ((x, y, z), expected)) in
                 points.into_iter().zip(expected_values).enumerate()
             {

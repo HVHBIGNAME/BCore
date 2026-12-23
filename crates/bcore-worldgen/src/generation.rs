@@ -148,8 +148,19 @@ impl GenerationWorld {
         Self::with_spawn_inputs(seed, Arc::new(WorldSpawnInputs::default()))
     }
 
+    pub fn new_26_3(seed: i64) -> Self {
+        Self::with_spawn_inputs_26_3(seed, Arc::new(WorldSpawnInputs::default()))
+    }
+
     pub fn with_spawn_inputs(seed: i64, inputs: Arc<dyn SpawnInputs>) -> Self {
-        let generator = WorldGenerator::new(seed);
+        Self::with_generator(WorldGenerator::new(seed), inputs)
+    }
+
+    pub fn with_spawn_inputs_26_3(seed: i64, inputs: Arc<dyn SpawnInputs>) -> Self {
+        Self::with_generator(WorldGenerator::new_26_3(seed), inputs)
+    }
+
+    fn with_generator(generator: WorldGenerator, inputs: Arc<dyn SpawnInputs>) -> Self {
         let mut state = GenerationState::new(generator);
         state.spawn_inputs = inputs;
         Self {
@@ -476,7 +487,8 @@ impl GenerationState {
                 self.graph
                     .get_or_insert_with(|| {
                         Arc::new(
-                            crate::VanillaGraph::load()
+                            generator
+                                .graph()
                                 .expect("complete vanilla worldgen assets")
                                 .fork(),
                         )

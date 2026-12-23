@@ -149,7 +149,10 @@ def main():
         for name in sorted(archive.namelist()):
             if name.startswith(prefix) and name.endswith(".json"):
                 relative = name[len(prefix):]
-                if relative.split("/", 1)[0] in {"density_function", "noise", "noise_settings"}:
+                if relative.split("/", 1)[0] in {
+                    "density_function", "noise", "noise_settings",
+                    "material_rule", "material_condition",
+                }:
                     assets[relative] = json.loads(archive.read(name))
     assets["biome_registry.json"] = [r["key"] for r in identity["registries"]["BIOME"]]
     assets["biome_parameters/overworld.json"] = captured["parameters"]

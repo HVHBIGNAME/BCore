@@ -274,7 +274,22 @@ without replacing the 26.2 fixtures:
   staged graph exactly (`staged_26_3_biomes_match_native_reference`), with the
   native reference retained in `BiomeReference.java` / `run_biome_reference.py`.
 
-The active generation graph still defaults to the 26.2 bundle and remaps to
-26.3 at the chunk boundary. The 26.3 material-rule surface system and the
-active worldgen version switch remain the next migration steps; the staged
-26.3 graph keeps `surface_rule: None` until material rules are ported.
+The staged 26.3 graph now also parses the 26.3 material-rule tree (all 42
+`material_rule/*` assets, including `ore_vein`, `condition`, `sequence`,
+`bandlands`, anchor-based gradients and 3D noise thresholds) and exposes a
+`WorldgenVersion::V26_3` generator/`GenerationWorld::new_26_3` path. The 26.3
+world store path in `World::open` selects that generator, while default
+`WorldGenerator::new`/`GenerationWorld::new` remain 26.2 for historical tests.
+The 26.3 bundle now also carries the 42 material rules and 8 material
+conditions.
+
+A native 26.3 captured first-batch chunk set (9 chunks, 13,824 quart biome
+cells) matches the staged 26.3 worldgen biome-for-biome
+(`native_26_3_captured_chunk_biomes_match_staged_worldgen`). A diagnostic full
+chunk-state comparison against those native chunks shows exact agreement for
+the common terrain states (for example stone 24,233/24,233, diorite
+1,753/1,753, andesite 1,036/1,036, bedrock 743/743, copper ore 495/495 in one
+chunk), while the remaining differences are concentrated in 26.3 feature paths
+(sculk/glow lichen, ore vein variants and feature-driven cave edges) that are
+still being migrated. This is a terrain/biome checkpoint, not full 26.3 FULL
+chunk parity.

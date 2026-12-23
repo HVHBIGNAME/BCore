@@ -467,10 +467,19 @@ impl GeneratedChunk {
     }
 }
 
+/// Vanilla data/worldgen version selected for a generator instance.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum WorldgenVersion {
+    #[default]
+    V26_2,
+    V26_3,
+}
+
 /// Deterministic realistic-terrain generator.
 #[derive(Debug, Clone, Copy)]
 pub struct WorldGenerator {
     seed: i64,
+    version: WorldgenVersion,
 }
 
 /// Height and biome of one column, computed together.
@@ -511,14 +520,36 @@ const ORE_BANDS: [(u32, i32, i32, f64, f64); 6] = [
 const MAX_ORE_Y: i32 = 136;
 
 impl WorldGenerator {
-    /// A generator for the given world seed.
+    /// A generator for the given world seed (legacy 26.2 worldgen).
     pub fn new(seed: i64) -> Self {
-        Self { seed }
+        Self {
+            seed,
+            version: WorldgenVersion::V26_2,
+        }
+    }
+
+    /// A generator backed by the staged 26.3 assets and noise schema.
+    pub fn new_26_3(seed: i64) -> Self {
+        Self {
+            seed,
+            version: WorldgenVersion::V26_3,
+        }
     }
 
     /// The world seed this generator was built with.
     pub fn seed(self) -> i64 {
         self.seed
+    }
+
+    pub fn version(self) -> WorldgenVersion {
+        self.version
+    }
+
+    pub(crate) fn graph(self) -> Option<&'static VanillaGraph> {
+        match self.version {
+            WorldgenVersion::V26_2 => VanillaGraph::load(),
+            WorldgenVersion::V26_3 => VanillaGraph::load_26_3(),
+        }
     }
 
     /// Derive an independent noise seed for one generation channel.
@@ -792,10 +823,11 @@ impl WorldGenerator {
     /// Unzoomed biome query used by native structure-start admission.
     pub fn noise_biome_vanilla(self, [x, y, z]: [i32; 3]) -> biome::BiomeId {
         density::clear_density_caches();
-        let graph = VanillaGraph::load().expect("complete vanilla worldgen assets");
+        let graph = self.graph().expect("complete vanilla worldgen assets");
         let ctx = density::EvalContext {
             seed: self.seed,
             mode: density::EvaluationMode::Raw,
+            v26_3: self.version == WorldgenVersion::V26_3,
             ..Default::default()
         };
         let result =
@@ -830,9 +862,10 @@ impl WorldGenerator {
             _ => panic!("unsupported native base heightmap {kind:?}"),
         };
         density::clear_density_caches();
-        let graph = VanillaGraph::load().expect("complete vanilla worldgen assets");
+        let graph = self.graph().expect("complete vanilla worldgen assets");
         let ctx = density::EvalContext {
             seed: self.seed,
+            v26_3: self.version == WorldgenVersion::V26_3,
             ..Default::default()
         }
         .with_noise_bounds(x.div_euclid(4) * 4, z.div_euclid(4) * 4, 1);
@@ -967,7 +1000,8 @@ impl WorldGenerator {
     #[cfg(test)]
     pub(crate) fn generate_chunk_before_features(self, pos: ChunkPos) -> GeneratedChunk {
         let mut chunk = GeneratedChunk::new(pos);
-        let graph = VanillaGraph::load()
+        let graph = self
+            .graph()
             .expect("complete vanilla worldgen assets")
             .fork();
         self.generate_biomes(&mut chunk, &graph);
@@ -981,7 +1015,11 @@ impl WorldGenerator {
     /// worlds so adjacent requests share writes, source work and coverage.
     #[deprecated(note = "retain GenerationWorld and inspect GenerationResult::coverage")]
     pub fn generate_chunk_vanilla(self, pos: ChunkPos) -> GeneratedChunk {
-        GenerationWorld::new(self.seed)
+        let world = match self.version {
+            WorldgenVersion::V26_2 => GenerationWorld::new(self.seed),
+            WorldgenVersion::V26_3 => GenerationWorld::new_26_3(self.seed),
+        };
+        world
             .generate_chunk(pos)
             .expect("chunk generation failed")
             .chunk
@@ -1554,7 +1592,7 @@ impl VanillaGraph {
                 erosion: parse_router("erosion"),
                 weirdness: parse_router("ridges"),
                 depth: parse_router("depth"),
-                surface_rule: None,
+                surface_rule: surface_rules::load_material_rule_26_3("overworld").ok(),
             }),
         })
     }
@@ -1647,6 +1685,25 @@ mod tests {
     use super::*;
 
     const SEED: i64 = 1234;
+
+    #[test]
+    fn staged_26_3_terrain_runs_pre_feature_stages() {
+        let world = GenerationWorld::new_26_3(846692123413862008);
+        let result = world
+            .generate_to_status(ChunkPos::new(0, 0), generation::graph::ChunkStatus::Carvers)
+            .expect("staged 26.3 terrain to carvers");
+        assert!(result
+            .chunk
+            .states()
+            .iter()
+            .any(|&state| state == block::STONE));
+        assert!(result
+            .chunk
+            .states()
+            .iter()
+            .any(|&state| state == block::AIR));
+        assert!(result.chunk.noise_biomes.is_some());
+    }
 
     #[test]
     fn staged_26_3_biomes_match_native_reference() {

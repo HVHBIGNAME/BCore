@@ -63,7 +63,11 @@ impl<'a> Aquifer<'a> {
             seed,
             graph,
             random,
-            noises: density::noise_registry(),
+            noises: if graph.v26_3 {
+                density::noise_registry_26_3()
+            } else {
+                density::noise_registry()
+            },
             ctx,
             centers: FastMap::default(),
             statuses: FastMap::default(),

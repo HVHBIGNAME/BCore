@@ -15,9 +15,15 @@ impl Drop for DensityScope {
 }
 
 impl WorldGenerator {
+    #[allow(dead_code)]
     fn chunk_context(self, pos: crate::ChunkPos) -> density::EvalContext {
+        self.chunk_context_for(pos, false)
+    }
+
+    fn chunk_context_for(self, pos: crate::ChunkPos, v26_3: bool) -> density::EvalContext {
         density::EvalContext {
             seed: self.seed(),
+            v26_3,
             ..Default::default()
         }
         .with_noise_bounds(pos.x * 16, pos.z * 16, 4)
@@ -25,7 +31,7 @@ impl WorldGenerator {
 
     pub(crate) fn generate_biomes(self, chunk: &mut GeneratedChunk, graph: &VanillaGraph) {
         let _scope = DensityScope::new();
-        let ctx = self.chunk_context(chunk.pos);
+        let ctx = self.chunk_context_for(chunk.pos, graph.v26_3);
         let mut cells = vec![0; 1536];
         // ChunkAccess visits ascending sections; LevelChunkSection then visits
         // X/Y/Z. Climate.RTree retains the last winner on ties, so query order
@@ -67,7 +73,7 @@ impl WorldGenerator {
         beardifier: &crate::beardifier::Beardifier,
     ) {
         let _scope = DensityScope::new();
-        let ctx = self.chunk_context(chunk.pos);
+        let ctx = self.chunk_context_for(chunk.pos, graph.v26_3);
         let (base_x, base_z) = (chunk.pos.x * 16, chunk.pos.z * 16);
         // Native builds one NoiseChunk, aquifer and material context per chunk.
         // Column order, per-column reads and every arithmetic operation are
@@ -146,22 +152,43 @@ impl WorldGenerator {
         biomes: impl FnMut(&GeneratedChunk, i32, i32, i32) -> crate::biome::BiomeId,
     ) {
         let _scope = DensityScope::new();
-        let ctx = self.chunk_context(chunk.pos);
+        let ctx = self.chunk_context_for(chunk.pos, graph.v26_3);
         let preliminary = graph
             .preliminary_surface_level
             .as_ref()
             .expect("surface preliminary density");
-        let marks = crate::surface_builder::build_surface(
-            chunk,
-            self.seed(),
-            graph
-                .surface_rule
-                .as_ref()
-                .expect("overworld surface rules"),
-            density::noise_registry(),
-            |x, z| density::evaluate(preliminary, x as f64, 0.0, z as f64, &ctx).floor() as i32,
-            biomes,
-        );
+        let rule = graph
+            .surface_rule
+            .as_ref()
+            .expect("overworld surface rules");
+        let noise = if graph.v26_3 {
+            density::noise_registry_26_3()
+        } else {
+            density::noise_registry()
+        };
+        let marks = if graph.v26_3 {
+            crate::surface_builder::build_surface_26_3(
+                chunk,
+                self.seed(),
+                rule,
+                noise,
+                |x, z| {
+                    density::evaluate_26_3(preliminary, x as f64, 0.0, z as f64, &ctx).floor()
+                        as i32
+                },
+                biomes,
+                &ctx,
+            )
+        } else {
+            crate::surface_builder::build_surface(
+                chunk,
+                self.seed(),
+                rule,
+                noise,
+                |x, z| density::evaluate(preliminary, x as f64, 0.0, z as f64, &ctx).floor() as i32,
+                biomes,
+            )
+        };
         chunk.postprocessing.extend(marks);
     }
 
@@ -172,7 +199,7 @@ impl WorldGenerator {
             chunk.pos,
             chunk,
             graph,
-            self.chunk_context(chunk.pos),
+            self.chunk_context_for(chunk.pos, graph.v26_3),
         );
     }
 }

@@ -1,5 +1,6 @@
 //! Interpreter for vanilla `surface_rule` datapack trees.
 use crate::biome::BiomeId;
+use crate::density::{self, DensityFunction, EvalContext};
 use crate::simplex::NoiseRegistry;
 use crate::surface::{vertical_gradient, BlockState};
 use crate::{block, GeneratedChunk, MIN_Y};
@@ -20,6 +21,8 @@ pub struct SurfaceContext<'a> {
     pub z: i32,
     pub seed: i64,
     pub noise: Option<&'a NoiseRegistry>,
+    pub density_ctx: Option<&'a EvalContext>,
+    pub v26_3: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -28,6 +31,15 @@ pub enum SurfaceRule {
     Condition(SurfaceCondition, Box<SurfaceRule>),
     Block(BlockState),
     Bandlands,
+    OreVein {
+        ore: BlockState,
+        raw: BlockState,
+        filler: BlockState,
+        raw_ore_chance: f32,
+        density: Box<DensityFunction>,
+        richness: Box<DensityFunction>,
+        gap: Box<DensityFunction>,
+    },
     Empty,
     Unsupported(String),
 }
@@ -64,6 +76,7 @@ pub enum SurfaceCondition {
         name: String,
         min: f64,
         max: f64,
+        is_3d: bool,
     },
     Unsupported(String),
 }
@@ -142,6 +155,49 @@ impl SurfaceRule {
         match self {
             Self::Block(b) => Some(*b),
             Self::Bandlands => Some(band(c)),
+            Self::OreVein {
+                ore,
+                raw,
+                filler,
+                raw_ore_chance,
+                density,
+                richness,
+                gap,
+            } => {
+                let ctx = c.density_ctx?;
+                let evaluate = |f: &DensityFunction| {
+                    let x = c.x as f64;
+                    let y = c.y as f64;
+                    let z = c.z as f64;
+                    if c.v26_3 {
+                        density::evaluate_26_3(f, x, y, z, ctx)
+                    } else {
+                        density::evaluate(f, x, y, z, ctx)
+                    }
+                };
+                let density = evaluate(density) as f32;
+                if density <= 0.0 {
+                    return None;
+                }
+                let mut random = crate::noise_perlin::Xoroshiro::new(c.seed)
+                    .fork_positional()
+                    .from_hash_of("minecraft:ore")
+                    .fork_positional()
+                    .at(c.x, c.y, c.z);
+                if random.next_float() > density {
+                    return None;
+                }
+                let richness = evaluate(richness) as f32;
+                if random.next_float() < richness && evaluate(gap) < 0.0 {
+                    Some(if random.next_float() < *raw_ore_chance {
+                        *raw
+                    } else {
+                        *ore
+                    })
+                } else {
+                    Some(*filler)
+                }
+            }
             Self::Sequence(xs) => xs.iter().find_map(|x| x.evaluate_with_steep(c, steep)),
             Self::Condition(cond, rule) if cond.test_with_steep(c, steep) => {
                 rule.evaluate_with_steep(c, steep)
@@ -245,10 +301,21 @@ impl SurfaceCondition {
             Self::Hole => c.surface_depth <= 0,
             Self::Steep => steep(),
             Self::Temperature => c.temperature() < 0.15_f32,
-            Self::Noise { name, min, max } => c
+            Self::Noise {
+                name,
+                min,
+                max,
+                is_3d,
+            } => c
                 .noise
                 .map(|n| {
-                    let v = n.sample(name, c.seed, c.x as f64, 0.0, c.z as f64);
+                    let v = n.sample(
+                        name,
+                        c.seed,
+                        c.x as f64,
+                        if *is_3d { c.y as f64 } else { 0.0 },
+                        c.z as f64,
+                    );
                     v >= *min && v <= *max
                 })
                 .unwrap_or(false),
@@ -301,6 +368,7 @@ fn parse_condition(v: &Value) -> SurfaceCondition {
             name: strv(v, "noise"),
             min: f64v(v, "min_threshold", f64::MIN),
             max: f64v(v, "max_threshold", f64::MAX),
+            is_3d: boolv(v, "is_3d", false),
         },
         _ => SurfaceCondition::Unsupported(typ.to_owned()),
     }
@@ -328,11 +396,6 @@ pub fn steep(chunk: &GeneratedChunk, x: i32, z: i32) -> bool {
     let height = |x, z| chunk.surface_y(x, z).unwrap_or(MIN_Y - 1);
     height(x, (z + 1).min(15)) >= height(x, z.saturating_sub(1)) + 4
         || height(x.saturating_sub(1), z) >= height((x + 1).min(15), z) + 4
-}
-
-/// SurfaceSystem receives RandomState's root positional factory directly.
-pub(crate) fn surface_depth(seed: i64, x: i32, z: i32) -> i32 {
-    surface_depth_with_noise(crate::density::noise_registry(), seed, x, z)
 }
 
 /// Surface depth from the supplied RandomState noise registry and root positional RNG.
@@ -580,6 +643,181 @@ fn strv(v: &Value, k: &str) -> String {
     v.get(k).and_then(Value::as_str).unwrap_or("").to_string()
 }
 
+struct MaterialParser26_3 {
+    resolving: Vec<String>,
+}
+
+impl MaterialParser26_3 {
+    fn new() -> Self {
+        Self {
+            resolving: Vec::new(),
+        }
+    }
+
+    fn parse_asset_rule(&mut self, name: &str) -> Result<SurfaceRule, String> {
+        let name = name.strip_prefix("minecraft:").unwrap_or(name);
+        if let Some(start) = self.resolving.iter().position(|entry| entry == name) {
+            let mut cycle = self.resolving[start..].to_vec();
+            cycle.push(name.to_owned());
+            return Err(format!(
+                "cyclic material rule reference: {}",
+                cycle.join(" -> ")
+            ));
+        }
+        self.resolving.push(name.to_owned());
+        let result = (|| {
+            let value = crate::assets::load_26_3(&format!("material_rule/{name}.json"))?;
+            self.parse_rule(&value)
+        })();
+        self.resolving.pop();
+        result
+    }
+
+    fn parse_rule(&mut self, value: &Value) -> Result<SurfaceRule, String> {
+        if let Some(name) = value.as_str() {
+            return self.parse_asset_rule(name);
+        }
+        let typ = value
+            .get("type")
+            .and_then(Value::as_str)
+            .ok_or("missing material rule type")?;
+        let typ = typ.strip_prefix("minecraft:").unwrap_or(typ);
+        match typ {
+            "sequence" => {
+                let sequence = value
+                    .get("sequence")
+                    .and_then(Value::as_array)
+                    .ok_or("material rule sequence must be an array")?;
+                let rules = sequence
+                    .iter()
+                    .map(|entry| self.parse_rule(entry))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(SurfaceRule::Sequence(rules))
+            }
+            "condition" => {
+                let condition = self
+                    .parse_condition(value.get("if_true").ok_or("material condition if_true")?)?;
+                let rule =
+                    self.parse_rule(value.get("then_run").ok_or("material condition then_run")?)?;
+                Ok(SurfaceRule::Condition(condition, Box::new(rule)))
+            }
+            "block" => {
+                let state = value.get("result_state").ok_or("block result_state")?;
+                let id = block_state_from_value(state)?;
+                Ok(SurfaceRule::Block(id))
+            }
+            "bandlands" => Ok(SurfaceRule::Bandlands),
+            "ore_vein" => {
+                let parse_density = |key: &str| -> Result<Box<DensityFunction>, String> {
+                    let value = value.get(key).ok_or(format!("ore_vein missing {key}"))?;
+                    density::parse_json_26_3(&value.to_string()).map(Box::new)
+                };
+                Ok(SurfaceRule::OreVein {
+                    ore: block_state_from_value(
+                        value.get("ore_block").ok_or("ore_vein ore_block")?,
+                    )?,
+                    raw: block_state_from_value(
+                        value.get("raw_ore_block").ok_or("ore_vein raw_ore_block")?,
+                    )?,
+                    filler: block_state_from_value(
+                        value.get("filler_block").ok_or("ore_vein filler_block")?,
+                    )?,
+                    raw_ore_chance: value
+                        .get("raw_ore_chance")
+                        .and_then(Value::as_f64)
+                        .ok_or("ore_vein raw_ore_chance")?
+                        as f32,
+                    density: parse_density("density")?,
+                    richness: parse_density("richness")?,
+                    gap: parse_density("filler_gap")?,
+                })
+            }
+            other => Err(format!("unknown material rule type {other}")),
+        }
+    }
+
+    fn parse_condition(&mut self, value: &Value) -> Result<SurfaceCondition, String> {
+        if let Some(name) = value.as_str() {
+            let name = name.strip_prefix("minecraft:").unwrap_or(name);
+            let path = format!("material_condition/{name}.json");
+            let resolved = crate::assets::load_26_3(&path)?;
+            return self.parse_condition(&resolved);
+        }
+        let typ = value
+            .get("type")
+            .and_then(Value::as_str)
+            .ok_or("missing material condition type")?;
+        let typ = typ.strip_prefix("minecraft:").unwrap_or(typ);
+        match typ {
+            "biome" => Ok(SurfaceCondition::Biome(
+                value.get("biome_is").map(parse_biomes).unwrap_or_default(),
+            )),
+            "stone_depth" => Ok(SurfaceCondition::StoneDepth {
+                offset: i32v(value, "offset", 0),
+                add_surface_depth: boolv(value, "add_surface_depth", false),
+                secondary: i32v(value, "secondary_depth_range", 0),
+                surface_type: value
+                    .get("surface_type")
+                    .and_then(Value::as_str)
+                    .unwrap_or("floor")
+                    .to_owned(),
+            }),
+            "water" => Ok(SurfaceCondition::Water {
+                offset: i32v(value, "offset", 0),
+                add_stone_depth: boolv(value, "add_stone_depth", false),
+                multiplier: i32v(value, "surface_depth_multiplier", 0),
+            }),
+            "above_preliminary_surface" => Ok(SurfaceCondition::AbovePreliminarySurface),
+            "vertical_gradient" => Ok(SurfaceCondition::VerticalGradient {
+                name: strv(value, "random_name"),
+                below: anchor(value.get("true_at_and_below")),
+                above: anchor(value.get("false_at_and_above")),
+            }),
+            "y_above" => Ok(SurfaceCondition::YAbove {
+                anchor: anchor(value.get("anchor")),
+                multiplier: i32v(value, "surface_depth_multiplier", 0),
+                add_stone_depth: boolv(value, "add_stone_depth", false),
+            }),
+            "not" => Ok(SurfaceCondition::Not(Box::new(
+                self.parse_condition(value.get("invert").ok_or("not.invert")?)?,
+            ))),
+            "hole" => Ok(SurfaceCondition::Hole),
+            "steep" => Ok(SurfaceCondition::Steep),
+            "temperature" => Ok(SurfaceCondition::Temperature),
+            "noise_threshold" => Ok(SurfaceCondition::Noise {
+                name: strv(value, "noise"),
+                min: f64v(value, "min_threshold", f64::MIN),
+                max: f64v(value, "max_threshold", f64::MAX),
+                is_3d: boolv(value, "is_3d", false),
+            }),
+            other => Err(format!("unknown material condition type {other}")),
+        }
+    }
+}
+
+fn block_state_from_value(value: &Value) -> Result<BlockState, String> {
+    let normalized;
+    let state_value = if let Some(name) = value.as_str() {
+        normalized = serde_json::json!({ "Name": name });
+        &normalized
+    } else {
+        value
+    };
+    crate::block_predicate::catalog()
+        .state(state_value)
+        .map_err(|error| format!("unknown material rule block state {value}: {error}"))
+}
+
+/// Parse the staged 26.3 material-rule tree (including referenced assets).
+pub fn parse_material_rule_26_3(value: &Value) -> Result<SurfaceRule, String> {
+    MaterialParser26_3::new().parse_rule(value)
+}
+
+/// Load the staged 26.3 overworld material-rule tree by asset name.
+pub fn load_material_rule_26_3(name: &str) -> Result<SurfaceRule, String> {
+    MaterialParser26_3::new().parse_asset_rule(name)
+}
+
 #[cfg(test)]
 #[path = "surface_builder_pipeline_tests.rs"]
 mod pipeline_tests;
@@ -587,6 +825,19 @@ mod pipeline_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_all_staged_26_3_material_rules() {
+        let mut count = 0;
+        for (path, value) in crate::assets::bundled_26_3() {
+            if !path.starts_with("material_rule/") {
+                continue;
+            }
+            parse_material_rule_26_3(value).unwrap_or_else(|error| panic!("{path}: {error}"));
+            count += 1;
+        }
+        assert_eq!(count, 42);
+    }
 
     #[test]
     fn native_surface_palette_and_bands() {
@@ -647,6 +898,8 @@ mod tests {
             z: 0,
             seed: 1234,
             noise: None,
+            density_ctx: None,
+            v26_3: false,
         };
         assert!(r.evaluate(&c).is_some());
     }

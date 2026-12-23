@@ -205,13 +205,8 @@ impl CarvingWorld for ChunkCarvingWorld<'_, '_> {
 
     fn top_material(&mut self, pos: [i32; 3], under_fluid: bool) -> Option<CarveState> {
         let graph = self.aquifer.graph();
-        let context = carving_surface_context(
-            graph,
-            self.aquifer.seed(),
-            self.aquifer.context(),
-            pos,
-            under_fluid,
-        );
+        let ctx = self.aquifer.context();
+        let context = carving_surface_context(graph, self.aquifer.seed(), &ctx, pos, under_fluid);
         let rule = graph.surface_rule.as_ref().expect("overworld surface rule");
         rule.evaluate_in_chunk(&context, self.chunk)
             .map(|id| CarveState {
@@ -239,13 +234,13 @@ fn preliminary_surface_corners(
     })
 }
 
-fn carving_surface_context(
-    graph: &VanillaGraph,
+fn carving_surface_context<'a>(
+    graph: &'a VanillaGraph,
     seed: i64,
-    ctx: density::EvalContext,
+    ctx: &'a density::EvalContext,
     [x, y, z]: [i32; 3],
     under_fluid: bool,
-) -> crate::surface_rules::SurfaceContext<'static> {
+) -> crate::surface_rules::SurfaceContext<'a> {
     let [a, b, c, d] = preliminary_surface_corners(graph, &ctx, x, z).map(f64::from);
     let fx = (x & 15) as f64 / 16.0;
     let fz = (z & 15) as f64 / 16.0;
@@ -257,21 +252,28 @@ fn carving_surface_context(
     let (qx, qy, qz) = crate::biome_zoom::BiomeZoom::new(seed).quart_at((x, y, z));
     let biome_ctx = density::EvalContext {
         mode: density::EvaluationMode::Raw,
-        ..ctx
+        ..*ctx
+    };
+    let noise = if graph.v26_3 {
+        density::noise_registry_26_3()
+    } else {
+        density::noise_registry()
     };
     crate::surface_rules::SurfaceContext {
         biome: graph.noise_biome_at(qx, qy, qz, &biome_ctx),
         stone_depth_above: 1,
         stone_depth_below: 1,
         water_height: if under_fluid { y + 1 } else { i32::MIN },
-        surface_depth: crate::surface_rules::surface_depth(seed, x, z),
+        surface_depth: crate::surface_rules::surface_depth_with_noise(noise, seed, x, z),
         preliminary_surface_level: preliminary,
         sea_level: crate::SEA_LEVEL,
         x,
         y,
         z,
         seed,
-        noise: Some(density::noise_registry()),
+        noise: Some(noise),
+        density_ctx: graph.v26_3.then_some(ctx),
+        v26_3: graph.v26_3,
     }
 }
 
@@ -1472,7 +1474,7 @@ mod tests {
                 let c = carving_surface_context(
                     graph,
                     seed,
-                    ctx,
+                    &ctx,
                     p,
                     int(&expected["waterHeight"]) != i32::MIN,
                 );
@@ -1584,7 +1586,7 @@ mod tests {
             }
             .with_noise_bounds(x & !15, z & !15, 4);
             let wet = sample["under_fluid"].as_bool().unwrap();
-            let mut c = carving_surface_context(graph, seed, ctx, p, wet);
+            let mut c = carving_surface_context(graph, seed, &ctx, p, wet);
             let mut chunk = surface_fixture_chunk(sample);
             let source = sample["source"].as_str().unwrap();
             if source != "overworld" {

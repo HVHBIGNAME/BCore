@@ -280,10 +280,21 @@ impl World {
             .as_ref()
             .map(ChunkStore::version)
             .unwrap_or(crate::chunk_store::ChunkStoreVersion::V26_2);
+        let (generator, generation) = if version == crate::chunk_store::ChunkStoreVersion::V26_3 {
+            (
+                WorldGenerator::new_26_3(seed),
+                Arc::new(GenerationWorld::new_26_3(seed)),
+            )
+        } else {
+            (
+                WorldGenerator::new(seed),
+                Arc::new(GenerationWorld::new(seed)),
+            )
+        };
         Self {
             inner: Arc::new(WorldInner {
-                generator: WorldGenerator::new(seed),
-                generation: Arc::new(GenerationWorld::new(seed)),
+                generator,
+                generation,
                 native_requests: OnceLock::new(),
                 store,
                 version,

@@ -132,6 +132,8 @@ pub fn biome_temperature(biome: u32, pos: Pos, sea_level: i32) -> FeatureResult<
         z: pos.2,
         seed: 0, // Biome's climate noises have fixed native seeds.
         noise: None,
+        density_ctx: None,
+        v26_3: false,
     }
     .temperature())
 }

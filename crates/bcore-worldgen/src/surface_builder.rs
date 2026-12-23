@@ -8,6 +8,7 @@ use std::sync::OnceLock;
 
 use crate::biome::BiomeId;
 use crate::biome_zoom::BiomeZoom;
+use crate::density::EvalContext;
 use crate::noise_perlin::Xoroshiro;
 use crate::simplex::NoiseRegistry;
 use crate::surface::BlockState;
@@ -50,9 +51,57 @@ pub(crate) fn build_surface_observed(
     seed: i64,
     rule: &SurfaceRule,
     noise: &NoiseRegistry,
+    preliminary_surface: impl FnMut(i32, i32) -> i32,
+    noise_biome: impl FnMut(&GeneratedChunk, i32, i32, i32) -> BiomeId,
+    observe: impl FnMut(&SurfaceContext<'_>, Option<BlockState>),
+) -> Vec<(usize, i32, usize)> {
+    build_surface_full(
+        chunk,
+        seed,
+        rule,
+        noise,
+        preliminary_surface,
+        noise_biome,
+        observe,
+        None,
+        false,
+    )
+}
+
+/// Apply the 26.3 material-rule surface pass with 26.3 density sampling.
+pub(crate) fn build_surface_26_3(
+    chunk: &mut GeneratedChunk,
+    seed: i64,
+    rule: &SurfaceRule,
+    noise: &NoiseRegistry,
+    preliminary_surface: impl FnMut(i32, i32) -> i32,
+    noise_biome: impl FnMut(&GeneratedChunk, i32, i32, i32) -> BiomeId,
+    density_ctx: &EvalContext,
+) -> Vec<(usize, i32, usize)> {
+    build_surface_full(
+        chunk,
+        seed,
+        rule,
+        noise,
+        preliminary_surface,
+        noise_biome,
+        |_, _| {},
+        Some(density_ctx),
+        true,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_surface_full(
+    chunk: &mut GeneratedChunk,
+    seed: i64,
+    rule: &SurfaceRule,
+    noise: &NoiseRegistry,
     mut preliminary_surface: impl FnMut(i32, i32) -> i32,
     mut noise_biome: impl FnMut(&GeneratedChunk, i32, i32, i32) -> BiomeId,
     mut observe: impl FnMut(&SurfaceContext<'_>, Option<BlockState>),
+    density_ctx: Option<&EvalContext>,
+    v26_3: bool,
 ) -> Vec<(usize, i32, usize)> {
     rule.check_supported()
         .expect("supported overworld surface rule tree");
@@ -82,6 +131,8 @@ pub(crate) fn build_surface_observed(
                 wx: base_x + x as i32,
                 wz: base_z + z as i32,
                 postprocessing: &mut postprocessing,
+                density_ctx,
+                v26_3,
             };
             let initial_height = column.height();
             let extension_biome = biome_at(column.chunk, column.wx, initial_height, column.wz);
@@ -141,6 +192,8 @@ struct Column<'a> {
     wx: i32,
     wz: i32,
     postprocessing: &'a mut Vec<(usize, i32, usize)>,
+    density_ctx: Option<&'a EvalContext>,
+    v26_3: bool,
 }
 
 impl Column<'_> {
@@ -224,6 +277,8 @@ impl Column<'_> {
                 z: self.wz,
                 seed: self.seed,
                 noise: Some(self.noise),
+                density_ctx: self.density_ctx,
+                v26_3: self.v26_3,
             };
             let result = rule.evaluate_with_steep(&context, &mut || {
                 *steep.get_or_init(|| surface_rules::steep(self.chunk, self.wx, self.wz))
@@ -288,6 +343,8 @@ impl Column<'_> {
             z: self.wz,
             seed: self.seed,
             noise: Some(self.noise),
+            density_ctx: self.density_ctx,
+            v26_3: self.v26_3,
         }
         .temperature();
         if temperature > 0.1_f32 {

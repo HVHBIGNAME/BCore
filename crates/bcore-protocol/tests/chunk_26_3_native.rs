@@ -55,6 +55,61 @@ fn native_26_3_captured_chunks_decode_with_the_staged_wire_codec() {
 }
 
 #[test]
+fn native_26_3_captured_chunk_biomes_match_staged_worldgen() {
+    use bcore_registry::remap_worldgen_biome_to_26_3;
+
+    let frames = play_frames();
+    let chunk_id = Packet::PlayLevelChunkWithLight.id(PROTOCOL_26_3);
+    let chunks: Vec<_> = frames.iter().filter(|(id, _)| *id == chunk_id).collect();
+    assert_eq!(chunks.len(), 9);
+    let world = bcore_worldgen::GenerationWorld::new_26_3(SEED);
+    let mut matched = 0usize;
+    let mut mismatches = Vec::new();
+    for (_, payload) in chunks {
+        let decoded = decode_payload_26_3(payload).expect("native 26.3 chunk payload");
+        let pos = bcore_core::ChunkPos::new(decoded.x, decoded.z);
+        let generated = world
+            .generate_to_status(pos, bcore_worldgen::generation::ChunkStatus::Biomes)
+            .unwrap_or_else(|error| panic!("generate 26.3 biomes at {pos:?}: {error}"));
+        for (section_index, section) in decoded.sections.iter().enumerate() {
+            for cell_y in 0..4 {
+                for cell_z in 0..4 {
+                    for cell_x in 0..4 {
+                        let native = section.biomes[cell_y * 16 + cell_z * 4 + cell_x];
+                        let internal = generated.chunk.noise_biome_at(
+                            cell_x * 4 + 2,
+                            bcore_worldgen::MIN_Y + (section_index * 16 + cell_y * 4) as i32,
+                            cell_z * 4 + 2,
+                        );
+                        let actual =
+                            remap_worldgen_biome_to_26_3(internal).expect("mapped worldgen biome");
+                        if actual == native {
+                            matched += 1;
+                        } else {
+                            mismatches.push(format!(
+                                "chunk {pos:?} section {section_index} cell ({cell_x},{cell_y},{cell_z}): actual {actual}, native {native}"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        mismatches.is_empty(),
+        "{} mismatches: {}",
+        mismatches.len(),
+        mismatches
+            .iter()
+            .take(12)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("; ")
+    );
+    assert_eq!(matched, 9 * 24 * 64);
+}
+
+#[test]
 fn fresh_26_3_world_admission_persists_26_3_bcc_and_streams_26_3_chunks() {
     let dir = temp_dir("world");
     let store = ChunkStore::at_26_3(&dir);

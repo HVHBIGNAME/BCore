@@ -72,8 +72,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use bcore_registry::{
-    remap_biome_26_2_to_26_3, remap_biome_26_3_to_26_2, remap_block_state_26_2_to_26_3,
-    remap_block_state_26_3_to_26_2, remap_state_range_26_2_to_26_3, remap_state_range_26_3_to_26_2,
+    remap_biome_26_3_to_worldgen, remap_block_state_26_2_to_26_3, remap_block_state_26_3_to_26_2,
+    remap_state_range_26_2_to_26_3, remap_state_range_26_3_to_26_2, remap_worldgen_biome_to_26_3,
     BIOME_COUNT, BIOME_COUNT_26_3, BLOCK_STATE_COUNT, BLOCK_STATE_COUNT_26_3, DATA_VERSION,
     DATA_VERSION_26_3, MC_VERSION, MC_VERSION_26_3, PROTOCOL_VERSION, PROTOCOL_VERSION_26_3,
     REGISTRY_FINGERPRINT, REGISTRY_FINGERPRINT_26_3,
@@ -658,7 +658,7 @@ pub fn encode_chunk_version(
                 .biomes()
                 .iter()
                 .map(|&biome| {
-                    remap_biome_26_2_to_26_3(biome).ok_or(ChunkStoreError::UnmappedRegistryId {
+                    remap_worldgen_biome_to_26_3(biome).ok_or(ChunkStoreError::UnmappedRegistryId {
                         registry: "biome",
                         id: biome,
                     })
@@ -1161,7 +1161,7 @@ pub fn decode_chunk_at_version(
             });
         }
         let internal = if version == ChunkStoreVersion::V26_3 {
-            remap_biome_26_3_to_26_2(id).ok_or(ChunkStoreError::UnmappedRegistryId {
+            remap_biome_26_3_to_worldgen(id).ok_or(ChunkStoreError::UnmappedRegistryId {
                 registry: "biome",
                 id,
             })?

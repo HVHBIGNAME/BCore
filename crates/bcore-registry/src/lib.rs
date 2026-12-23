@@ -182,6 +182,26 @@ pub fn remap_biome_26_3_to_26_2(id: u32) -> Option<u32> {
         .filter(|source| *source != u32::MAX)
 }
 
+/// Worldgen-internal biome IDs extend the legacy 26.2 table with one synthetic
+/// ID for `minecraft:dappled_forest` (the only 26.3 biome without a 26.2 ID).
+pub const WORLDGEN_BIOME_DAPPLED_FOREST: u32 = BIOME_COUNT as u32;
+
+/// Translate an extended worldgen-internal biome ID to its 26.3 ID.
+pub fn remap_worldgen_biome_to_26_3(id: u32) -> Option<u32> {
+    if id == WORLDGEN_BIOME_DAPPLED_FOREST {
+        return registry_id_26_3("BIOME", "minecraft:dappled_forest");
+    }
+    remap_biome_26_2_to_26_3(id)
+}
+
+/// Translate a 26.3 biome ID back to an extended worldgen-internal ID.
+pub fn remap_biome_26_3_to_worldgen(id: u32) -> Option<u32> {
+    if Some(id) == registry_id_26_3("BIOME", "minecraft:dappled_forest") {
+        return Some(WORLDGEN_BIOME_DAPPLED_FOREST);
+    }
+    remap_biome_26_3_to_26_2(id)
+}
+
 /// Translate a 26.2 block-state ID into its authenticated 26.3 ID.
 /// `None` means the source ID is outside the published 26.2 state table.
 pub fn remap_block_state_26_2_to_26_3(id: u32) -> Option<u32> {
@@ -251,8 +271,16 @@ pub fn remap_registry_id_26_2_to_26_3(registry: &str, id: u32) -> Option<u32> {
 
 /// Translate any static registry entry ID from 26.3 to its 26.2 internal ID.
 pub fn remap_registry_id_26_3_to_26_2(registry: &str, id: u32) -> Option<u32> {
-    let key = vanilla_26_3().registries.get(registry)?.get(id as usize)?.key.as_str();
-    vanilla().registries.get(registry)?.iter()
+    let key = vanilla_26_3()
+        .registries
+        .get(registry)?
+        .get(id as usize)?
+        .key
+        .as_str();
+    vanilla()
+        .registries
+        .get(registry)?
+        .iter()
         .find(|entry| entry.key == key)
         .map(|entry| entry.id)
 }
@@ -408,7 +436,8 @@ mod tests {
             remap_item_26_2_to_26_3(registry_id("ITEM", "minecraft:diamond_block").unwrap()),
             registry_id_26_3("ITEM", "minecraft:diamond_block")
         );
-        let mapped: std::collections::BTreeSet<u32> = (0..vanilla().registries["ITEM"].len() as u32)
+        let mapped: std::collections::BTreeSet<u32> = (0..vanilla().registries["ITEM"].len()
+            as u32)
             .map(|source| remap_item_26_2_to_26_3(source).unwrap())
             .collect();
         let new_only = (0..vanilla_26_3().registries["ITEM"].len() as u32)

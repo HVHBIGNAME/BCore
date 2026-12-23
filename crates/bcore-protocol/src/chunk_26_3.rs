@@ -11,8 +11,8 @@ use std::io::{Cursor, Read};
 
 use bcore_core::varint::encode_varint;
 use bcore_registry::{
-    registry_id, registry_id_26_3, registry_key, remap_biome_26_2_to_26_3,
-    remap_block_state_26_2_to_26_3, BIOME_COUNT_26_3, BLOCK_STATE_COUNT_26_3,
+    registry_id, registry_id_26_3, registry_key, remap_block_state_26_2_to_26_3,
+    remap_worldgen_biome_to_26_3, BIOME_COUNT_26_3, BLOCK_STATE_COUNT_26_3,
 };
 use bcore_worldgen::generation::FeatureBlockEntity;
 use bcore_worldgen::lighting::ChunkLight;
@@ -221,7 +221,8 @@ pub fn encode_payload_26_3(column: &ChunkColumn, x: i32, z: i32) -> Vec<u8> {
         let base_biome = section * SECTION_BIOMES;
         let source_biomes = &biomes[base_biome..base_biome + SECTION_BIOMES];
         let wire_biomes: [u32; SECTION_BIOMES] = std::array::from_fn(|i| {
-            remap_biome_26_2_to_26_3(source_biomes[i]).expect("26.2 biome has a 26.3 mapping")
+            remap_worldgen_biome_to_26_3(source_biomes[i])
+                .expect("worldgen biome has a 26.3 mapping")
         });
         let mut biome_palette: Vec<u32> = Vec::new();
         let mut biome_indices = vec![0u16; SECTION_BIOMES];
@@ -694,7 +695,7 @@ mod tests {
         for (index, &wire) in first.biomes.iter().enumerate() {
             assert_eq!(
                 wire,
-                remap_biome_26_2_to_26_3((index % 20) as u32).expect("mapped")
+                remap_worldgen_biome_to_26_3((index % 20) as u32).expect("mapped")
             );
         }
     }
