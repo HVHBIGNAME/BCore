@@ -221,19 +221,19 @@ pub fn write_direct_container(out: &mut Vec<u8>, states: &[u32]) {
     write_global_container(out, DIRECT_PALETTE_BITS, states);
 }
 
-fn write_global_container(out: &mut Vec<u8>, bits: u8, entries: &[u32]) {
+pub(crate) fn write_global_container(out: &mut Vec<u8>, bits: u8, entries: &[u32]) {
     out.push(bits);
     for long in pack_entries_u32(bits, entries) {
         out.extend_from_slice(&long.to_be_bytes());
     }
 }
 
-const STATE_NOT_AIR: u8 = 1;
-const STATE_FLUID: u8 = 2;
+pub(crate) const STATE_NOT_AIR: u8 = 1;
+pub(crate) const STATE_FLUID: u8 = 2;
 const STATE_MOTION_BLOCKING: u8 = 4;
 const STATE_LEAVES: u8 = 8;
 
-fn state_flags() -> &'static [u8] {
+pub(crate) fn state_flags() -> &'static [u8] {
     static FLAGS: OnceLock<Vec<u8>> = OnceLock::new();
     FLAGS.get_or_init(|| {
         let catalog = bcore_worldgen::block_predicate::catalog();

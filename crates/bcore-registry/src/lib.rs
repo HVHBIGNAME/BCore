@@ -12,6 +12,15 @@ pub use generated::*;
 #[allow(dead_code)]
 mod generated_26_3;
 
+/// Staged 26.3 identity constants; active runtime contracts remain on 26.2.
+pub const MC_VERSION_26_3: &str = generated_26_3::MC_VERSION;
+pub const PROTOCOL_VERSION_26_3: i32 = generated_26_3::PROTOCOL_VERSION;
+pub const DATA_VERSION_26_3: i32 = generated_26_3::DATA_VERSION;
+pub const SERVER_JAR_SHA256_26_3: &str = generated_26_3::SERVER_JAR_SHA256;
+pub const BLOCK_STATE_COUNT_26_3: usize = generated_26_3::BLOCK_STATE_COUNT;
+pub const BIOME_COUNT_26_3: usize = generated_26_3::BIOME_COUNT;
+pub const REGISTRY_FINGERPRINT_26_3: [u8; 32] = generated_26_3::REGISTRY_FINGERPRINT;
+
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
@@ -82,6 +91,15 @@ pub fn registry_id(registry: &str, name: &str) -> Option<u32> {
         .map(|entry| entry.id)
 }
 
+/// Resolve a registry key using the active 26.2 native registry.
+pub fn registry_key(registry: &str, id: u32) -> Option<&'static str> {
+    vanilla()
+        .registries
+        .get(registry)?
+        .get(id as usize)
+        .map(|entry| entry.key.as_str())
+}
+
 /// Authenticated 26.3 registry data. This is deliberately separate from
 /// [`vanilla`]: the active wire/runtime contract remains 26.2 until all packet
 /// codecs have been migrated and validated against protocol 777 captures.
@@ -120,6 +138,30 @@ pub fn registry_id_26_3(registry: &str, name: &str) -> Option<u32> {
         .iter()
         .find(|entry| entry.key == name)
         .map(|entry| entry.id)
+}
+
+/// Translate a 26.2 biome ID into its authenticated 26.3 ID by registry key.
+/// Every 26.2 biome exists in 26.3 (58 keep shifting IDs around the new
+/// `minecraft:dappled_forest` entry).
+pub fn remap_biome_26_2_to_26_3(id: u32) -> Option<u32> {
+    static MAPPING: OnceLock<Vec<u32>> = OnceLock::new();
+    MAPPING
+        .get_or_init(|| {
+            let new_by_key: BTreeMap<&str, u32> = vanilla_26_3().registries["BIOME"]
+                .iter()
+                .map(|entry| (entry.key.as_str(), entry.id))
+                .collect();
+            vanilla().registries["BIOME"]
+                .iter()
+                .map(|entry| {
+                    *new_by_key
+                        .get(entry.key.as_str())
+                        .expect("every 26.2 biome exists in the 26.3 registry")
+                })
+                .collect()
+        })
+        .get(id as usize)
+        .copied()
 }
 
 /// Translate a 26.2 block-state ID into its authenticated 26.3 ID.
@@ -192,5 +234,35 @@ mod tests {
         }
         assert_eq!(registry_id_26_3("NO_SUCH_REGISTRY", "minecraft:air"), None);
         assert_eq!(registry_id_26_3("BLOCK", "minecraft:no_such_block"), None);
+    }
+
+    #[test]
+    fn staged_26_3_biome_remap_preserves_every_key() {
+        assert_eq!(MC_VERSION_26_3, "26.3");
+        assert_eq!(PROTOCOL_VERSION_26_3, 777);
+        assert_eq!(DATA_VERSION_26_3, 5023);
+        assert_eq!(BLOCK_STATE_COUNT_26_3, 35723);
+        assert_eq!(BIOME_COUNT_26_3, 67);
+        assert_eq!(remap_biome_26_2_to_26_3(0), Some(0));
+        assert_eq!(remap_biome_26_2_to_26_3(8), Some(9), "dark_forest shifted");
+        assert_eq!(remap_biome_26_2_to_26_3(65), Some(66));
+        assert_eq!(remap_biome_26_2_to_26_3(66), None);
+        for source in 0..BIOME_COUNT as u32 {
+            let target = remap_biome_26_2_to_26_3(source).expect("biome mapped");
+            assert_eq!(
+                vanilla_26_3().registries["BIOME"][target as usize].key,
+                vanilla().registries["BIOME"][source as usize].key
+            );
+        }
+        assert_eq!(
+            registry_id_26_3("BIOME", "minecraft:dappled_forest"),
+            Some(8)
+        );
+        assert_eq!(
+            vanilla_26_3().registries["BIOME"][9].key,
+            "minecraft:dark_forest"
+        );
+        assert_eq!(registry_key("BIOME", 9), Some("minecraft:deep_cold_ocean"));
+        assert_eq!(registry_key("BIOME", 999), None);
     }
 }

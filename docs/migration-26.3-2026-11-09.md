@@ -151,6 +151,20 @@ BCore из этого не следуют. Например, генерацио�
   finish) → play login → player_position → accept_teleportation →
   chunk batch. Активный runtime всё ещё 26.2; 26.3 handshake пока fail-closed.
 
+Дополнение по chunk wire codec: добавлен staged
+`crates/bcore-protocol/src/chunk_26_3.rs` для `level_chunk_with_light` (ID 46):
+
+- global palette шириной **16** бит для 35 723 block states и **7** бит для
+  67 биомов;
+- 26.3 изменил light masks с long-массивов на `BitSet` byte arrays
+  (`ByteBufCodecs.BIT_SET`: varint длина + little-endian байты);
+- `remap_biome_26_2_to_26_3` в `bcore-registry` сопоставляет все 66 биомов по
+  ключу (58 ID сдвинулись из-за нового `minecraft:dappled_forest`);
+- decoder проверяет структуру и ID всех **9** native 26.3 chunks из
+  `play_packets_26_3.bin`; encoder проходит round-trip для flat и direct
+  (300 states / 20 biomes) колонок. В InstaBox: **215 lib tests**,
+  `protocol_26_3_roundtrip` и `chunk_26_3_native` — `0 failed`.
+
 После проверок удалены `target/build` и побайтно проверенный expanded baseline:
 **8297830721 bytes (около 7,73 GiB)**. Сохранены и сверены 438 файлов выбранных
 artifact/runtime roots, включая сервер, оба benchmark binaries, исходные архивы,

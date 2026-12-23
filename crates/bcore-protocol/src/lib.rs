@@ -4,6 +4,7 @@
 pub mod blocks;
 pub mod chat;
 pub mod chunk;
+pub mod chunk_26_3;
 pub mod chunk_store;
 pub mod command;
 pub mod commands;

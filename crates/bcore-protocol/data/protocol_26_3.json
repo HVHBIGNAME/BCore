@@ -56,12 +56,18 @@
     "player_position_native_byte_parity": true,
     "accept_teleportation_26_3_six_field_schema": true,
     "native_tcp_roundtrip_test": "crates/bcore-protocol/tests/protocol_26_3_roundtrip.rs",
-    "bcore_protocol_tests": "212 lib passed + 1 native roundtrip passed (InstaBox bcore-tests, release locked)"
+    "bcore_protocol_tests": "215 lib passed + 1 native TCP roundtrip + 1 native 26.3 chunk decode passed (InstaBox bcore-tests, release locked)",
+    "chunk_wire_codec": "crates/bcore-protocol/src/chunk_26_3.rs",
+    "chunk_direct_block_bits": 16,
+    "chunk_direct_biome_bits": 7,
+    "chunk_light_masks": "BitSet byte arrays (ByteBufCodecs.BIT_SET), not 26.2 long arrays",
+    "native_26_3_chunks_decoded": 9,
+    "biome_remap_26_2_to_26_3": "66/66 by key; 58 IDs shifted by minecraft:dappled_forest"
   },
   "active_runtime": "26.2 / protocol 776 / data 4903",
   "remaining_gates": [
     "Activate protocol 777 join/config/play paths in the live server (currently fail-closed for non-776 handshakes)",
-    "Activate 26.3 registry, chunk encoder/state remap and BCC world admission on a separate fresh 26.3 world",
+    "Activate 26.3 registry, staged chunk codec/state remap and BCC world admission on a separate fresh 26.3 world",
     "Port remaining 26.3 packet codecs and schema changes used by gameplay/chat/blocks/entities",
     "Complete 26.3 worldgen density/base_amplitude normalization parity",
     "Re-run full workspace, native reference and Python/migration suites after activation"

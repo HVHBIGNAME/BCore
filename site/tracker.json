@@ -27,19 +27,21 @@
       "crates/bcore-protocol/data/play_packets_26_3.bin",
       "crates/bcore-protocol/data/login_success_26_3.bin",
       "crates/bcore-protocol/src/protocol.rs",
-      "crates/bcore-protocol/src/protocol_26_3.rs"
+      "crates/bcore-protocol/src/protocol_26_3.rs",
+      "crates/bcore-protocol/src/chunk_26_3.rs"
     ],
-    "native_capture_protocol": "handshake/login/configuration/play 26.3 captured from verified vanilla server; 212 lib tests + 1 native TCP round-trip passed",
+    "native_capture_protocol": "handshake/login/configuration/play 26.3 captured from verified vanilla server; 215 lib tests + native TCP round-trip + 9 native chunks decoded",
+    "chunk_codec_progress": "Staged 26.3 level_chunk_with_light encoder/decoder: 16-bit block/7-bit biome direct palettes, BitSet light masks, biome remap; 9 native chunks decoded",
     "audit_data": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/migration-26_3-audit-2026-12-23.json",
     "capture_data": "https://github.com/HVHBIGNAME/BCore/blob/main/crates/bcore-protocol/data/protocol_26_3.json",
     "report": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/migration-26.3-2026-11-09.md",
-    "scope": "Official JAR, native registries/datagen, packet 777 catalog and native configuration/play codec round-trip verified; live runtime activation, 26.3 registry/chunk/worldgen/persistence gates remain pending. Supported runtime remains 26.2."
+    "scope": "Official JAR, native registries/datagen, packet 777 catalog, native configuration/play and chunk wire codecs verified; live runtime activation, 26.3 registry/chunk/worldgen/persistence gates remain pending. Supported runtime remains 26.2."
   },
   "current_status": {
     "label": "active runtime remains 26.2",
-    "runtime_activation": "26.3 staged-not-active; protocol 777 catalog/codecs captured and round-tripped",
-    "latest_code_slice": "protocol 777 packet catalog, 26.3 codecs and native handshake/configuration/play capture round-trip",
-    "latest_tests": "212 bcore-protocol unit tests + 1 native 26.3 TCP round-trip passed",
+    "runtime_activation": "26.3 staged-not-active; protocol 777 catalog/codecs and chunk wire codec validated",
+    "latest_code_slice": "protocol 777 chunk wire codec, 26.3 registry biome remap and native chunk schema validation",
+    "latest_tests": "215 bcore-protocol lib tests + native 26.3 TCP round-trip + 9 native 26.3 chunk decode passed",
     "full_vanilla_parity": false,
     "android_server": "not packaged; no FFI or mobile release target",
     "admin_ui": "static GitHub Pages tracker only"
