@@ -716,10 +716,7 @@ fn remap_block_update_payload_26_3(payload: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-fn remap_spawn_entity_payload(
-    payload: &[u8],
-    remap: fn(u32) -> Option<u32>,
-) -> Option<Vec<u8>> {
+fn remap_spawn_entity_payload(payload: &[u8], remap: fn(u32) -> Option<u32>) -> Option<Vec<u8>> {
     let mut cur = Cursor::new(payload);
     let id = read_varint(&mut cur).ok()?;
     if id < 0 {
@@ -775,10 +772,7 @@ fn remap_set_player_inventory_payload(
     Some(out)
 }
 
-fn remap_creative_slot_payload(
-    payload: &[u8],
-    remap: fn(u32) -> Option<u32>,
-) -> Option<Vec<u8>> {
+fn remap_creative_slot_payload(payload: &[u8], remap: fn(u32) -> Option<u32>) -> Option<Vec<u8>> {
     if payload.len() < 2 {
         return None;
     }
@@ -791,10 +785,7 @@ fn remap_creative_slot_payload(
     Some(out)
 }
 
-fn remap_equipment_payload(
-    payload: &[u8],
-    remap: fn(u32) -> Option<u32>,
-) -> Option<Vec<u8>> {
+fn remap_equipment_payload(payload: &[u8], remap: fn(u32) -> Option<u32>) -> Option<Vec<u8>> {
     let mut cur = Cursor::new(payload);
     let id = read_varint(&mut cur).ok()?;
     let mut out = Vec::new();
@@ -890,6 +881,38 @@ pub fn translate_inbound_play_packet_26_3_to_26_2(
 mod tests {
     use super::*;
     use crate::packet::read_frame;
+
+    #[test]
+    fn native_26_3_shared_wire_packets_keep_26_2_payload_layouts() {
+        use crate::gameplay::{
+            encode_abilities_for, encode_full_health, encode_game_state_change, encode_update_time,
+            ClockUpdate, GameMode,
+        };
+        let frames = play_frames();
+        let payload = |packet: Packet| {
+            frames
+                .iter()
+                .find(|(id, _)| *id == packet.id(PROTOCOL_26_3))
+                .map(|(_, payload)| payload.clone())
+                .unwrap_or_else(|| panic!("missing native {packet:?}"))
+        };
+        let encoded = |frame: Vec<u8>| {
+            let (id, data) = read_frame(&mut Cursor::new(frame)).expect("frame");
+            (id, data)
+        };
+        let (id, body) = encoded(encode_abilities_for(GameMode::Survival));
+        assert_eq!(id, Packet::PlayPlayerAbilities.id(ProtocolVersion::V26_2));
+        assert_eq!(body, payload(Packet::PlayPlayerAbilities));
+        let (_, body) = encoded(encode_full_health());
+        assert_eq!(body, payload(Packet::PlaySetHealth));
+        let (_, body) = encoded(encode_game_state_change(13, 0.0));
+        assert_eq!(body, payload(Packet::PlayGameEvent));
+        let (_, body) = encoded(encode_update_time(
+            64,
+            &[ClockUpdate::running(0, 64), ClockUpdate::running(1, 64)],
+        ));
+        assert_eq!(body, payload(Packet::PlaySetTime));
+    }
 
     #[test]
     fn native_capture_hashes_and_catalog_checks_pass() {
@@ -1042,8 +1065,7 @@ mod tests {
         encode_varint(item_old as i32, &mut inventory);
         encode_varint(0, &mut inventory);
         encode_varint(0, &mut inventory);
-        let (id, inventory) =
-            translate_outbound_play_packet_26_2_to_26_3(108, &inventory).unwrap();
+        let (id, inventory) = translate_outbound_play_packet_26_2_to_26_3(108, &inventory).unwrap();
         assert_eq!(id, 110);
         let mut cur = Cursor::new(inventory.as_slice());
         assert_eq!(read_varint(&mut cur).unwrap(), 5);
@@ -1058,8 +1080,7 @@ mod tests {
         encode_varint(item_new as i32, &mut creative);
         encode_varint(0, &mut creative);
         encode_varint(0, &mut creative);
-        let (id, creative) =
-            translate_inbound_play_packet_26_3_to_26_2(57, &creative).unwrap();
+        let (id, creative) = translate_inbound_play_packet_26_3_to_26_2(57, &creative).unwrap();
         assert_eq!(id, 56);
         let mut cur = Cursor::new(creative.as_slice());
         let mut slot = [0u8; 2];
@@ -1095,8 +1116,7 @@ mod tests {
         encode_varint(item_old as i32, &mut equipment);
         encode_varint(0, &mut equipment);
         encode_varint(0, &mut equipment);
-        let (id, equipment) =
-            translate_outbound_play_packet_26_2_to_26_3(102, &equipment).unwrap();
+        let (id, equipment) = translate_outbound_play_packet_26_2_to_26_3(102, &equipment).unwrap();
         assert_eq!(id, 104);
         let mut cur = Cursor::new(equipment.as_slice());
         assert_eq!(read_varint(&mut cur).unwrap(), 7);
