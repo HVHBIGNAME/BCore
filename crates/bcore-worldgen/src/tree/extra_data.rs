@@ -11,12 +11,12 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::{collections::BTreeMap, sync::OnceLock};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 pub(super) struct Property {
     pub name: String,
     pub values: Vec<String>,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 pub(super) struct BlockDefinition {
     pub first: u32,
     pub end: u32,
@@ -45,6 +45,68 @@ pub(super) fn catalog() -> &'static Catalog {
 
 pub(super) fn block(state: u32) -> &'static BlockDefinition {
     static LOOKUP: OnceLock<Vec<&'static BlockDefinition>> = OnceLock::new();
+    static EXTENSION: OnceLock<Vec<BlockDefinition>> = OnceLock::new();
+    if state >= bcore_registry::BLOCK_STATE_COUNT as u32 {
+        let extension = EXTENSION.get_or_init(|| {
+            let catalog = crate::block_predicate::catalog();
+            let mut blocks: Vec<_> = catalog
+                .blocks
+                .iter()
+                .filter(|(_, block)| block.first >= bcore_registry::BLOCK_STATE_COUNT as u32)
+                .map(|(name, block)| (block.first, name.clone(), block))
+                .collect();
+            blocks.sort_by_key(|(first, _, _)| *first);
+            let mut result = Vec::with_capacity(
+                bcore_registry::WORLDGEN_STATE_COUNT - bcore_registry::BLOCK_STATE_COUNT,
+            );
+            let mut next = bcore_registry::BLOCK_STATE_COUNT as u32;
+            for (first, name, block) in blocks {
+                assert_eq!(block.first, first);
+                assert_eq!(next, first, "non-contiguous extra-tree extension at {name}");
+                assert!(block.first + block.count <= bcore_registry::WORLDGEN_STATE_COUNT as u32);
+                let properties = block
+                    .properties
+                    .iter()
+                    .map(|(name, values)| Property {
+                        name: name.clone(),
+                        values: values.clone(),
+                    })
+                    .collect();
+                let update_shape = if block.class.ends_with("LeavesBlock") {
+                    "LeavesBlock"
+                } else if block.class == "SaplingBlock" {
+                    "SaplingBlock"
+                } else if block.class.ends_with("BushBlock") {
+                    "BushBlock"
+                } else {
+                    block.class.as_str()
+                };
+                let can_survive = if block.class.ends_with("LeavesBlock")
+                    || block.class == "ShelfMushroomBlock"
+                {
+                    "BlockBehaviour"
+                } else {
+                    block.survival.as_str()
+                };
+                let definition = BlockDefinition {
+                    first: block.first,
+                    end: block.first + block.count,
+                    default: block.default_state,
+                    properties,
+                    update_shape: update_shape.to_owned(),
+                    can_survive: can_survive.to_owned(),
+                    may_place_on: (!block.support.is_empty()).then(|| block.support.clone()),
+                };
+                for _ in 0..block.count {
+                    result.push(definition.clone());
+                }
+                next = block.first + block.count;
+            }
+            assert_eq!(next as usize, bcore_registry::WORLDGEN_STATE_COUNT);
+            result
+        });
+        return &extension[(state - bcore_registry::BLOCK_STATE_COUNT as u32) as usize];
+    }
     let lookup = LOOKUP.get_or_init(|| {
         let mut blocks: Vec<_> = catalog().blocks.values().collect();
         blocks.sort_by_key(|b| b.first);
@@ -64,10 +126,21 @@ pub(super) fn block(state: u32) -> &'static BlockDefinition {
 }
 
 pub(super) fn default_state(name: &str) -> u32 {
-    catalog().blocks[name].default
+    if let Some(block) = catalog().blocks.get(name) {
+        return block.default;
+    }
+    crate::block_predicate::catalog()
+        .default_state(name)
+        .expect("native block default state")
 }
 
 pub(super) fn property(state: u32, name: &str) -> Option<&'static str> {
+    if state >= bcore_registry::BLOCK_STATE_COUNT as u32 {
+        let catalog: &'static crate::block_predicate::FeatureCatalog =
+            crate::block_predicate::catalog();
+        let (_, block) = catalog.block(state).expect("extended tree block state");
+        return block.property(state, name);
+    }
     let block = block(state);
     let mut index = (state - block.first) as usize;
     for property in block.properties.iter().rev() {
@@ -81,6 +154,13 @@ pub(super) fn property(state: u32, name: &str) -> Option<&'static str> {
 }
 
 pub(super) fn with_property(state: u32, name: &str, value: &str) -> u32 {
+    if state >= bcore_registry::BLOCK_STATE_COUNT as u32 {
+        let catalog = crate::block_predicate::catalog();
+        let (_, block) = catalog.block(state).expect("extended tree block state");
+        return block
+            .with_property(state, name, value)
+            .expect("native extended property value");
+    }
     let block = block(state);
     let mut index = (state - block.first) as usize;
     let mut stride = 1;
@@ -105,6 +185,11 @@ pub(super) fn state(value: &Value) -> FeatureResult<u32> {
 }
 
 pub(super) fn tagged(state: u32, name: &str) -> bool {
+    if crate::block_predicate::feature_version_26_3() {
+        return crate::block_predicate::catalog()
+            .in_block_tag(state, name)
+            .expect("native 26.3 block tag");
+    }
     let ranges = catalog().tags.get(name).expect("native block tag");
     let index = ranges.partition_point(|range| range[0] <= state);
     index > 0 && state < ranges[index - 1][1]
@@ -113,7 +198,10 @@ pub(super) fn tagged(state: u32, name: &str) -> bool {
 pub(super) fn tag_name(value: &Value) -> FeatureResult<String> {
     let name = string(value)?;
     let name = crate::block_predicate::qualified(name.strip_prefix('#').unwrap_or(name));
-    if !catalog().tags.contains_key(name.as_ref()) {
+    let known = catalog().tags.contains_key(name.as_ref())
+        || (crate::block_predicate::feature_version_26_3()
+            && crate::block_predicate::catalog().has_block_tag_26_3(name.as_ref()));
+    if !known {
         return Err(crate::block_predicate::missing(format!(
             "tree block tag {name}"
         )));
@@ -138,6 +226,28 @@ pub(super) fn int_provider(value: &Value) -> FeatureResult<IntProvider> {
                 return Err(invalid("tree integer provider bounds"));
             }
             Ok(IntProvider::Uniform { min, max })
+        }
+        "weighted_list" => {
+            let mut choices = Vec::new();
+            let mut total = 0_i32;
+            for entry in array(&value["distribution"])? {
+                let data = number(&entry["data"])?;
+                let weight = number(&entry["weight"])?;
+                if weight < 0 {
+                    return Err(invalid("negative tree weighted IntProvider weight"));
+                }
+                total = total
+                    .checked_add(weight)
+                    .ok_or_else(|| invalid("tree weighted IntProvider total overflow"))?;
+                choices.push((data, weight));
+            }
+            if total <= 0 {
+                return Err(invalid("tree weighted IntProvider has no positive weight"));
+            }
+            Ok(IntProvider::Weighted {
+                choices: Box::leak(choices.into_boxed_slice()),
+                total,
+            })
         }
         other => Err(FeatureError::Unsupported(format!(
             "tree integer provider {other}"
@@ -407,27 +517,40 @@ pub(super) struct TreeDefinition {
     pub roots: Option<super::standing::extra_roots::Roots>,
 }
 
-type TreeCache = BTreeMap<&'static str, OnceLock<FeatureResult<TreeDefinition>>>;
+type TreeCache = BTreeMap<String, OnceLock<FeatureResult<TreeDefinition>>>;
 
 pub(super) fn tree(name: &str) -> FeatureResult<Option<&'static TreeDefinition>> {
     static TREES: OnceLock<TreeCache> = OnceLock::new();
-    let documents = crate::block_predicate::catalog().documents["configured_feature"]
+    let catalog = crate::block_predicate::catalog();
+    let documents = catalog.documents["configured_feature"]
         .as_object()
         .ok_or_else(|| invalid("configured tree registry"))?;
-    let name = crate::block_predicate::qualified(name);
+    let name = crate::block_predicate::qualified(name).into_owned();
     let definition = TREES
         .get_or_init(|| {
-            documents
+            let mut entries: TreeCache = documents
                 .iter()
                 .filter(|(_, v)| v["type"] == "minecraft:tree")
-                .map(|(name, _)| (name.as_str(), OnceLock::new()))
-                .collect()
+                .map(|(name, _)| (name.clone(), OnceLock::new()))
+                .collect();
+            for name in catalog.configured_feature_names_26_3() {
+                let is_tree = catalog
+                    .configured(&name)
+                    .is_ok_and(|document| document["type"] == "minecraft:tree");
+                if is_tree {
+                    entries.entry(name).or_insert_with(OnceLock::new);
+                }
+            }
+            entries
         })
-        .get(name.as_ref());
+        .get(&name);
     let Some(definition) = definition else {
         return Ok(None);
     };
-    match definition.get_or_init(|| parse_tree(&documents[name.as_ref()]["config"])) {
+    match definition.get_or_init(|| {
+        let document = catalog.configured(&name)?;
+        parse_tree(&document["config"])
+    }) {
         Ok(definition) => Ok(Some(definition)),
         Err(error) => Err(error.clone()),
     }
@@ -548,7 +671,7 @@ pub(super) fn parse_tree(config: &Value) -> FeatureResult<TreeDefinition> {
         || matches!(
             trunk,
             TrunkPlacer::Extended {
-                placer: ExtraTrunk::Cherry { .. },
+                placer: ExtraTrunk::Cherry { .. } | ExtraTrunk::Poplar { .. },
                 ..
             }
         )

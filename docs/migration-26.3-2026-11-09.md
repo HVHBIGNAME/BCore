@@ -372,3 +372,39 @@ checks still pass.
   `shelf_mushroom` decorator) and the 26.3 cave carver are still staged work;
   their block states are now representable end-to-end, but the new tree/carver
   algorithms are not yet implemented.
+
+
+### 26.3 poplar trees and shelf mushroom decorator (24 December 2026)
+
+- Ported `minecraft:poplar_trunk_placer`: samples `trunk_height_above_branches`,
+  consumes the descending Fisher-Yates shuffle of all six `Direction.values`
+  on every trunk layer (filtering vertical directions afterwards), samples
+  `branch_amount` at the branch layer and writes side logs with the matching
+  horizontal pillar axis.
+- Ported `minecraft:poplar_foliage_placer`: weighted-list radius provider,
+  partial rhombus rows, corner-cut selection from the initial boolean draw,
+  side-hole chance RNG order, and the top-layer leaf-to-log replacement with
+  X/Z axis logs. Added weighted-list support to the tree `IntProvider`.
+- Ported `minecraft:shelf_mushroom` decorator for standing trees and 26.3
+  fallen poplars, including removable/non-water checks, shelf-mushroom
+  adjacency exclusions, age/facing state writes and standing/fallen log
+  branching; added `fallen_poplar_tree` with poplar log states, brown mushroom
+  and shelf-mushroom log decorators.
+- Normalized the native 26.3 feature documents into the 26.2-compatible
+  catalog schema: state-provider shorthand, `weighted` provider, referenced
+  `minecraft:soil_beneath_tree`, `would_survive` state predicate, poplar
+  configured trees/leaf-litter variants, `trees_dappled_forest`,
+  `fallen_poplar_tree` and their placed features. Extended tree block/tag/
+  heightmap lookups to the synthetic 26.3 state tail for `poplar_log`,
+  `*_poplar_leaves`, `poplar_sapling`, `red_shrub` and `shelf_mushroom`.
+- Checks on InstaBox `bcore-tests`:
+  - `staged_26_3_poplar_programs_parse_and_bind_extension_states` ? passed;
+  - `staged_26_3_poplar_tree_places_extension_logs_leaves_and_shelf_mushrooms`
+    ? passed (poplar logs, red poplar leaves and shelf mushrooms written as
+    extension states);
+  - full `bcore-worldgen` release suite ? `EXIT=0` (all tests including the
+    doc-test passed).
+- Native 26.3 full-chunk state parity is still the remaining milestone: this
+  slice makes the dappled-forest poplar content representable and executable,
+  but the 26.3 cave carver and remaining feature/parity differences still need
+  to be ported before claiming exact chunk parity.

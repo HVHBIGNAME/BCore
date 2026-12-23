@@ -66,6 +66,1021 @@
     }
   },
   "configured_feature": {
+    "minecraft:fallen_poplar_tree": {
+      "config": {
+        "log_decorators": [
+          {
+            "block_provider": {
+              "id": "minecraft:brown_mushroom"
+            },
+            "directions": [
+              "up"
+            ],
+            "probability": 0.1,
+            "type": "minecraft:attached_to_logs"
+          },
+          {
+            "probability": 0.8,
+            "type": "minecraft:shelf_mushroom"
+          }
+        ],
+        "log_length": {
+          "max_inclusive": 7,
+          "min_inclusive": 4,
+          "type": "minecraft:uniform"
+        },
+        "stump_decorators": [],
+        "trunk_provider": {
+          "id": "minecraft:poplar_log",
+          "properties": {
+            "axis": "y"
+          }
+        }
+      },
+      "type": "minecraft:fallen_tree"
+    },
+    "minecraft:orange_poplar": {
+      "config": {
+        "below_trunk_provider": {
+          "rules": [
+            {
+              "if_true": {
+                "predicate": {
+                  "tag": "minecraft:cannot_replace_below_tree_trunk",
+                  "type": "minecraft:matching_block_tag"
+                },
+                "type": "minecraft:not"
+              },
+              "then": {
+                "state": {
+                  "Name": "minecraft:dirt"
+                },
+                "type": "minecraft:simple_state_provider"
+              }
+            }
+          ],
+          "type": "minecraft:rule_based_state_provider"
+        },
+        "decorators": [
+          {
+            "probability": 0.4,
+            "type": "minecraft:shelf_mushroom"
+          }
+        ],
+        "foliage_placer": {
+          "height": {
+            "max_inclusive": 6,
+            "min_inclusive": 5,
+            "type": "minecraft:uniform"
+          },
+          "offset": 0,
+          "radius": {
+            "distribution": [
+              {
+                "data": 5,
+                "weight": 5
+              },
+              {
+                "data": 6,
+                "weight": 5
+              },
+              {
+                "data": 7,
+                "weight": 1
+              },
+              {
+                "data": 8,
+                "weight": 1
+              }
+            ],
+            "type": "minecraft:weighted_list"
+          },
+          "side_hole_chance": 0.15,
+          "type": "minecraft:poplar_foliage_placer"
+        },
+        "foliage_provider": {
+          "state": {
+            "Name": "minecraft:orange_poplar_leaves",
+            "Properties": {
+              "distance": "7",
+              "persistent": "false",
+              "waterlogged": "false"
+            }
+          },
+          "type": "minecraft:simple_state_provider"
+        },
+        "ignore_vines": true,
+        "minimum_size": {
+          "type": "minecraft:two_layers_feature_size",
+          "upper_size": 2
+        },
+        "trunk_placer": {
+          "base_height": 7,
+          "branch_amount": {
+            "max_inclusive": 4,
+            "min_inclusive": 1,
+            "type": "minecraft:uniform"
+          },
+          "height_rand_a": 4,
+          "height_rand_b": 0,
+          "trunk_height_above_branches": 4,
+          "type": "minecraft:poplar_trunk_placer"
+        },
+        "trunk_provider": {
+          "state": {
+            "Name": "minecraft:poplar_log",
+            "Properties": {
+              "axis": "y"
+            }
+          },
+          "type": "minecraft:simple_state_provider"
+        }
+      },
+      "type": "minecraft:tree"
+    },
+    "minecraft:orange_poplar_leaf_litter": {
+      "config": {
+        "below_trunk_provider": {
+          "rules": [
+            {
+              "if_true": {
+                "predicate": {
+                  "tag": "minecraft:cannot_replace_below_tree_trunk",
+                  "type": "minecraft:matching_block_tag"
+                },
+                "type": "minecraft:not"
+              },
+              "then": {
+                "state": {
+                  "Name": "minecraft:dirt"
+                },
+                "type": "minecraft:simple_state_provider"
+              }
+            }
+          ],
+          "type": "minecraft:rule_based_state_provider"
+        },
+        "decorators": [
+          {
+            "block_state_provider": {
+              "entries": [
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter"
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "east",
+                      "segment_amount": "1"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "south",
+                      "segment_amount": "1"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "west",
+                      "segment_amount": "1"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "north",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "east",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "south",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "west",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "north",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "east",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "south",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "west",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                }
+              ],
+              "type": "minecraft:weighted_state_provider"
+            },
+            "height": 2,
+            "radius": 4,
+            "tries": 96,
+            "type": "minecraft:place_on_ground"
+          },
+          {
+            "block_state_provider": {
+              "entries": [
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter"
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "east",
+                      "segment_amount": "1"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "south",
+                      "segment_amount": "1"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "west",
+                      "segment_amount": "1"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "north",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "east",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "south",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "west",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "north",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "east",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "south",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "west",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "north",
+                      "segment_amount": "4"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "east",
+                      "segment_amount": "4"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "south",
+                      "segment_amount": "4"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "west",
+                      "segment_amount": "4"
+                    }
+                  },
+                  "weight": 1
+                }
+              ],
+              "type": "minecraft:weighted_state_provider"
+            },
+            "height": 2,
+            "tries": 150,
+            "type": "minecraft:place_on_ground"
+          },
+          {
+            "probability": 0.4,
+            "type": "minecraft:shelf_mushroom"
+          }
+        ],
+        "foliage_placer": {
+          "height": {
+            "max_inclusive": 6,
+            "min_inclusive": 5,
+            "type": "minecraft:uniform"
+          },
+          "offset": 0,
+          "radius": {
+            "distribution": [
+              {
+                "data": 5,
+                "weight": 5
+              },
+              {
+                "data": 6,
+                "weight": 5
+              },
+              {
+                "data": 7,
+                "weight": 1
+              },
+              {
+                "data": 8,
+                "weight": 1
+              }
+            ],
+            "type": "minecraft:weighted_list"
+          },
+          "side_hole_chance": 0.15,
+          "type": "minecraft:poplar_foliage_placer"
+        },
+        "foliage_provider": {
+          "state": {
+            "Name": "minecraft:orange_poplar_leaves",
+            "Properties": {
+              "distance": "7",
+              "persistent": "false",
+              "waterlogged": "false"
+            }
+          },
+          "type": "minecraft:simple_state_provider"
+        },
+        "ignore_vines": true,
+        "minimum_size": {
+          "type": "minecraft:two_layers_feature_size",
+          "upper_size": 2
+        },
+        "trunk_placer": {
+          "base_height": 7,
+          "branch_amount": {
+            "max_inclusive": 4,
+            "min_inclusive": 1,
+            "type": "minecraft:uniform"
+          },
+          "height_rand_a": 4,
+          "height_rand_b": 0,
+          "trunk_height_above_branches": 4,
+          "type": "minecraft:poplar_trunk_placer"
+        },
+        "trunk_provider": {
+          "state": {
+            "Name": "minecraft:poplar_log",
+            "Properties": {
+              "axis": "y"
+            }
+          },
+          "type": "minecraft:simple_state_provider"
+        }
+      },
+      "type": "minecraft:tree"
+    },
+    "minecraft:red_poplar": {
+      "config": {
+        "below_trunk_provider": {
+          "rules": [
+            {
+              "if_true": {
+                "predicate": {
+                  "tag": "minecraft:cannot_replace_below_tree_trunk",
+                  "type": "minecraft:matching_block_tag"
+                },
+                "type": "minecraft:not"
+              },
+              "then": {
+                "state": {
+                  "Name": "minecraft:dirt"
+                },
+                "type": "minecraft:simple_state_provider"
+              }
+            }
+          ],
+          "type": "minecraft:rule_based_state_provider"
+        },
+        "decorators": [
+          {
+            "probability": 0.4,
+            "type": "minecraft:shelf_mushroom"
+          }
+        ],
+        "foliage_placer": {
+          "height": {
+            "max_inclusive": 6,
+            "min_inclusive": 5,
+            "type": "minecraft:uniform"
+          },
+          "offset": 0,
+          "radius": {
+            "distribution": [
+              {
+                "data": 5,
+                "weight": 5
+              },
+              {
+                "data": 6,
+                "weight": 5
+              },
+              {
+                "data": 7,
+                "weight": 1
+              },
+              {
+                "data": 8,
+                "weight": 1
+              }
+            ],
+            "type": "minecraft:weighted_list"
+          },
+          "side_hole_chance": 0.15,
+          "type": "minecraft:poplar_foliage_placer"
+        },
+        "foliage_provider": {
+          "state": {
+            "Name": "minecraft:red_poplar_leaves",
+            "Properties": {
+              "distance": "7",
+              "persistent": "false",
+              "waterlogged": "false"
+            }
+          },
+          "type": "minecraft:simple_state_provider"
+        },
+        "ignore_vines": true,
+        "minimum_size": {
+          "type": "minecraft:two_layers_feature_size",
+          "upper_size": 2
+        },
+        "trunk_placer": {
+          "base_height": 7,
+          "branch_amount": {
+            "max_inclusive": 4,
+            "min_inclusive": 1,
+            "type": "minecraft:uniform"
+          },
+          "height_rand_a": 4,
+          "height_rand_b": 0,
+          "trunk_height_above_branches": 4,
+          "type": "minecraft:poplar_trunk_placer"
+        },
+        "trunk_provider": {
+          "state": {
+            "Name": "minecraft:poplar_log",
+            "Properties": {
+              "axis": "y"
+            }
+          },
+          "type": "minecraft:simple_state_provider"
+        }
+      },
+      "type": "minecraft:tree"
+    },
+    "minecraft:red_poplar_leaf_litter": {
+      "config": {
+        "below_trunk_provider": {
+          "rules": [
+            {
+              "if_true": {
+                "predicate": {
+                  "tag": "minecraft:cannot_replace_below_tree_trunk",
+                  "type": "minecraft:matching_block_tag"
+                },
+                "type": "minecraft:not"
+              },
+              "then": {
+                "state": {
+                  "Name": "minecraft:dirt"
+                },
+                "type": "minecraft:simple_state_provider"
+              }
+            }
+          ],
+          "type": "minecraft:rule_based_state_provider"
+        },
+        "decorators": [
+          {
+            "block_state_provider": {
+              "entries": [
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter"
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "east",
+                      "segment_amount": "1"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "south",
+                      "segment_amount": "1"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "west",
+                      "segment_amount": "1"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "north",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "east",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "south",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "west",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "north",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "east",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "south",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "west",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                }
+              ],
+              "type": "minecraft:weighted_state_provider"
+            },
+            "height": 2,
+            "radius": 4,
+            "tries": 96,
+            "type": "minecraft:place_on_ground"
+          },
+          {
+            "block_state_provider": {
+              "entries": [
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter"
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "east",
+                      "segment_amount": "1"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "south",
+                      "segment_amount": "1"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "west",
+                      "segment_amount": "1"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "north",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "east",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "south",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "west",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "north",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "east",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "south",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "west",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "north",
+                      "segment_amount": "4"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "east",
+                      "segment_amount": "4"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "south",
+                      "segment_amount": "4"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "west",
+                      "segment_amount": "4"
+                    }
+                  },
+                  "weight": 1
+                }
+              ],
+              "type": "minecraft:weighted_state_provider"
+            },
+            "height": 2,
+            "tries": 150,
+            "type": "minecraft:place_on_ground"
+          },
+          {
+            "probability": 0.4,
+            "type": "minecraft:shelf_mushroom"
+          }
+        ],
+        "foliage_placer": {
+          "height": {
+            "max_inclusive": 6,
+            "min_inclusive": 5,
+            "type": "minecraft:uniform"
+          },
+          "offset": 0,
+          "radius": {
+            "distribution": [
+              {
+                "data": 5,
+                "weight": 5
+              },
+              {
+                "data": 6,
+                "weight": 5
+              },
+              {
+                "data": 7,
+                "weight": 1
+              },
+              {
+                "data": 8,
+                "weight": 1
+              }
+            ],
+            "type": "minecraft:weighted_list"
+          },
+          "side_hole_chance": 0.15,
+          "type": "minecraft:poplar_foliage_placer"
+        },
+        "foliage_provider": {
+          "state": {
+            "Name": "minecraft:red_poplar_leaves",
+            "Properties": {
+              "distance": "7",
+              "persistent": "false",
+              "waterlogged": "false"
+            }
+          },
+          "type": "minecraft:simple_state_provider"
+        },
+        "ignore_vines": true,
+        "minimum_size": {
+          "type": "minecraft:two_layers_feature_size",
+          "upper_size": 2
+        },
+        "trunk_placer": {
+          "base_height": 7,
+          "branch_amount": {
+            "max_inclusive": 4,
+            "min_inclusive": 1,
+            "type": "minecraft:uniform"
+          },
+          "height_rand_a": 4,
+          "height_rand_b": 0,
+          "trunk_height_above_branches": 4,
+          "type": "minecraft:poplar_trunk_placer"
+        },
+        "trunk_provider": {
+          "state": {
+            "Name": "minecraft:poplar_log",
+            "Properties": {
+              "axis": "y"
+            }
+          },
+          "type": "minecraft:simple_state_provider"
+        }
+      },
+      "type": "minecraft:tree"
+    },
     "minecraft:red_shrub": {
       "config": {
         "to_place": {
@@ -130,6 +1145,524 @@
         ]
       },
       "type": "minecraft:sequence"
+    },
+    "minecraft:trees_dappled_forest": {
+      "config": {
+        "features": [
+          {
+            "data": "minecraft:red_poplar_leaf_litter",
+            "weight": 200
+          },
+          {
+            "data": "minecraft:orange_poplar_leaf_litter",
+            "weight": 240
+          },
+          {
+            "data": "minecraft:yellow_poplar_leaf_litter",
+            "weight": 90
+          },
+          {
+            "data": "minecraft:spruce_checked",
+            "weight": 27
+          },
+          {
+            "data": "minecraft:fallen_poplar_tree",
+            "weight": 120
+          }
+        ]
+      },
+      "type": "minecraft:weighted_random_selector"
+    },
+    "minecraft:yellow_poplar": {
+      "config": {
+        "below_trunk_provider": {
+          "rules": [
+            {
+              "if_true": {
+                "predicate": {
+                  "tag": "minecraft:cannot_replace_below_tree_trunk",
+                  "type": "minecraft:matching_block_tag"
+                },
+                "type": "minecraft:not"
+              },
+              "then": {
+                "state": {
+                  "Name": "minecraft:dirt"
+                },
+                "type": "minecraft:simple_state_provider"
+              }
+            }
+          ],
+          "type": "minecraft:rule_based_state_provider"
+        },
+        "decorators": [
+          {
+            "probability": 0.4,
+            "type": "minecraft:shelf_mushroom"
+          }
+        ],
+        "foliage_placer": {
+          "height": {
+            "max_inclusive": 6,
+            "min_inclusive": 5,
+            "type": "minecraft:uniform"
+          },
+          "offset": 0,
+          "radius": {
+            "distribution": [
+              {
+                "data": 5,
+                "weight": 5
+              },
+              {
+                "data": 6,
+                "weight": 5
+              },
+              {
+                "data": 7,
+                "weight": 1
+              },
+              {
+                "data": 8,
+                "weight": 1
+              }
+            ],
+            "type": "minecraft:weighted_list"
+          },
+          "side_hole_chance": 0.15,
+          "type": "minecraft:poplar_foliage_placer"
+        },
+        "foliage_provider": {
+          "state": {
+            "Name": "minecraft:yellow_poplar_leaves",
+            "Properties": {
+              "distance": "7",
+              "persistent": "false",
+              "waterlogged": "false"
+            }
+          },
+          "type": "minecraft:simple_state_provider"
+        },
+        "ignore_vines": true,
+        "minimum_size": {
+          "type": "minecraft:two_layers_feature_size",
+          "upper_size": 2
+        },
+        "trunk_placer": {
+          "base_height": 7,
+          "branch_amount": {
+            "max_inclusive": 4,
+            "min_inclusive": 1,
+            "type": "minecraft:uniform"
+          },
+          "height_rand_a": 4,
+          "height_rand_b": 0,
+          "trunk_height_above_branches": 4,
+          "type": "minecraft:poplar_trunk_placer"
+        },
+        "trunk_provider": {
+          "state": {
+            "Name": "minecraft:poplar_log",
+            "Properties": {
+              "axis": "y"
+            }
+          },
+          "type": "minecraft:simple_state_provider"
+        }
+      },
+      "type": "minecraft:tree"
+    },
+    "minecraft:yellow_poplar_leaf_litter": {
+      "config": {
+        "below_trunk_provider": {
+          "rules": [
+            {
+              "if_true": {
+                "predicate": {
+                  "tag": "minecraft:cannot_replace_below_tree_trunk",
+                  "type": "minecraft:matching_block_tag"
+                },
+                "type": "minecraft:not"
+              },
+              "then": {
+                "state": {
+                  "Name": "minecraft:dirt"
+                },
+                "type": "minecraft:simple_state_provider"
+              }
+            }
+          ],
+          "type": "minecraft:rule_based_state_provider"
+        },
+        "decorators": [
+          {
+            "block_state_provider": {
+              "entries": [
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter"
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "east",
+                      "segment_amount": "1"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "south",
+                      "segment_amount": "1"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "west",
+                      "segment_amount": "1"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "north",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "east",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "south",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "west",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "north",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "east",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "south",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "west",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                }
+              ],
+              "type": "minecraft:weighted_state_provider"
+            },
+            "height": 2,
+            "radius": 4,
+            "tries": 96,
+            "type": "minecraft:place_on_ground"
+          },
+          {
+            "block_state_provider": {
+              "entries": [
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter"
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "east",
+                      "segment_amount": "1"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "south",
+                      "segment_amount": "1"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "west",
+                      "segment_amount": "1"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "north",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "east",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "south",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "west",
+                      "segment_amount": "2"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "north",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "east",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "south",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "west",
+                      "segment_amount": "3"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "north",
+                      "segment_amount": "4"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "east",
+                      "segment_amount": "4"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "south",
+                      "segment_amount": "4"
+                    }
+                  },
+                  "weight": 1
+                },
+                {
+                  "data": {
+                    "Name": "minecraft:leaf_litter",
+                    "Properties": {
+                      "facing": "west",
+                      "segment_amount": "4"
+                    }
+                  },
+                  "weight": 1
+                }
+              ],
+              "type": "minecraft:weighted_state_provider"
+            },
+            "height": 2,
+            "tries": 150,
+            "type": "minecraft:place_on_ground"
+          },
+          {
+            "probability": 0.4,
+            "type": "minecraft:shelf_mushroom"
+          }
+        ],
+        "foliage_placer": {
+          "height": {
+            "max_inclusive": 6,
+            "min_inclusive": 5,
+            "type": "minecraft:uniform"
+          },
+          "offset": 0,
+          "radius": {
+            "distribution": [
+              {
+                "data": 5,
+                "weight": 5
+              },
+              {
+                "data": 6,
+                "weight": 5
+              },
+              {
+                "data": 7,
+                "weight": 1
+              },
+              {
+                "data": 8,
+                "weight": 1
+              }
+            ],
+            "type": "minecraft:weighted_list"
+          },
+          "side_hole_chance": 0.15,
+          "type": "minecraft:poplar_foliage_placer"
+        },
+        "foliage_provider": {
+          "state": {
+            "Name": "minecraft:yellow_poplar_leaves",
+            "Properties": {
+              "distance": "7",
+              "persistent": "false",
+              "waterlogged": "false"
+            }
+          },
+          "type": "minecraft:simple_state_provider"
+        },
+        "ignore_vines": true,
+        "minimum_size": {
+          "type": "minecraft:two_layers_feature_size",
+          "upper_size": 2
+        },
+        "trunk_placer": {
+          "base_height": 7,
+          "branch_amount": {
+            "max_inclusive": 4,
+            "min_inclusive": 1,
+            "type": "minecraft:uniform"
+          },
+          "height_rand_a": 4,
+          "height_rand_b": 0,
+          "trunk_height_above_branches": 4,
+          "type": "minecraft:poplar_trunk_placer"
+        },
+        "trunk_provider": {
+          "state": {
+            "Name": "minecraft:poplar_log",
+            "Properties": {
+              "axis": "y"
+            }
+          },
+          "type": "minecraft:simple_state_provider"
+        }
+      },
+      "type": "minecraft:tree"
     }
   },
   "jar_sha256": "a362163eec5d1612d520772bc16e5b39c09e3b234fdc045f56bf544284ee8ae6",
@@ -186,6 +1719,48 @@
         }
       ]
     },
+    "minecraft:fallen_poplar_tree": {
+      "feature": "minecraft:fallen_poplar_tree",
+      "placement": [
+        {
+          "predicate": {
+            "state": {
+              "Name": "minecraft:poplar_sapling"
+            },
+            "type": "minecraft:would_survive"
+          },
+          "type": "minecraft:block_predicate_filter"
+        }
+      ]
+    },
+    "minecraft:orange_poplar": {
+      "feature": "minecraft:orange_poplar",
+      "placement": [
+        {
+          "predicate": {
+            "state": {
+              "Name": "minecraft:poplar_sapling"
+            },
+            "type": "minecraft:would_survive"
+          },
+          "type": "minecraft:block_predicate_filter"
+        }
+      ]
+    },
+    "minecraft:orange_poplar_leaf_litter": {
+      "feature": "minecraft:orange_poplar_leaf_litter",
+      "placement": [
+        {
+          "predicate": {
+            "state": {
+              "Name": "minecraft:poplar_sapling"
+            },
+            "type": "minecraft:would_survive"
+          },
+          "type": "minecraft:block_predicate_filter"
+        }
+      ]
+    },
     "minecraft:patch_red_shrub": {
       "feature": "minecraft:red_shrub",
       "placement": [
@@ -232,13 +1807,108 @@
           "type": "minecraft:block_predicate_filter"
         }
       ]
+    },
+    "minecraft:red_poplar": {
+      "feature": "minecraft:red_poplar",
+      "placement": [
+        {
+          "predicate": {
+            "state": {
+              "Name": "minecraft:poplar_sapling"
+            },
+            "type": "minecraft:would_survive"
+          },
+          "type": "minecraft:block_predicate_filter"
+        }
+      ]
+    },
+    "minecraft:red_poplar_leaf_litter": {
+      "feature": "minecraft:red_poplar_leaf_litter",
+      "placement": [
+        {
+          "predicate": {
+            "state": {
+              "Name": "minecraft:poplar_sapling"
+            },
+            "type": "minecraft:would_survive"
+          },
+          "type": "minecraft:block_predicate_filter"
+        }
+      ]
+    },
+    "minecraft:trees_dappled_forest": {
+      "feature": "minecraft:trees_dappled_forest",
+      "placement": [
+        {
+          "count": 6,
+          "type": "minecraft:count"
+        },
+        {
+          "type": "minecraft:in_square"
+        },
+        {
+          "max_water_depth": 0,
+          "type": "minecraft:surface_water_depth_filter"
+        },
+        {
+          "heightmap": "OCEAN_FLOOR",
+          "type": "minecraft:heightmap"
+        },
+        {
+          "type": "minecraft:biome"
+        }
+      ]
+    },
+    "minecraft:yellow_poplar": {
+      "feature": "minecraft:yellow_poplar",
+      "placement": [
+        {
+          "predicate": {
+            "state": {
+              "Name": "minecraft:poplar_sapling"
+            },
+            "type": "minecraft:would_survive"
+          },
+          "type": "minecraft:block_predicate_filter"
+        }
+      ]
+    },
+    "minecraft:yellow_poplar_leaf_litter": {
+      "feature": "minecraft:yellow_poplar_leaf_litter",
+      "placement": [
+        {
+          "predicate": {
+            "state": {
+              "Name": "minecraft:poplar_sapling"
+            },
+            "type": "minecraft:would_survive"
+          },
+          "type": "minecraft:block_predicate_filter"
+        }
+      ]
     }
   },
   "source": {
     "biome/minecraft:dappled_forest": "data/minecraft/worldgen/biome/dappled_forest.json",
+    "configured_feature/minecraft:fallen_poplar_tree": "data/minecraft/worldgen/feature/fallen_poplar_tree.json",
+    "configured_feature/minecraft:orange_poplar": "data/minecraft/worldgen/feature/orange_poplar.json",
+    "configured_feature/minecraft:orange_poplar_leaf_litter": "data/minecraft/worldgen/feature/orange_poplar_leaf_litter.json",
+    "configured_feature/minecraft:red_poplar": "data/minecraft/worldgen/feature/red_poplar.json",
+    "configured_feature/minecraft:red_poplar_leaf_litter": "data/minecraft/worldgen/feature/red_poplar_leaf_litter.json",
     "configured_feature/minecraft:red_shrub": "data/minecraft/worldgen/feature/red_shrub.json",
     "configured_feature/minecraft:sculk_patch_deep_dark": "data/minecraft/worldgen/feature/sculk_patch_deep_dark.json",
+    "configured_feature/minecraft:trees_dappled_forest": "data/minecraft/worldgen/feature/trees_dappled_forest.json",
+    "configured_feature/minecraft:yellow_poplar": "data/minecraft/worldgen/feature/yellow_poplar.json",
+    "configured_feature/minecraft:yellow_poplar_leaf_litter": "data/minecraft/worldgen/feature/yellow_poplar_leaf_litter.json",
     "placed_feature/minecraft:brown_mushroom_dappled_forest": "data/minecraft/worldgen/placed_feature/brown_mushroom_dappled_forest.json",
-    "placed_feature/minecraft:patch_red_shrub": "data/minecraft/worldgen/placed_feature/patch_red_shrub.json"
+    "placed_feature/minecraft:fallen_poplar_tree": "data/minecraft/worldgen/placed_feature/fallen_poplar_tree.json",
+    "placed_feature/minecraft:orange_poplar": "data/minecraft/worldgen/placed_feature/orange_poplar.json",
+    "placed_feature/minecraft:orange_poplar_leaf_litter": "data/minecraft/worldgen/placed_feature/orange_poplar_leaf_litter.json",
+    "placed_feature/minecraft:patch_red_shrub": "data/minecraft/worldgen/placed_feature/patch_red_shrub.json",
+    "placed_feature/minecraft:red_poplar": "data/minecraft/worldgen/placed_feature/red_poplar.json",
+    "placed_feature/minecraft:red_poplar_leaf_litter": "data/minecraft/worldgen/placed_feature/red_poplar_leaf_litter.json",
+    "placed_feature/minecraft:trees_dappled_forest": "data/minecraft/worldgen/placed_feature/trees_dappled_forest.json",
+    "placed_feature/minecraft:yellow_poplar": "data/minecraft/worldgen/placed_feature/yellow_poplar.json",
+    "placed_feature/minecraft:yellow_poplar_leaf_litter": "data/minecraft/worldgen/placed_feature/yellow_poplar_leaf_litter.json"
   }
 }

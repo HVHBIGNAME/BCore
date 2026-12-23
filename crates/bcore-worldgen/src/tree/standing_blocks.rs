@@ -55,6 +55,59 @@ fn data() -> &'static (Vec<State>, u32, [i32; 2]) {
             );
         }
         assert_eq!(states.len(), data.state_count);
+        if states.len() < bcore_registry::WORLDGEN_STATE_COUNT {
+            let catalog = crate::block_predicate::catalog();
+            let mut blocks: Vec<_> = catalog
+                .blocks
+                .iter()
+                .filter(|(_, block)| block.first >= bcore_registry::BLOCK_STATE_COUNT as u32)
+                .map(|(name, block)| (block.first, name, block))
+                .collect();
+            blocks.sort_by_key(|(first, _, _)| *first);
+            for (first, name, block) in blocks {
+                assert_eq!(
+                    states.len(),
+                    first as usize,
+                    "non-contiguous standing-block extension at {name}"
+                );
+                let leaves = block.class.ends_with("LeavesBlock");
+                let vegetation = block.class == "SaplingBlock"
+                    || block.class.ends_with("BushBlock")
+                    || block.survival == "VegetationBlock";
+                let pillar = block.class == "RotatedPillarBlock";
+                for state in block.first..block.first + block.count {
+                    let (flags, distance, shape, attach) = if leaves {
+                        let persistent = block.property(state, "persistent").unwrap_or("false");
+                        let waterlogged = block.property(state, "waterlogged").unwrap_or("false");
+                        let flags = match (persistent, waterlogged) {
+                            ("true", "true") => 228,
+                            ("true", "false") => 32,
+                            ("false", "true") => 196,
+                            _ => 0,
+                        };
+                        let distance = block
+                            .property(state, "distance")
+                            .and_then(|value| value.parse::<i32>().ok())
+                            .unwrap_or(7);
+                        (flags, distance, 1, 63)
+                    } else if vegetation {
+                        (0, -1, 2, 0)
+                    } else if pillar {
+                        (3, 0, 0, 63)
+                    } else {
+                        (0, -1, 0, 0)
+                    };
+                    states.push(State {
+                        flags,
+                        distance,
+                        shape,
+                        default: block.default_state,
+                        attach,
+                    });
+                }
+            }
+        }
+        assert_eq!(states.len(), bcore_registry::WORLDGEN_STATE_COUNT);
         (states, data.bee_nest_south, data.water_fluid_ids)
     })
 }

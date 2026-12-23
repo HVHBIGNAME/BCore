@@ -598,6 +598,9 @@ fn decorator_json(decorator: &FallenTreeDecorator, ids: &Value) -> Value {
                 "probability": probability,
             })
         }
+        FallenTreeDecorator::ShelfMushroom { probability } => {
+            json!({"type": "minecraft:shelf_mushroom", "probability": probability})
+        }
     }
 }
 
@@ -634,6 +637,10 @@ fn fallen_tree_presets_and_replaceable_tag_match_pinned_jar_resources() {
             IntProvider::Uniform { min, max } => {
                 json!({"type":"minecraft:uniform", "min_inclusive":min, "max_inclusive":max})
             }
+            IntProvider::Weighted { choices, .. } => json!({
+                "type": "minecraft:weighted_list",
+                "distribution": choices.iter().map(|&(data, weight)| json!({"data": data, "weight": weight})).collect::<Vec<_>>()
+            }),
         };
         assert_eq!(length, expected["log_length"], "{name}");
         for (field, decorators) in [

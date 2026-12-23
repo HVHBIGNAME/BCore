@@ -29,6 +29,10 @@ pub enum ExtraTrunk {
         length: IntProvider,
         probability: f32,
     },
+    Poplar {
+        trunk_height_above_branches: IntProvider,
+        branch_amount: IntProvider,
+    },
 }
 
 impl ExtraTrunk {
@@ -45,6 +49,11 @@ impl ExtraTrunk {
                 let (min, max) = match length {
                     IntProvider::Constant(value) => (value, value),
                     IntProvider::Uniform { min, max } => (min, max),
+                    IntProvider::Weighted { choices, .. } => choices
+                        .iter()
+                        .fold((i32::MAX, i32::MIN), |(min, max), &(value, _)| {
+                            (min.min(value), max.max(value))
+                        }),
                 };
                 if min_leaves < 1 || min < 1 || max > 64 {
                     return Err(invalid(
@@ -87,6 +96,39 @@ impl ExtraTrunk {
                 length: int_provider(&value["extra_branch_length"])?,
                 probability: chance(&value["place_branch_per_log_probability"])?,
             },
+            "poplar_trunk_placer" => {
+                let trunk_height_above_branches =
+                    int_provider(&value["trunk_height_above_branches"])?;
+                let (min, max) = match trunk_height_above_branches {
+                    IntProvider::Constant(value) => (value, value),
+                    IntProvider::Uniform { min, max } => (min, max),
+                    IntProvider::Weighted { choices, .. } => choices
+                        .iter()
+                        .fold((i32::MAX, i32::MIN), |(min, max), &(value, _)| {
+                            (min.min(value), max.max(value))
+                        }),
+                };
+                if min < 0 || max > 8 {
+                    return Err(invalid("poplar trunk height above branches outside 0..=8"));
+                }
+                let branch_amount = int_provider(&value["branch_amount"])?;
+                let (min, max) = match branch_amount {
+                    IntProvider::Constant(value) => (value, value),
+                    IntProvider::Uniform { min, max } => (min, max),
+                    IntProvider::Weighted { choices, .. } => choices
+                        .iter()
+                        .fold((i32::MAX, i32::MIN), |(min, max), &(value, _)| {
+                            (min.min(value), max.max(value))
+                        }),
+                };
+                if min < 1 || max > 4 {
+                    return Err(invalid("poplar branch amount outside 1..=4"));
+                }
+                Self::Poplar {
+                    trunk_height_above_branches,
+                    branch_amount,
+                }
+            }
             other => return Err(FeatureError::Unsupported(format!("tree trunk {other}"))),
         })
     }
@@ -353,7 +395,52 @@ pub(super) fn place<P: ShapeSink + ?Sized, R: TreeRandom + ?Sized>(
                 }
             }
         }
+        ExtraTrunk::Poplar {
+            trunk_height_above_branches,
+            branch_amount,
+        } => {
+            place_below_trunk_block(world, random, config, (x, y - 1, z));
+            if world.failed() {
+                return;
+            }
+            let i = height - trunk_height_above_branches.sample(random);
+            for dy in 0..height {
+                place_log(world, config, (x, y + dy, z));
+                let directions = shuffled_branch_directions(random);
+                if i - 1 == dy {
+                    let amount = branch_amount.sample(random);
+                    for &(dx, dz, axis) in directions.iter().take(amount as usize) {
+                        let side = TreeConfig {
+                            log: with_property(config.log, "axis", axis),
+                            ..*config
+                        };
+                        place_log(world, &side, (x + dx, y + dy, z + dz));
+                    }
+                }
+            }
+            out.push(attachment((x, y + i, z), 0, false));
+        }
     }
+}
+
+/// `Direction.allShuffled` followed by filtering out the vertical axis.
+/// Direction enum order is DOWN, UP, NORTH, SOUTH, WEST, EAST.
+fn shuffled_branch_directions<R: TreeRandom + ?Sized>(
+    random: &mut R,
+) -> Vec<(i32, i32, &'static str)> {
+    let mut directions = [
+        None,
+        None,
+        Some((0, -1, "z")),
+        Some((0, 1, "z")),
+        Some((-1, 0, "x")),
+        Some((1, 0, "x")),
+    ];
+    for size in (2..=6).rev() {
+        let swap = random.next_i32_bounded(size as i32) as usize;
+        directions.swap(size - 1, swap);
+    }
+    directions.into_iter().flatten().collect()
 }
 
 fn cherry_branch<P: ShapeSink + ?Sized, R: TreeRandom + ?Sized>(

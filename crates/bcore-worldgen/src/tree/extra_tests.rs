@@ -457,3 +457,103 @@ fn native_extra_mangrove() {
 fn native_extra_tall_mangrove() {
     verify(&["tall_mangrove"]);
 }
+
+#[test]
+fn staged_26_3_poplar_tree_places_extension_logs_leaves_and_shelf_mushrooms() {
+    use crate::block_predicate::with_feature_version_26_3;
+
+    struct FlatWorld {
+        writes: BTreeMap<Pos, u32>,
+        ticks: Vec<[i32; 6]>,
+    }
+    impl FallenTreeWorld for FlatWorld {
+        fn get_block(&self, pos: Pos) -> u32 {
+            if let Some(&state) = self.writes.get(&pos) {
+                return state;
+            }
+            if !(MIN_Y..=MAX_Y).contains(&pos.1) {
+                return block::AIR;
+            }
+            if pos.1 == 64 {
+                block::GRASS_BLOCK
+            } else {
+                block::AIR
+            }
+        }
+        fn set_block(&mut self, pos: Pos, state: u32, _flags: i32) -> bool {
+            if !(MIN_Y..=MAX_Y).contains(&pos.1) {
+                return false;
+            }
+            self.writes.insert(pos, state);
+            true
+        }
+        fn is_face_sturdy_up(&self, state: u32, _at: Pos) -> bool {
+            state == block::GRASS_BLOCK || state == block::DIRT || state == block::STONE
+        }
+        fn mark_for_postprocessing(&mut self, _pos: Pos) {}
+    }
+    impl StandingTreeWorld for FlatWorld {
+        fn has_beehive(&mut self, _pos: Pos) -> bool {
+            false
+        }
+        fn store_bee(&mut self, _pos: Pos, _age: i32) {}
+        fn schedule_tree_tick(&mut self, request: [i32; 6]) {
+            self.ticks.push(request);
+        }
+    }
+
+    let catalog = crate::block_predicate::catalog();
+    let log = catalog
+        .state(&serde_json::json!({ "Name": "minecraft:poplar_log" }))
+        .unwrap();
+    let leaves = catalog
+        .state(&serde_json::json!({
+            "Name": "minecraft:red_poplar_leaves",
+            "Properties": { "distance": "7", "persistent": "false", "waterlogged": "false" }
+        }))
+        .unwrap();
+    let log_block = catalog.block(log).unwrap().1.first;
+    let leaves_block = catalog.block(leaves).unwrap().1.first;
+    let mushroom_block = catalog
+        .definition("minecraft:shelf_mushroom")
+        .unwrap()
+        .first;
+
+    let mut placed_logs = false;
+    let mut placed_leaves = false;
+    let mut placed_mushrooms = false;
+    with_feature_version_26_3(true, || {
+        for seed in 1..=64 {
+            let mut world = FlatWorld {
+                writes: BTreeMap::new(),
+                ticks: Vec::new(),
+            };
+            let mut random = crate::simplex::WorldgenRandom::new(seed);
+            let placed = standing::place(&mut world, &mut random, "red_poplar", (8, 65, 8))
+                .unwrap()
+                .expect("configured red poplar");
+            assert!(placed, "seed {seed}");
+            for &state in world.writes.values() {
+                let first = super::extra_data::block(state).first;
+                if first == log_block {
+                    placed_logs = true;
+                    assert!(state >= bcore_registry::WORLDGEN_STATE_EXTENSION_BASE);
+                }
+                if first == leaves_block {
+                    placed_leaves = true;
+                    assert!(state >= bcore_registry::WORLDGEN_STATE_EXTENSION_BASE);
+                }
+                if first == mushroom_block {
+                    placed_mushrooms = true;
+                    assert!(state >= bcore_registry::WORLDGEN_STATE_EXTENSION_BASE);
+                }
+            }
+            if placed_logs && placed_leaves && placed_mushrooms {
+                break;
+            }
+        }
+    });
+    assert!(placed_logs, "poplar logs were not written");
+    assert!(placed_leaves, "red poplar leaves were not written");
+    assert!(placed_mushrooms, "shelf mushroom decorator never placed");
+}

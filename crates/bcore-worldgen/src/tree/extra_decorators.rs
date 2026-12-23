@@ -35,6 +35,7 @@ pub(crate) enum Decorator {
         leaves: f32,
     },
     CreakingHeart(f32),
+    ShelfMushroom(f32),
 }
 
 impl Decorator {
@@ -95,6 +96,7 @@ impl Decorator {
                 leaves: chance(&value["leaves_probability"])?,
             },
             "creaking_heart" => Self::CreakingHeart(chance(&value["probability"])?),
+            "shelf_mushroom" => Self::ShelfMushroom(chance(&value["probability"])?),
             other => return Err(FeatureError::Unsupported(format!("tree decorator {other}"))),
         })
     }
@@ -356,9 +358,29 @@ pub(super) fn place<W: StandingTreeWorld + ?Sized, R: TreeRandom + ?Sized>(
                     p.world.set_creaking_heart(pos, state)?;
                 }
             }
+            Decorator::ShelfMushroom(probability) => {
+                let logs = p.logs.sorted_y();
+                let mut context = StandingShelfMushroom { placement: p };
+                crate::tree::shelf_mushroom::decorate(&mut context, r, &logs, *probability)?;
+            }
         }
     }
     Ok(())
+}
+
+struct StandingShelfMushroom<'a, 'b, W: StandingTreeWorld + ?Sized> {
+    placement: &'a mut Placement<'b, W>,
+}
+
+impl<W: StandingTreeWorld + ?Sized> crate::tree::shelf_mushroom::ShelfMushroomContext
+    for StandingShelfMushroom<'_, '_, W>
+{
+    fn get_block(&self, pos: Pos) -> u32 {
+        self.placement.world.get_block(pos)
+    }
+    fn place(&mut self, pos: Pos, state: u32) {
+        self.placement.decorate(pos, state);
+    }
 }
 
 fn ground_circle<W: StandingTreeWorld + ?Sized, R: TreeRandom + ?Sized>(

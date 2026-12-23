@@ -70,6 +70,9 @@ pub enum FallenTreeDecorator {
         entries: &'static [(u32, u32)],
         directions: &'static [Direction],
     },
+    ShelfMushroom {
+        probability: f32,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -127,6 +130,29 @@ pub const SPRUCE: FallenTreeConfig = FallenTreeConfig {
     ..BIRCH
 };
 
+const POPLAR_LOG_DECORATORS: &[FallenTreeDecorator] = &[
+    FallenTreeDecorator::AttachedToLogs {
+        probability: 0.1,
+        entries: &[(block::BROWN_MUSHROOM, 1)],
+        directions: &[Direction::Up],
+    },
+    FallenTreeDecorator::ShelfMushroom { probability: 0.8 },
+];
+
+fn poplar() -> FallenTreeConfig {
+    let log = super::extra_data::default_state("minecraft:poplar_log");
+    FallenTreeConfig {
+        trunk_states: [
+            super::extra_data::with_property(log, "axis", "x"),
+            super::extra_data::with_property(log, "axis", "y"),
+            super::extra_data::with_property(log, "axis", "z"),
+        ],
+        log_length: IntProvider::Uniform { min: 4, max: 7 },
+        stump_decorators: &[],
+        log_decorators: POPLAR_LOG_DECORATORS,
+    }
+}
+
 /// Resolve a native configured-feature ID. Unknown configurations are explicit.
 pub fn config_for(name: &str) -> Option<FallenTreeConfig> {
     Some(match name.strip_prefix("minecraft:").unwrap_or(name) {
@@ -135,6 +161,7 @@ pub fn config_for(name: &str) -> Option<FallenTreeConfig> {
         "fallen_super_birch_tree" => SUPER_BIRCH,
         "fallen_jungle_tree" => JUNGLE,
         "fallen_spruce_tree" => SPRUCE,
+        "fallen_poplar_tree" => poplar(),
         _ => return None,
     })
 }
@@ -184,21 +211,31 @@ fn validate_config(config: &FallenTreeConfig) {
     let (min, max) = match config.log_length {
         IntProvider::Constant(value) => (value, value),
         IntProvider::Uniform { min, max } => (min, max),
+        IntProvider::Weighted { choices, .. } => choices
+            .iter()
+            .fold((i32::MAX, i32::MIN), |(min, max), &(value, _)| {
+                (min.min(value), max.max(value))
+            }),
     };
     assert!(
         0 <= min && min <= max && max <= 16,
         "native log_length range is 0..=16"
     );
     for decorator in config.stump_decorators.iter().chain(config.log_decorators) {
-        if let FallenTreeDecorator::AttachedToLogs {
-            probability,
-            entries,
-            directions,
-        } = decorator
-        {
-            assert!((0.0..=1.0).contains(probability));
-            assert!(!directions.is_empty());
-            weighted_total(entries);
+        match decorator {
+            FallenTreeDecorator::TrunkVine => {}
+            FallenTreeDecorator::AttachedToLogs {
+                probability,
+                entries,
+                directions,
+            } => {
+                assert!((0.0..=1.0).contains(probability));
+                assert!(!directions.is_empty());
+                weighted_total(entries);
+            }
+            FallenTreeDecorator::ShelfMushroom { probability } => {
+                assert!((0.0..=1.0).contains(probability));
+            }
         }
     }
 }
@@ -319,7 +356,27 @@ fn decorate_logs<W: FallenTreeWorld + ?Sized, R: TreeRandom + ?Sized>(
                     }
                 }
             }
+            FallenTreeDecorator::ShelfMushroom { probability } => {
+                let mut context = FallenShelfMushroom { world };
+                super::shelf_mushroom::decorate(&mut context, random, logs, probability)
+                    .expect("native 26.3 shelf mushroom decorator");
+            }
         }
+    }
+}
+
+struct FallenShelfMushroom<'a, W: FallenTreeWorld + ?Sized> {
+    world: &'a mut W,
+}
+
+impl<W: FallenTreeWorld + ?Sized> super::shelf_mushroom::ShelfMushroomContext
+    for FallenShelfMushroom<'_, W>
+{
+    fn get_block(&self, pos: Pos) -> u32 {
+        self.world.get_block(pos)
+    }
+    fn place(&mut self, pos: Pos, state: u32) {
+        self.world.set_block(pos, state, 19);
     }
 }
 

@@ -20,6 +20,7 @@ mod extra_foliage;
 mod extra_trunks;
 pub mod fallen;
 mod fancy;
+mod shelf_mushroom;
 pub mod standing;
 pub use extra_foliage::ExtraFoliage;
 pub use extra_trunks::ExtraTrunk;
@@ -337,6 +338,11 @@ pub enum IntProvider {
     Constant(i32),
     /// Uniform inclusive over `[min, max]`.
     Uniform { min: i32, max: i32 },
+    /// Weighted list; choices borrow parse-time storage and are `Copy`.
+    Weighted {
+        choices: &'static [(i32, i32)],
+        total: i32,
+    },
 }
 
 impl IntProvider {
@@ -345,6 +351,16 @@ impl IntProvider {
         match self {
             Self::Constant(value) => value,
             Self::Uniform { min, max } => min + random.next_i32_bounded(max - min + 1),
+            Self::Weighted { choices, total } => {
+                let mut pick = random.next_i32_bounded(total);
+                for &(value, weight) in choices {
+                    if pick < weight {
+                        return value;
+                    }
+                    pick -= weight;
+                }
+                unreachable!("validated weighted IntProvider total")
+            }
         }
     }
 }

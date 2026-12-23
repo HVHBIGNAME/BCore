@@ -735,6 +735,16 @@ impl FeatureCatalog {
     pub fn placed(&self, name: &str) -> FeatureResult<&Value> {
         self.resource("placed_feature", name)
     }
+    pub fn configured_feature_names_26_3(&self) -> Vec<String> {
+        feature_overrides_26_3()
+            .get("configured_feature")
+            .and_then(Value::as_object)
+            .map(|entries| entries.keys().cloned().collect())
+            .unwrap_or_default()
+    }
+    pub fn has_block_tag_26_3(&self, tag: &str) -> bool {
+        self.block_tags_26_3.contains_key(qualified(tag).as_ref())
+    }
 
     fn resource(&self, directory: &str, name: &str) -> FeatureResult<&Value> {
         let key = qualified(name);
@@ -1436,6 +1446,44 @@ mod tests {
         assert!(catalog()
             .state(&serde_json::json!({ "Name": "minecraft:shelf_mushroom" }))
             .is_ok());
+    }
+
+    #[test]
+    fn staged_26_3_poplar_programs_parse_and_bind_extension_states() {
+        with_feature_version_26_3(true, || {
+            for configured in [
+                "red_poplar",
+                "orange_poplar",
+                "yellow_poplar",
+                "red_poplar_leaf_litter",
+                "orange_poplar_leaf_litter",
+                "yellow_poplar_leaf_litter",
+            ] {
+                crate::tree::standing::check_configured(configured)
+                    .unwrap_or_else(|error| panic!("configured {configured}: {error}"));
+            }
+            for placed in [
+                "red_poplar",
+                "orange_poplar",
+                "yellow_poplar",
+                "red_poplar_leaf_litter",
+                "orange_poplar_leaf_litter",
+                "yellow_poplar_leaf_litter",
+                "trees_dappled_forest",
+                "fallen_poplar_tree",
+            ] {
+                let program = crate::placement::PlacementProgram::parse(
+                    catalog()
+                        .placed(placed)
+                        .unwrap_or_else(|error| panic!("placed {placed}: {error}")),
+                )
+                .unwrap_or_else(|error| panic!("program {placed}: {error}"));
+                assert!(program.configured_name.is_some(), "{placed}");
+            }
+            assert!(crate::tree::fallen::config_for("fallen_poplar_tree").is_some());
+            let tree = catalog().configured("red_poplar_leaf_litter").unwrap();
+            assert!(tree["config"]["decorators"].as_array().unwrap().len() >= 3);
+        });
     }
 
     #[test]
