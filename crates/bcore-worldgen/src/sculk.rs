@@ -102,8 +102,9 @@ pub struct PatchConfig {
     pub spread_attempts: i32,
     pub growth_rounds: i32,
     pub spread_rounds: i32,
-    pub extra_rare_growths: IntProvider,
-    pub catalyst_chance: f32,
+    /// Removed from the 26.3 `sculk_patch` config; present only in legacy 26.2 docs.
+    pub extra_rare_growths: Option<IntProvider>,
+    pub catalyst_chance: Option<f32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -143,11 +144,18 @@ impl Config {
                 spread_attempts: integer(value, "spread_attempts")?,
                 growth_rounds: integer(value, "growth_rounds")?,
                 spread_rounds: integer(value, "spread_rounds")?,
-                extra_rare_growths: IntProvider::parse(&value["extra_rare_growths"])?,
-                catalyst_chance: value["catalyst_chance"]
-                    .as_f64()
-                    .ok_or_else(|| FeatureError::InvalidConfig("sculk catalyst_chance".into()))?
-                    as f32,
+                extra_rare_growths: value
+                    .get("extra_rare_growths")
+                    .map(IntProvider::parse)
+                    .transpose()?,
+                catalyst_chance: value
+                    .get("catalyst_chance")
+                    .map(|chance| {
+                        chance.as_f64().map(|value| value as f32).ok_or_else(|| {
+                            FeatureError::InvalidConfig("sculk catalyst_chance".into())
+                        })
+                    })
+                    .transpose()?,
             }),
             "multiface_growth" => {
                 if unqualified(string(value, "block")?) != "sculk_vein" {
@@ -186,8 +194,13 @@ impl Config {
                         )));
                     }
                 }
-                probability(c.catalyst_chance, "catalyst_chance")?;
-                c.extra_rare_growths.validate()
+                if let Some(chance) = c.catalyst_chance {
+                    probability(chance, "catalyst_chance")?;
+                }
+                if let Some(extra) = &c.extra_rare_growths {
+                    extra.validate()?;
+                }
+                Ok(())
             }
             Self::Vein(c) => {
                 if !(1..=64).contains(&c.search_range) {
@@ -627,27 +640,31 @@ impl<W: FeatureWorld + ?Sized> Engine<'_, W> {
             }
             spreader.clear();
         }
-        if self.random.next_float() <= config.catalyst_chance
-            && self.shape(relative(origin, 0))?.has(FULL_COLLISION)
-        {
-            self.world
-                .set_feature_block(origin, self.data.placement.catalyst, 3);
-        }
-        let extra = config.extra_rare_growths.sample(self.random);
-        for _ in 0..extra {
-            let candidate = offset(
-                origin,
-                (
-                    self.random.next_int(5) as i32 - 2,
-                    0,
-                    self.random.next_int(5) as i32 - 2,
-                ),
-            );
-            if self.info(candidate)?.has(AIR)
-                && self.shape(relative(candidate, 0))?.sturdy & (1 << 1) != 0
+        if let Some(catalyst_chance) = config.catalyst_chance {
+            if self.random.next_float() <= catalyst_chance
+                && self.shape(relative(origin, 0))?.has(FULL_COLLISION)
             {
                 self.world
-                    .set_feature_block(candidate, self.data.placement.shrieker[0], 3);
+                    .set_feature_block(origin, self.data.placement.catalyst, 3);
+            }
+        }
+        if let Some(extra_rare_growths) = &config.extra_rare_growths {
+            let extra = extra_rare_growths.sample(self.random);
+            for _ in 0..extra {
+                let candidate = offset(
+                    origin,
+                    (
+                        self.random.next_int(5) as i32 - 2,
+                        0,
+                        self.random.next_int(5) as i32 - 2,
+                    ),
+                );
+                if self.info(candidate)?.has(AIR)
+                    && self.shape(relative(candidate, 0))?.sturdy & (1 << 1) != 0
+                {
+                    self.world
+                        .set_feature_block(candidate, self.data.placement.shrieker[0], 3);
+                }
             }
         }
         Ok(true)

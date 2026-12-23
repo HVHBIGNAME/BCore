@@ -372,7 +372,10 @@ impl GenerationState {
                 self.region
                     .begin_source_with_levels(pos, status, available, converted);
             }
-            let missing = self.execute_stage(generator, pos, status)?;
+            let missing = crate::block_predicate::with_feature_version_26_3(
+                generator.version() == crate::WorldgenVersion::V26_3,
+                || self.execute_stage(generator, pos, status),
+            )?;
             if matches!(
                 status,
                 ChunkStatus::Noise | ChunkStatus::Surface | ChunkStatus::Carvers

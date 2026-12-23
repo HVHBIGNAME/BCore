@@ -676,10 +676,10 @@ fn invalid_configuration_and_missing_reads_are_explicit() {
     let Config::Patch(mut config) = Config::named("sculk_patch_deep_dark").unwrap() else {
         unreachable!()
     };
-    config.extra_rare_growths = IntProvider::Uniform {
+    config.extra_rare_growths = Some(IntProvider::Uniform {
         min_inclusive: 3,
         max_inclusive: 1,
-    };
+    });
     assert!(matches!(
         sculk::place(&mut world, &mut random, origin, &Config::Patch(config)),
         Err(FeatureError::InvalidConfig(_))

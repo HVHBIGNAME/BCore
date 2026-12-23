@@ -411,6 +411,7 @@ impl HeightProvider {
 enum Modifier {
     Count(IntProvider),
     Rarity(i32),
+    Chance(f32),
     InSquare,
     Height(HeightProvider),
     Heightmap(FeatureHeightmap),
@@ -436,6 +437,13 @@ impl Modifier {
                     return Err(invalid("rarity chance must be positive"));
                 }
                 Self::Rarity(chance)
+            }
+            "random_chance" => {
+                let chance = number(value, "chance")? as f32;
+                if !chance.is_finite() || !(0.0..=1.0).contains(&chance) {
+                    return Err(invalid("random_chance must be in 0..=1"));
+                }
+                Self::Chance(chance)
             }
             "in_square" => Self::InSquare,
             "height_range" => Self::Height(HeightProvider::parse(&value["height"])?),
@@ -662,6 +670,7 @@ impl Execution<'_> {
             Modifier::Rarity(chance) => {
                 (random.next_float() < 1.0_f32 / *chance as f32).then_some(pos)
             }
+            Modifier::Chance(chance) => (random.next_float() < *chance).then_some(pos),
             Modifier::InSquare => Some(offset(
                 pos,
                 (random.next_int(16) as i32, 0, random.next_int(16) as i32),

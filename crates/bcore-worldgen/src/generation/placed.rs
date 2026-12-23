@@ -221,7 +221,12 @@ pub(super) fn place_configured(
 }
 
 fn program(name: &str) -> FeatureResult<&'static PlacementProgram> {
-    programs()
+    let programs = if crate::block_predicate::feature_version_26_3() {
+        programs_26_3()
+    } else {
+        programs()
+    };
+    programs
         .get(name)
         .ok_or_else(|| crate::block_predicate::missing(format!("sorted placed feature {name}")))?
         .get_or_init(|| {
@@ -235,19 +240,26 @@ fn program(name: &str) -> FeatureResult<&'static PlacementProgram> {
 
 type ProgramCache = BTreeMap<String, OnceLock<FeatureResult<PlacementProgram>>>;
 
+fn build_programs() -> ProgramCache {
+    let mut programs = BTreeMap::new();
+    for step in 0..crate::feature_sorter::sorter().step_count() {
+        for name in
+            (0..).map_while(|index| crate::feature_sorter::sorter().feature_name(step, index))
+        {
+            programs.insert(name.into(), OnceLock::new());
+        }
+    }
+    programs
+}
+
 fn programs() -> &'static ProgramCache {
     static PROGRAMS: OnceLock<ProgramCache> = OnceLock::new();
-    PROGRAMS.get_or_init(|| {
-        let mut programs = BTreeMap::new();
-        for step in 0..crate::feature_sorter::sorter().step_count() {
-            for name in
-                (0..).map_while(|index| crate::feature_sorter::sorter().feature_name(step, index))
-            {
-                programs.insert(name.into(), OnceLock::new());
-            }
-        }
-        programs
-    })
+    PROGRAMS.get_or_init(build_programs)
+}
+
+fn programs_26_3() -> &'static ProgramCache {
+    static PROGRAMS: OnceLock<ProgramCache> = OnceLock::new();
+    PROGRAMS.get_or_init(build_programs)
 }
 
 // Identify missing kernels before consuming a placed stream. A missing kernel

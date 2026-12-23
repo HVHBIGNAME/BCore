@@ -2,6 +2,7 @@
 //!
 //! State IDs, property ordering, tags, material flags and vegetation support
 //! tables are captured by `BaseFeatureReference`, not inferred from ID ranges.
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
@@ -12,6 +13,44 @@ use crate::feature_world::{FeatureError, FeatureWorld, Pos};
 use crate::{MAX_Y, MIN_Y};
 
 pub type FeatureResult<T> = Result<T, FeatureError>;
+
+thread_local! {
+    static FEATURE_VERSION_26_3: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Select the staged 26.3 feature-document overlay for the current generation
+/// thread. Historical 26.2 calls keep the default `false` state.
+pub(crate) fn with_feature_version_26_3<T>(enabled: bool, f: impl FnOnce() -> T) -> T {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            FEATURE_VERSION_26_3.with(|version| version.set(self.0));
+        }
+    }
+    let previous = FEATURE_VERSION_26_3.with(Cell::get);
+    FEATURE_VERSION_26_3.with(|version| version.set(enabled));
+    let _restore = Restore(previous);
+    f()
+}
+
+pub(crate) fn feature_version_26_3() -> bool {
+    FEATURE_VERSION_26_3.with(Cell::get)
+}
+
+fn feature_overrides_26_3() -> &'static Value {
+    static OVERRIDES: OnceLock<Value> = OnceLock::new();
+    OVERRIDES.get_or_init(|| {
+        let value: Value =
+            serde_json::from_str(include_str!("../data/feature_overrides_26_3.json"))
+                .expect("valid staged 26.3 feature overrides");
+        assert_eq!(value["minecraft"].as_str(), Some("26.3"));
+        assert_eq!(
+            value["jar_sha256"].as_str(),
+            Some(bcore_registry::SERVER_JAR_SHA256_26_3)
+        );
+        value
+    })
+}
 
 /// Decode a catalog after verifying its version, server digest and optional state
 /// count against the shared registry used by generation and persistence.
@@ -584,8 +623,17 @@ impl FeatureCatalog {
     }
 
     fn resource(&self, directory: &str, name: &str) -> FeatureResult<&Value> {
+        let key = qualified(name);
+        if feature_version_26_3() {
+            if let Some(value) = feature_overrides_26_3()
+                .get(directory)
+                .and_then(|entries| entries.get(key.as_ref()))
+            {
+                return Ok(value);
+            }
+        }
         self.documents[directory]
-            .get(qualified(name).as_ref())
+            .get(key.as_ref())
             .ok_or_else(|| missing(format!("{directory}/{name}")))
     }
 
@@ -1187,4 +1235,45 @@ pub(crate) fn invalid(message: impl Into<String>) -> FeatureError {
 }
 pub(crate) fn missing(message: impl Into<String>) -> FeatureError {
     FeatureError::MissingData(message.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn staged_26_3_overrides_activate_only_inside_26_3_context() {
+        let base = catalog().configured("sculk_patch_deep_dark").unwrap();
+        assert_eq!(base["type"], "minecraft:sculk_patch");
+        let overridden = with_feature_version_26_3(true, || {
+            catalog()
+                .configured("sculk_patch_deep_dark")
+                .unwrap()
+                .clone()
+        });
+        assert_eq!(overridden["type"], "minecraft:sequence");
+        let features = overridden["config"]["features"].as_array().unwrap();
+        assert_eq!(features.len(), 2);
+        assert_eq!(features[0]["feature"]["type"], "minecraft:sculk_patch");
+        assert!(features[0]["feature"]["config"]
+            .get("catalyst_chance")
+            .is_none());
+        assert_eq!(
+            features[1]["placement"][0]["type"],
+            "minecraft:random_chance"
+        );
+        let outside = catalog().configured("sculk_patch_deep_dark").unwrap();
+        assert_eq!(outside["type"], "minecraft:sculk_patch");
+
+        let program = with_feature_version_26_3(true, || {
+            crate::placement::PlacementProgram::parse(
+                catalog().placed("sculk_patch_deep_dark").unwrap(),
+            )
+        })
+        .expect("26.3 deep dark sequence parses after normalization");
+        assert!(program
+            .configured_name
+            .as_deref()
+            .is_some_and(|name| name.ends_with("sculk_patch_deep_dark")));
+    }
 }

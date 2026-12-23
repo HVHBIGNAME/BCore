@@ -299,3 +299,24 @@ Full workspace release verification after the 26.3 worldgen/material-rule slice:
 **985 passed / 0 failed / 4 ignored across 75 suites** in InstaBox
 `bcore-tests`. The default 26.3 generator path is selected by `World::open` for
 26.3 stores; default `GenerationWorld::new` remains the historical 26.2 path.
+
+
+## 26.3 feature schema step (23 December 2026)
+
+- Added a versioned 26.3 feature-document override bundle
+  (`crates/bcore-worldgen/data/feature_overrides_26_3.json`) selected only
+  while a 26.3 generator executes a generation stage; historical 26.2 tests keep
+  the default catalog.
+- Ported the 26.3 `sculk_patch_deep_dark` contract: the 26.3 feature is a
+  `minecraft:sequence` of the five-field `sculk_patch` and a separate
+  `simple_block` sculk-catalyst placement. Added the 26.3 `random_chance`
+  placement modifier and optional legacy catalyst/rare-growth fields to
+  `sculk_patch` so the 26.2 parser and fixtures remain intact.
+- A 26.3-context test verifies the override is active only in the staged 26.3
+  path and that the normalized sequence parses with its `random_chance` and
+  `has_sturdy_face` steps. Full `bcore-worldgen` release tests pass (`0 failed`).
+- The nine native 26.3 captured chunks still differ by 33,738/884,736 block
+  states; the remaining differences are dominated by 26.3 carver and
+  poplar/dappled-forest content rather than the sculk patch contract. The
+  versioned override is the first supported 26.3 feature contract; new
+  `worldgen/feature` schema types and new block states remain staged work.

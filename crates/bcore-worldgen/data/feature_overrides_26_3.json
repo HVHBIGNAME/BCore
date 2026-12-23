@@ -1,0 +1,64 @@
+{
+  "configured_feature": {
+    "minecraft:sculk_patch_deep_dark": {
+      "config": {
+        "features": [
+          {
+            "feature": {
+              "config": {
+                "amount_per_charge": 32,
+                "charge_count": 10,
+                "growth_rounds": 0,
+                "spread_attempts": 64,
+                "spread_rounds": 1
+              },
+              "type": "minecraft:sculk_patch"
+            },
+            "placement": []
+          },
+          {
+            "feature": {
+              "config": {
+                "to_place": {
+                  "state": {
+                    "Name": "minecraft:sculk_catalyst",
+                    "Properties": {
+                      "bloom": "false"
+                    }
+                  },
+                  "type": "minecraft:simple_state_provider"
+                }
+              },
+              "type": "minecraft:simple_block"
+            },
+            "placement": [
+              {
+                "chance": 0.5,
+                "type": "minecraft:random_chance"
+              },
+              {
+                "predicate": {
+                  "direction": "up",
+                  "offset": [
+                    0,
+                    -1,
+                    0
+                  ],
+                  "type": "minecraft:has_sturdy_face"
+                },
+                "type": "minecraft:block_predicate_filter"
+              }
+            ]
+          }
+        ]
+      },
+      "type": "minecraft:sequence"
+    }
+  },
+  "jar_sha256": "a362163eec5d1612d520772bc16e5b39c09e3b234fdc045f56bf544284ee8ae6",
+  "minecraft": "26.3",
+  "placed_feature": {},
+  "source": {
+    "configured_feature/minecraft:sculk_patch_deep_dark": "data/minecraft/worldgen/feature/sculk_patch_deep_dark.json"
+  }
+}
