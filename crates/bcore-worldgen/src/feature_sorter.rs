@@ -1,10 +1,19 @@
 //! Vanilla placed-feature ordering and within-step indices.
+use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::OnceLock;
 
 /// First occurrences in the captured native climate parameter list. This order
 /// determines global feature identity and the within-step decoration seeds.
 pub fn possible_biomes() -> &'static [&'static str] {
+    if crate::block_predicate::feature_version_26_3() {
+        possible_biomes_26_3()
+    } else {
+        possible_biomes_26_2()
+    }
+}
+
+fn possible_biomes_26_2() -> &'static [&'static str] {
     static BIOMES: OnceLock<Vec<&'static str>> = OnceLock::new();
     BIOMES.get_or_init(|| {
         #[derive(serde::Deserialize)]
@@ -28,6 +37,46 @@ pub fn possible_biomes() -> &'static [&'static str] {
             }
         }
         assert!(!biomes.is_empty(), "empty native possible-biome list");
+        biomes
+    })
+}
+
+#[derive(Deserialize)]
+struct Sorter26_3Data {
+    minecraft: String,
+    protocol: i32,
+    jar_sha256: String,
+    possible_biomes: Vec<String>,
+    biome_features: HashMap<String, Vec<Vec<String>>>,
+    placed_features: Vec<String>,
+}
+
+fn sorter_26_3_data() -> &'static Sorter26_3Data {
+    static DATA: OnceLock<Sorter26_3Data> = OnceLock::new();
+    DATA.get_or_init(|| {
+        let data: Sorter26_3Data =
+            serde_json::from_str(include_str!("../data/feature_sorter_26_3.json"))
+                .expect("valid staged 26.3 feature sorter data");
+        assert_eq!(data.minecraft, bcore_registry::MC_VERSION_26_3);
+        assert_eq!(data.protocol, bcore_registry::PROTOCOL_VERSION_26_3);
+        assert_eq!(data.jar_sha256, bcore_registry::SERVER_JAR_SHA256_26_3);
+        data
+    })
+}
+
+fn possible_biomes_26_3() -> &'static [&'static str] {
+    static BIOMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    BIOMES.get_or_init(|| {
+        let data = sorter_26_3_data();
+        let mut biomes = Vec::new();
+        let mut seen = BTreeSet::new();
+        for name in &data.possible_biomes {
+            let id = crate::biome::id(name).expect("26.3 possible biome identity");
+            if seen.insert(id) {
+                biomes.push(crate::biome::name(id));
+            }
+        }
+        assert!(!biomes.is_empty(), "empty 26.3 possible-biome list");
         biomes
     })
 }
@@ -109,6 +158,16 @@ pub struct FeatureStep {
 }
 
 impl FeatureSorter {
+    fn build_26_3() -> Self {
+        let data = sorter_26_3_data();
+        let possible: Vec<&str> = possible_biomes_26_3().to_vec();
+        Self::from_inputs(
+            &possible,
+            data.biome_features.clone(),
+            data.placed_features.clone(),
+        )
+    }
+
     fn build() -> Self {
         let documents = &crate::block_predicate::catalog().documents;
         let biomes = documents["biome"]
@@ -299,8 +358,13 @@ impl FeatureSorter {
 }
 
 pub fn sorter() -> &'static FeatureSorter {
-    static SORTER: OnceLock<FeatureSorter> = OnceLock::new();
-    SORTER.get_or_init(FeatureSorter::build)
+    if crate::block_predicate::feature_version_26_3() {
+        static SORTER_26_3: OnceLock<FeatureSorter> = OnceLock::new();
+        SORTER_26_3.get_or_init(FeatureSorter::build_26_3)
+    } else {
+        static SORTER: OnceLock<FeatureSorter> = OnceLock::new();
+        SORTER.get_or_init(FeatureSorter::build)
+    }
 }
 
 #[cfg(test)]
@@ -318,6 +382,20 @@ pub(crate) fn historical_sorter() -> &'static FeatureSorter {
 #[cfg(test)]
 mod tests {
     use super::{historical_sorter, HISTORICAL_POSSIBLE_BIOMES};
+
+    #[test]
+    fn staged_26_3_sorter_includes_dappled_forest_and_new_placed_features() {
+        let (possible, sorter_26_3) =
+            crate::block_predicate::with_feature_version_26_3(true, || {
+                (super::possible_biomes(), super::sorter())
+            });
+        assert_eq!(possible.len(), 56);
+        assert!(possible.contains(&"dappled_forest"));
+        assert!(sorter_26_3.feature_in_biome("dappled_forest", "trees_dappled_forest"));
+        assert!(sorter_26_3.feature_in_biome("dappled_forest", "ore_copper"));
+        assert!(!super::possible_biomes().contains(&"dappled_forest"));
+        assert!(!super::sorter().feature_in_biome("dappled_forest", "trees_dappled_forest"));
+    }
 
     #[test]
     fn target_tree_slots_match_the_independent_native_sorter_capture() {

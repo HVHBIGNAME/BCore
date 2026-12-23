@@ -638,6 +638,22 @@ impl FeatureCatalog {
     }
 
     pub fn biome_has_feature(&self, biome: u32, feature: &str) -> FeatureResult<bool> {
+        if feature_version_26_3() {
+            let name = format!("minecraft:{}", crate::biome::name(biome));
+            if let Some(features) = feature_overrides_26_3()
+                .get("biome")
+                .and_then(|biomes| biomes.get(&name))
+                .and_then(|biome| biome.get("features"))
+                .and_then(Value::as_array)
+            {
+                let wanted = qualified(feature);
+                return Ok(features
+                    .iter()
+                    .filter_map(Value::as_array)
+                    .flatten()
+                    .any(|entry| entry.as_str() == Some(wanted.as_ref())));
+            }
+        }
         let names = self
             .biome_features
             .get(&biome)
@@ -1240,6 +1256,26 @@ pub(crate) fn missing(message: impl Into<String>) -> FeatureError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn staged_26_3_dappled_forest_biome_features_activate_only_in_26_3_context() {
+        let biome = crate::biome::id("dappled_forest").expect("synthetic dappled forest id");
+        let (copper, poplar) = with_feature_version_26_3(true, || {
+            (
+                catalog()
+                    .biome_has_feature(biome, "minecraft:ore_copper")
+                    .unwrap(),
+                catalog()
+                    .biome_has_feature(biome, "minecraft:trees_dappled_forest")
+                    .unwrap(),
+            )
+        });
+        assert!(copper);
+        assert!(poplar);
+        assert!(catalog()
+            .biome_has_feature(biome, "minecraft:ore_copper")
+            .is_err());
+    }
 
     #[test]
     fn staged_26_3_overrides_activate_only_inside_26_3_context() {

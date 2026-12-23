@@ -320,3 +320,22 @@ Full workspace release verification after the 26.3 worldgen/material-rule slice:
   poplar/dappled-forest content rather than the sculk patch contract. The
   versioned override is the first supported 26.3 feature contract; new
   `worldgen/feature` schema types and new block states remain staged work.
+
+
+### 26.3 feature ordering and dappled_forest
+
+The 26.3 generator context now also selects a versioned 26.3 feature sorter
+input (`feature_sorter_26_3.json`, extracted from the authenticated 26.3 JAR:
+56 possible overworld biomes including `dappled_forest`, 67 biome feature
+lists, 273 placed-feature names) and the `dappled_forest` biome feature
+membership override. Existing 26.2 `possible_biomes()`/`sorter()` callers stay
+on the historical 55-biome/258-feature tables outside the 26.3 execution
+context. Unit coverage verifies the 26.3 sorter contains
+`dappled_forest`/`trees_dappled_forest` and that membership is active only in
+the 26.3 context.
+
+The poplar/red-shrub placed features themselves are still unavailable until
+the new 26.3 block states are admitted into the internal worldgen state space;
+the 26.3 sorter now reports them as missing feature streams instead of silently
+omitting the biome. Native 26.3 biome cells and all existing `chunk_26_3_native`
+checks still pass.
