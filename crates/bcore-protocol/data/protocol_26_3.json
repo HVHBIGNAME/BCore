@@ -62,7 +62,8 @@
     "chunk_direct_biome_bits": 7,
     "chunk_light_masks": "BitSet byte arrays (ByteBufCodecs.BIT_SET), not 26.2 long arrays",
     "native_26_3_chunks_decoded": 9,
-    "biome_remap_26_2_to_26_3": "66/66 by key; 58 IDs shifted by minecraft:dappled_forest"
+    "biome_remap_26_2_to_26_3": "66/66 by key; 58 IDs shifted by minecraft:dappled_forest",
+    "shared_logic": "Stream26_3 translation includes block_update, add_entity, inventory/equipment/creative slot item remaps; live join/chat/command test passes"
   },
   "active_runtime": "26.2 / protocol 776 / data 4903",
   "remaining_gates": [
@@ -79,12 +80,16 @@
       "join_26_3::run_login_and_join"
     ],
     "protocol": 777,
-    "default_world": "world-26.2 (26.2 remains default)",
+    "default_world": "world-26.3",
     "26_3_default_world": "world-26.3",
     "bcc_identity": "26.3 data 5023 / protocol 777 / 26.3 registry fingerprint",
     "rejects_26_2_worlds": true,
     "world_wire_encoding": "generated 26.2 ChunkColumn mapped to 26.3 via authenticated state/biome mapping; 26.3 chunk payload cached",
     "scope": "staged separate path; 26.3 worldgen parity and some state/item codec mappings remain pending",
-    "shared_logic": "join_26_3 registers in SharedServer and uses shared send_join_state/stream_initial_chunks/play_loop through protocol_stream::Stream26_3; presence, chat, commands, broadcasts and block_update state remap validated"
+    "shared_logic": "join_26_3 registers in SharedServer and uses shared send_join_state/stream_initial_chunks/play_loop through protocol_stream::Stream26_3; presence, chat, commands, broadcasts and block_update state remap validated",
+    "default_protocol": 777,
+    "legacy_26_2": "--protocol 26.2 --world world-26.2",
+    "rejects_26_2_worlds_by_default": true,
+    "item_entity_remap": "item 1465/1537 and entity type 125/158 legacy IDs remapped; inventory/equipment/create-slot/add-entity translation covered"
   }
 }

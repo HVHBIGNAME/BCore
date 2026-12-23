@@ -105,9 +105,9 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Option<Options>,
     let mut options = Options {
         host: "0.0.0.0".into(),
         port: 25565,
-        world: PathBuf::from("world-26.2"),
+        world: PathBuf::from("world-26.3"),
         seed: DEFAULT_SEED,
-        protocol: ProtocolVersion::V26_2,
+        protocol: ProtocolVersion::V26_3,
         control_host: "127.0.0.1".into(),
         control_port: 25575,
     };
@@ -180,8 +180,11 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Option<Options>,
             _ => unreachable!("validated option"),
         }
     }
-    if !world_explicit && options.protocol == ProtocolVersion::V26_3 {
-        options.world = PathBuf::from("world-26.3");
+    if !world_explicit {
+        options.world = PathBuf::from(match options.protocol {
+            ProtocolVersion::V26_2 => "world-26.2",
+            ProtocolVersion::V26_3 => "world-26.3",
+        });
     }
     Ok(Some(options))
 }
@@ -191,10 +194,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn defaults_use_a_separate_migration_world() {
+    fn defaults_use_the_26_3_runtime_and_separate_world() {
         let options = parse_args(Vec::new()).unwrap().unwrap();
-        assert_eq!(options.world, PathBuf::from("world-26.2"));
-        assert_eq!(options.protocol, ProtocolVersion::V26_2);
+        assert_eq!(options.world, PathBuf::from("world-26.3"));
+        assert_eq!(options.protocol, ProtocolVersion::V26_3);
         assert_eq!(options.seed, DEFAULT_SEED);
         assert_eq!(options.control_host, "127.0.0.1");
         assert_eq!(options.control_port, 25575);
@@ -219,16 +222,21 @@ mod tests {
         assert_eq!(options.port, 0);
         assert_eq!(options.world, PathBuf::from("isolated world"));
         assert_eq!(options.seed, -42);
-        assert_eq!(options.protocol, ProtocolVersion::V26_2);
+        assert_eq!(options.protocol, ProtocolVersion::V26_3);
     }
 
     #[test]
-    fn protocol_26_3_selects_a_separate_default_world() {
-        let options = parse_args(["--protocol".into(), "26.3".into()])
+    fn protocol_selection_uses_separate_default_worlds() {
+        let legacy = parse_args(["--protocol".into(), "26.2".into()])
             .unwrap()
             .unwrap();
-        assert_eq!(options.protocol, ProtocolVersion::V26_3);
-        assert_eq!(options.world, PathBuf::from("world-26.3"));
+        assert_eq!(legacy.protocol, ProtocolVersion::V26_2);
+        assert_eq!(legacy.world, PathBuf::from("world-26.2"));
+        let current = parse_args(["--protocol".into(), "26.3".into()])
+            .unwrap()
+            .unwrap();
+        assert_eq!(current.protocol, ProtocolVersion::V26_3);
+        assert_eq!(current.world, PathBuf::from("world-26.3"));
         assert!(parse_args(["--protocol".into(), "26.4".into()]).is_err());
     }
 

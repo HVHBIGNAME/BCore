@@ -3,7 +3,6 @@ use std::net::{TcpListener, TcpStream};
 use std::thread;
 use std::time::Duration;
 
-use bcore_core::version::{MC_VERSION, PROTOCOL_VERSION};
 use bcore_protocol::shared::SharedServer;
 
 pub fn start(listener: TcpListener, server: SharedServer) {
@@ -67,12 +66,17 @@ fn response_for(method: &str, path: &str, server: &SharedServer) -> (&'static st
         )
     } else {
         match path {
-            "/health" => (
-                "200 OK",
-                format!(
-                    r#"{{"status":"ok","minecraft":"{MC_VERSION}","protocol":{PROTOCOL_VERSION}}}"#
-                ),
-            ),
+            "/health" => {
+                let version = server.world().version();
+                (
+                    "200 OK",
+                    format!(
+                        r#"{{"status":"ok","minecraft":"{}","protocol":{}}}"#,
+                        version.minecraft(),
+                        version.protocol_version()
+                    ),
+                )
+            }
             "/metrics" => (
                 "200 OK",
                 format!(

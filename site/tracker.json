@@ -2,8 +2,8 @@
   "project": "BCore",
   "version": "0.7.0-alpha.1",
   "updated": "2026-12-23",
-  "minecraft": "26.2",
-  "protocol": 776,
+  "minecraft": "26.3",
+  "protocol": 777,
   "next_migration": {
     "minecraft": "26.3",
     "protocol": 777,
@@ -39,10 +39,10 @@
     "scope": "Official JAR, native registries/datagen, packet 777 catalog, native configuration/play and chunk wire codecs verified; live runtime activation, 26.3 registry/chunk/worldgen/persistence gates remain pending. Supported runtime remains 26.2."
   },
   "current_status": {
-    "label": "active runtime remains 26.2; separate --protocol 26.3 path staged",
-    "runtime_activation": "26.3 separate runtime path: 777 live join, shared presence/chat/commands translation, 26.3 chunk stream and 26.3 BCC admission; 26.2 remains default",
-    "latest_code_slice": "shared 26.3 gameplay/chat/commands/presence connected via Stream26_3 translation to 26.3 runtime path",
-    "latest_tests": "bcore-protocol 218 lib tests + native 26.3 live join/chat/command test + 9 native 26.3 chunk decode + full workspace 0 failed",
+    "label": "default runtime is 26.3; legacy 26.2 is opt-in",
+    "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, BCC admission and item/entity remaps; legacy --protocol 26.2 opt-in",
+    "latest_code_slice": "default switched to 26.3; item/entity remap in Stream26_3 translation; 26.2 world rejection by default",
+    "latest_tests": "full workspace 0 failed after default 26.3 switch; 218+ protocol lib tests, live 26.3 join/chat/command, native chunk decode",
     "full_vanilla_parity": false,
     "android_server": "not packaged; no FFI or mobile release target",
     "admin_ui": "static GitHub Pages tracker only"

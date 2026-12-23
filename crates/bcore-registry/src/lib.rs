@@ -243,6 +243,38 @@ pub fn remap_state_range_26_2_to_26_3(start: u32, end: u32) -> Option<(u32, u32)
     Some((first, first + (end - start)))
 }
 
+/// Translate any static registry entry ID from 26.2 to 26.3 by registry key.
+pub fn remap_registry_id_26_2_to_26_3(registry: &str, id: u32) -> Option<u32> {
+    let key = registry_key(registry, id)?;
+    registry_id_26_3(registry, key)
+}
+
+/// Translate any static registry entry ID from 26.3 to its 26.2 internal ID.
+pub fn remap_registry_id_26_3_to_26_2(registry: &str, id: u32) -> Option<u32> {
+    let key = vanilla_26_3().registries.get(registry)?.get(id as usize)?.key.as_str();
+    vanilla().registries.get(registry)?.iter()
+        .find(|entry| entry.key == key)
+        .map(|entry| entry.id)
+}
+
+/// Item IDs changed for 1465 of 1537 existing 26.2 items in 26.3.
+pub fn remap_item_26_2_to_26_3(id: u32) -> Option<u32> {
+    remap_registry_id_26_2_to_26_3("ITEM", id)
+}
+
+pub fn remap_item_26_3_to_26_2(id: u32) -> Option<u32> {
+    remap_registry_id_26_3_to_26_2("ITEM", id)
+}
+
+/// Entity-type IDs changed for 125 of 158 existing 26.2 entity types in 26.3.
+pub fn remap_entity_type_26_2_to_26_3(id: u32) -> Option<u32> {
+    remap_registry_id_26_2_to_26_3("ENTITY_TYPE", id)
+}
+
+pub fn remap_entity_type_26_3_to_26_2(id: u32) -> Option<u32> {
+    remap_registry_id_26_3_to_26_2("ENTITY_TYPE", id)
+}
+
 /// Map a contiguous 26.3 block-state range back into a contiguous 26.2 range.
 pub fn remap_state_range_26_3_to_26_2(start: u32, end: u32) -> Option<(u32, u32)> {
     if start >= end || end as usize > BLOCK_STATE_COUNT_26_3 {
@@ -352,5 +384,37 @@ mod tests {
         );
         assert_eq!(registry_key("BIOME", 9), Some("minecraft:deep_cold_ocean"));
         assert_eq!(registry_key("BIOME", 999), None);
+    }
+
+    #[test]
+    fn staged_26_3_item_and_entity_remaps_cover_all_legacy_keys() {
+        for source in 0..vanilla().registries["ITEM"].len() as u32 {
+            let target = remap_item_26_2_to_26_3(source).expect("item mapped");
+            assert_eq!(remap_item_26_3_to_26_2(target), Some(source));
+            assert_eq!(
+                vanilla_26_3().registries["ITEM"][target as usize].key,
+                vanilla().registries["ITEM"][source as usize].key
+            );
+        }
+        for source in 0..vanilla().registries["ENTITY_TYPE"].len() as u32 {
+            let target = remap_entity_type_26_2_to_26_3(source).expect("entity type mapped");
+            assert_eq!(remap_entity_type_26_3_to_26_2(target), Some(source));
+            assert_eq!(
+                vanilla_26_3().registries["ENTITY_TYPE"][target as usize].key,
+                vanilla().registries["ENTITY_TYPE"][source as usize].key
+            );
+        }
+        assert_eq!(
+            remap_item_26_2_to_26_3(registry_id("ITEM", "minecraft:diamond_block").unwrap()),
+            registry_id_26_3("ITEM", "minecraft:diamond_block")
+        );
+        let mapped: std::collections::BTreeSet<u32> = (0..vanilla().registries["ITEM"].len() as u32)
+            .map(|source| remap_item_26_2_to_26_3(source).unwrap())
+            .collect();
+        let new_only = (0..vanilla_26_3().registries["ITEM"].len() as u32)
+            .find(|id| !mapped.contains(id))
+            .expect("26.3 added items");
+        assert_eq!(remap_item_26_3_to_26_2(new_only), None);
+        assert_eq!(remap_item_26_2_to_26_3(9999), None);
     }
 }

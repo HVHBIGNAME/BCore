@@ -1,8 +1,11 @@
 # Подготовка 26.3 и перенос полезных решений — 9 ноября 2026
 
-**Обновление сервера до 26.3 ещё не завершено.** Рабочий runtime остаётся на
-26.2 / protocol 776 / data 4903. Ниже — полученные данные и реальные изменения,
-а не заявление о готовности всех механик.
+**Default runtime переключён на 26.3 / protocol 777 / data 5023** (CLI без флагов
+открывает `world-26.3` и отклоняет старые 26.2-миры). Legacy 26.2 доступен явно
+через `--protocol 26.2 --world world-26.2`. Полный 26.3 worldgen parity
+(`base_amplitude`/density) и часть item/component codecs ещё не завершены.
+Ниже — полученные данные и реальные изменения, а не заявление о готовности
+всех механик.
 
 ## Подлинные данные 26.3
 
@@ -197,9 +200,15 @@ BCore из этого не следуют. Например, генерацио�
   `system_chat` на `/list`.
 - Пока это отдельный staged path: полная 26.3 worldgen-семантика
   (base_amplitude/density) не завершена, а часть 26.2-state/item codecs
-  (creative inventory/item components) требует отдельного 26.3 remap; 26.2
-  путь остаётся значением по умолчанию до завершения этих проверок. В
+  (creative inventory/item components) требует отдельного 26.3 remap; в
   InstaBox: **218 lib tests**, полный workspace `0 failed`.
+- Добавлены authenticated item/entity-type remap'ы (`ITEM`: 1465 из 1537 старых
+  ID сдвинулись; `ENTITY_TYPE`: 125 из 158) и translation в `Stream26_3`:
+  `add_entity` remap'ит entity type, `set_player_inventory` и `set_equipment`
+  remap'ят item ID в outbound, `set_creative_mode_slot` — обратно inbound.
+- **Default в `bcore` теперь 26.3**: без `--protocol` выбирается protocol 777 и
+  мир `world-26.3`; `--protocol 26.2` остаётся legacy opt-in с `world-26.2`.
+  Control API `/health` сообщает версию из реального world identity.
 
 После проверок удалены `target/build` и побайтно проверенный expanded baseline:
 **8297830721 bytes (около 7,73 GiB)**. Сохранены и сверены 438 файлов выбранных

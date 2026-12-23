@@ -716,6 +716,119 @@ fn remap_block_update_payload_26_3(payload: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+fn remap_spawn_entity_payload(
+    payload: &[u8],
+    remap: fn(u32) -> Option<u32>,
+) -> Option<Vec<u8>> {
+    let mut cur = Cursor::new(payload);
+    let id = read_varint(&mut cur).ok()?;
+    if id < 0 {
+        return None;
+    }
+    let mut uuid = [0u8; 16];
+    cur.read_exact(&mut uuid).ok()?;
+    let entity_type = read_varint(&mut cur).ok()?;
+    if entity_type < 0 {
+        return None;
+    }
+    let mapped = remap(entity_type as u32)?;
+    let mut out = Vec::with_capacity(payload.len());
+    encode_varint(id, &mut out);
+    out.extend_from_slice(&uuid);
+    encode_varint(mapped as i32, &mut out);
+    out.extend_from_slice(&payload[cur.position() as usize..]);
+    Some(out)
+}
+
+fn remap_inventory_stack_tail(
+    payload: &[u8],
+    cur: &mut Cursor<&[u8]>,
+    out: &mut Vec<u8>,
+    remap: fn(u32) -> Option<u32>,
+) -> Option<()> {
+    let count = read_varint(cur).ok()?;
+    encode_varint(count, out);
+    if count > 0 {
+        let item = read_varint(cur).ok()?;
+        if item < 0 {
+            return None;
+        }
+        let mapped = remap(item as u32)?;
+        encode_varint(mapped as i32, out);
+        out.extend_from_slice(&payload[cur.position() as usize..]);
+        cur.set_position(payload.len() as u64);
+    } else if cur.position() as usize != payload.len() {
+        return None;
+    }
+    Some(())
+}
+
+fn remap_set_player_inventory_payload(
+    payload: &[u8],
+    remap: fn(u32) -> Option<u32>,
+) -> Option<Vec<u8>> {
+    let mut cur = Cursor::new(payload);
+    let slot = read_varint(&mut cur).ok()?;
+    let mut out = Vec::with_capacity(payload.len());
+    encode_varint(slot, &mut out);
+    remap_inventory_stack_tail(payload, &mut cur, &mut out, remap)?;
+    Some(out)
+}
+
+fn remap_creative_slot_payload(
+    payload: &[u8],
+    remap: fn(u32) -> Option<u32>,
+) -> Option<Vec<u8>> {
+    if payload.len() < 2 {
+        return None;
+    }
+    let mut cur = Cursor::new(payload);
+    let mut slot = [0u8; 2];
+    cur.read_exact(&mut slot).ok()?;
+    let mut out = Vec::with_capacity(payload.len());
+    out.extend_from_slice(&slot);
+    remap_inventory_stack_tail(payload, &mut cur, &mut out, remap)?;
+    Some(out)
+}
+
+fn remap_equipment_payload(
+    payload: &[u8],
+    remap: fn(u32) -> Option<u32>,
+) -> Option<Vec<u8>> {
+    let mut cur = Cursor::new(payload);
+    let id = read_varint(&mut cur).ok()?;
+    let mut out = Vec::new();
+    encode_varint(id, &mut out);
+    loop {
+        let mut slot = [0u8; 1];
+        cur.read_exact(&mut slot).ok()?;
+        out.push(slot[0]);
+        let count = read_varint(&mut cur).ok()?;
+        encode_varint(count, &mut out);
+        if count > 0 {
+            let item = read_varint(&mut cur).ok()?;
+            if item < 0 {
+                return None;
+            }
+            encode_varint(remap(item as u32)? as i32, &mut out);
+            let added = read_varint(&mut cur).ok()?;
+            let removed = read_varint(&mut cur).ok()?;
+            if added != 0 || removed != 0 {
+                return None;
+            }
+            encode_varint(added, &mut out);
+            encode_varint(removed, &mut out);
+        }
+        if slot[0] & 0x80 == 0 {
+            break;
+        }
+    }
+    if cur.position() as usize != payload.len() {
+        return None;
+    }
+    Some(out)
+}
+
 /// Translate one outbound play packet encoded with 26.2 IDs/payloads into its
 /// 26.3 form. Payload layouts are identical except block state IDs in
 /// `block_update`, which are remapped through the authenticated state table.
@@ -729,10 +842,18 @@ pub fn translate_outbound_play_packet_26_2_to_26_3(
         Direction::Clientbound,
         id_26_2,
     )?;
-    let payload = if packet == Some(Packet::PlayBlockUpdate) {
-        remap_block_update_payload_26_3(payload)?
-    } else {
-        payload.to_vec()
+    let payload = match packet {
+        Some(Packet::PlayBlockUpdate) => remap_block_update_payload_26_3(payload)?,
+        Some(Packet::PlayAddEntity) => {
+            remap_spawn_entity_payload(payload, bcore_registry::remap_entity_type_26_2_to_26_3)?
+        }
+        Some(Packet::PlaySetPlayerInventory) => {
+            remap_set_player_inventory_payload(payload, bcore_registry::remap_item_26_2_to_26_3)?
+        }
+        Some(Packet::PlaySetEquipment) => {
+            remap_equipment_payload(payload, bcore_registry::remap_item_26_2_to_26_3)?
+        }
+        _ => payload.to_vec(),
     };
     Some((target, payload))
 }
@@ -750,13 +871,17 @@ pub fn translate_inbound_play_packet_26_3_to_26_2(
         Direction::Serverbound,
         id_26_3,
     )?;
-    let payload = if packet == Some(Packet::PlayAcceptTeleportation) {
-        let accept = decode_accept_teleportation(payload).ok()?;
-        let mut out = Vec::new();
-        encode_varint(accept.teleport_id, &mut out);
-        out
-    } else {
-        payload.to_vec()
+    let payload = match packet {
+        Some(Packet::PlayAcceptTeleportation) => {
+            let accept = decode_accept_teleportation(payload).ok()?;
+            let mut out = Vec::new();
+            encode_varint(accept.teleport_id, &mut out);
+            out
+        }
+        Some(Packet::PlaySetCreativeModeSlot) => {
+            remap_creative_slot_payload(payload, bcore_registry::remap_item_26_3_to_26_2)?
+        }
+        _ => payload.to_vec(),
     };
     Some((target, payload))
 }
@@ -875,9 +1000,7 @@ mod tests {
             (64, 65),
             (70, 71),
             (16, 16),
-            (1, 1),
             (99, 101),
-            (102, 104),
             (125, 128),
         ] {
             let (id, payload) =
@@ -909,6 +1032,78 @@ mod tests {
         assert_eq!(id, 30);
         assert_eq!(payload, vec![1, 2, 3]);
         assert_eq!(translate_inbound_play_packet_26_3_to_26_2(9999, &[]), None);
+
+        let item_old = bcore_registry::registry_id("ITEM", "minecraft:diamond_block").unwrap();
+        let item_new = bcore_registry::remap_item_26_2_to_26_3(item_old).unwrap();
+        assert_ne!(item_old, item_new);
+        let mut inventory = Vec::new();
+        encode_varint(5, &mut inventory);
+        encode_varint(1, &mut inventory);
+        encode_varint(item_old as i32, &mut inventory);
+        encode_varint(0, &mut inventory);
+        encode_varint(0, &mut inventory);
+        let (id, inventory) =
+            translate_outbound_play_packet_26_2_to_26_3(108, &inventory).unwrap();
+        assert_eq!(id, 110);
+        let mut cur = Cursor::new(inventory.as_slice());
+        assert_eq!(read_varint(&mut cur).unwrap(), 5);
+        assert_eq!(read_varint(&mut cur).unwrap(), 1);
+        assert_eq!(read_varint(&mut cur).unwrap(), item_new as i32);
+        assert_eq!(read_varint(&mut cur).unwrap(), 0);
+        assert_eq!(read_varint(&mut cur).unwrap(), 0);
+        assert_eq!(cur.position() as usize, inventory.len());
+
+        let mut creative = 36i16.to_be_bytes().to_vec();
+        encode_varint(1, &mut creative);
+        encode_varint(item_new as i32, &mut creative);
+        encode_varint(0, &mut creative);
+        encode_varint(0, &mut creative);
+        let (id, creative) =
+            translate_inbound_play_packet_26_3_to_26_2(57, &creative).unwrap();
+        assert_eq!(id, 56);
+        let mut cur = Cursor::new(creative.as_slice());
+        let mut slot = [0u8; 2];
+        cur.read_exact(&mut slot).unwrap();
+        assert_eq!(i16::from_be_bytes(slot), 36);
+        assert_eq!(read_varint(&mut cur).unwrap(), 1);
+        assert_eq!(read_varint(&mut cur).unwrap(), item_old as i32);
+        assert_eq!(read_varint(&mut cur).unwrap(), 0);
+        assert_eq!(read_varint(&mut cur).unwrap(), 0);
+        assert_eq!(cur.position() as usize, creative.len());
+
+        let cow_old = bcore_registry::registry_id("ENTITY_TYPE", "minecraft:cow").unwrap();
+        let cow_new = bcore_registry::remap_entity_type_26_2_to_26_3(cow_old).unwrap();
+        let mut spawn = Vec::new();
+        encode_varint(7, &mut spawn);
+        spawn.extend_from_slice(&[3u8; 16]);
+        encode_varint(cow_old as i32, &mut spawn);
+        spawn.extend_from_slice(&[9, 8, 7]);
+        let (id, spawn) = translate_outbound_play_packet_26_2_to_26_3(1, &spawn).unwrap();
+        assert_eq!(id, 1);
+        let mut cur = Cursor::new(spawn.as_slice());
+        assert_eq!(read_varint(&mut cur).unwrap(), 7);
+        let mut uuid = [0u8; 16];
+        cur.read_exact(&mut uuid).unwrap();
+        assert_eq!(uuid, [3u8; 16]);
+        assert_eq!(read_varint(&mut cur).unwrap(), cow_new as i32);
+        assert_eq!(&spawn[cur.position() as usize..], &[9, 8, 7]);
+
+        let mut equipment = Vec::new();
+        encode_varint(7, &mut equipment);
+        equipment.push(0);
+        encode_varint(1, &mut equipment);
+        encode_varint(item_old as i32, &mut equipment);
+        encode_varint(0, &mut equipment);
+        encode_varint(0, &mut equipment);
+        let (id, equipment) =
+            translate_outbound_play_packet_26_2_to_26_3(102, &equipment).unwrap();
+        assert_eq!(id, 104);
+        let mut cur = Cursor::new(equipment.as_slice());
+        assert_eq!(read_varint(&mut cur).unwrap(), 7);
+        assert_eq!(cur.get_ref()[cur.position() as usize], 0);
+        cur.set_position(cur.position() + 1);
+        assert_eq!(read_varint(&mut cur).unwrap(), 1);
+        assert_eq!(read_varint(&mut cur).unwrap(), item_new as i32);
     }
 
     #[test]
