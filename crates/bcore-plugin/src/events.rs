@@ -29,8 +29,11 @@ impl EventDispatcher {
     pub(crate) fn subscribe(&mut self, handler: EventHandler) {
         self.handlers.push(handler);
     }
-    pub(crate) fn fire(&self, event: &ServerEvent) {
-        let handlers = self.handlers.clone();
+    pub(crate) fn snapshot(&self) -> Vec<EventHandler> {
+        self.handlers.clone()
+    }
+
+    pub(crate) fn fire_handlers(handlers: &[EventHandler], event: &ServerEvent) {
         for handler in handlers {
             handler(event);
         }

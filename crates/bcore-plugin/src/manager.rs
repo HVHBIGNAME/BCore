@@ -73,7 +73,8 @@ impl PluginManager {
     }
     pub fn fire_event(&self, event: ServerEvent) {
         let dispatcher = self.inner.lock().unwrap().dispatcher.clone();
-        dispatcher.lock().unwrap().fire(&event);
+        let handlers = dispatcher.lock().unwrap().snapshot();
+        EventDispatcher::fire_handlers(&handlers, &event);
     }
     pub fn len(&self) -> usize {
         self.inner.lock().unwrap().plugins.len()
