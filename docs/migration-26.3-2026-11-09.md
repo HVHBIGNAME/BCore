@@ -38,6 +38,16 @@ Runtime-реестры извлечены Java-пробой и сопостав�
 `vanilla_worldgen_26_3.json`, Rust constants и карта состояний. Их статус:
 **staged-not-active**. Исторические 26.2 fixtures не переписаны.
 
+Сохранённые versioned paths:
+
+- `crates/bcore-registry/data/registries_26_3.json` и `generated_26_3.rs`;
+- `crates/bcore-registry/data/state-mapping_26_2_to_26_3.json`;
+- `crates/bcore-worldgen/data/vanilla_worldgen_26_3.json` и
+  `biome_parameters_26_3.json`.
+
+Они являются входами следующего codec/worldgen этапа. Их наличие не активирует
+protocol 777 и не разрешает открывать сохранение 26.2 как мир 26.3.
+
 ## Что взято из изучения аналогов
 
 Закреплены и изучены исходники:
