@@ -267,7 +267,14 @@ without replacing the 26.2 fixtures:
   `normal_noise_26_3_matches_the_native_reference_values`,
   `parses_all_staged_26_3_density_documents`,
   `staged_26_3_router_matches_native_reference` tests cover this slice.
+- The staged 26.3 graph (`VanillaGraph::load_26_3`) now uses the 26.3
+  `biome_parameters_26_3.json` rows and a 67th internal biome ID for
+  `minecraft:dappled_forest` without renumbering legacy 26.2 IDs. Twenty quart
+  biome samples from the native 26.3 `MultiNoiseBiomeSource` match the Rust
+  staged graph exactly (`staged_26_3_biomes_match_native_reference`), with the
+  native reference retained in `BiomeReference.java` / `run_biome_reference.py`.
 
-The active generation graph still loads the 26.2 bundle and remaps to 26.3 at
-the chunk boundary; switching the active worldgen graph and biome parameters is
-the next migration step.
+The active generation graph still defaults to the 26.2 bundle and remaps to
+26.3 at the chunk boundary. The 26.3 material-rule surface system and the
+active worldgen version switch remain the next migration steps; the staged
+26.3 graph keeps `surface_rule: None` until material rules are ported.

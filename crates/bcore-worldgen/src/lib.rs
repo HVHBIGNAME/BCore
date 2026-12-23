@@ -1449,6 +1449,8 @@ pub(crate) struct VanillaGraphData {
     disable_mob_generation: bool,
     ore_veins: Option<ore_vein::VeinFunctions>,
     pub(crate) preliminary_surface_level: Option<density::DensityFunction>,
+    /// Use the staged 26.3 asset/noise evaluator for this graph.
+    pub(crate) v26_3: bool,
     // Exposed in the graph for cave probes and parity diagnostics.  These are
     noodle: Option<density::DensityFunction>,
     cave_cheese: Option<density::DensityFunction>,
@@ -1480,8 +1482,13 @@ impl VanillaGraph {
     }
 
     fn climate_at(&self, qx: i32, qy: i32, qz: i32, ctx: &density::EvalContext) -> [f64; 6] {
+        let evaluate = if self.v26_3 {
+            density::evaluate_26_3
+        } else {
+            density::evaluate
+        };
         let climate = |f: &Option<density::DensityFunction>| {
-            density::evaluate(
+            evaluate(
                 f.as_ref().expect("climate router function"),
                 (qx * 4) as f64,
                 (qy * 4) as f64,
@@ -1502,6 +1509,54 @@ impl VanillaGraph {
     fn load() -> Option<&'static Self> {
         static GRAPH: OnceLock<Option<VanillaGraph>> = OnceLock::new();
         GRAPH.get_or_init(Self::load_uncached).as_ref()
+    }
+
+    fn load_26_3() -> Option<&'static Self> {
+        static GRAPH: OnceLock<Option<VanillaGraph>> = OnceLock::new();
+        GRAPH.get_or_init(Self::load_uncached_26_3).as_ref()
+    }
+
+    fn load_uncached_26_3() -> Option<Self> {
+        let parameters = if std::env::var_os("BCORE_DATAPACK").is_some() {
+            biome::ParameterList::new(
+                biome::parse_parameters(
+                    &assets::load_26_3("biome_parameters/overworld.json")
+                        .expect("26.3 overworld biome parameters"),
+                )
+                .expect("valid 26.3 biome parameters"),
+            )
+        } else {
+            biome::ParameterList::overworld_26_3()
+        };
+        let settings_value = assets::load_26_3("noise_settings/overworld.json").ok()?;
+        let parse_router = |name: &str| {
+            let value = settings_value.get("noise_router")?.get(name)?;
+            density::parse_json_26_3(&value.to_string()).ok()
+        };
+        let final_density = parse_router("final_density")?;
+        let preliminary = parse_router("chunk_surface_level");
+        Some(Self {
+            parameters,
+            data: std::sync::Arc::new(VanillaGraphData {
+                final_density,
+                disable_mob_generation: settings_value["disable_mob_generation"]
+                    .as_bool()
+                    .unwrap_or(false),
+                ore_veins: None,
+                preliminary_surface_level: preliminary,
+                v26_3: true,
+                noodle: None,
+                cave_cheese: None,
+                entrances: None,
+                temperature: parse_router("temperature"),
+                humidity: parse_router("vegetation"),
+                continentalness: parse_router("continents"),
+                erosion: parse_router("erosion"),
+                weirdness: parse_router("ridges"),
+                depth: parse_router("depth"),
+                surface_rule: None,
+            }),
+        })
     }
 
     fn load_uncached() -> Option<Self> {
@@ -1572,6 +1627,7 @@ impl VanillaGraph {
                 disable_mob_generation: settings_value["disable_mob_generation"].as_bool()?,
                 ore_veins,
                 preliminary_surface_level: preliminary,
+                v26_3: false,
                 noodle: load("caves/noodle"),
                 cave_cheese: load("sloped_cheese"),
                 entrances: load("caves/entrances"),
@@ -1591,6 +1647,49 @@ mod tests {
     use super::*;
 
     const SEED: i64 = 1234;
+
+    #[test]
+    fn staged_26_3_biomes_match_native_reference() {
+        let seed = 846692123413862008;
+        let graph = VanillaGraph::load_26_3().expect("staged 26.3 graph");
+        let ctx = density::EvalContext {
+            seed,
+            ..Default::default()
+        };
+        let expected = [
+            ((0, 16, 0), "minecraft:dripstone_caves"),
+            ((1, 8, 1), "minecraft:dripstone_caves"),
+            ((4, 16, 4), "minecraft:dripstone_caves"),
+            ((16, 4, 16), "minecraft:dripstone_caves"),
+            ((64, 8, 64), "minecraft:dripstone_caves"),
+            ((-32, 20, -32), "minecraft:dripstone_caves"),
+            ((128, 12, 256), "minecraft:old_growth_birch_forest"),
+            ((-256, 6, 128), "minecraft:lukewarm_ocean"),
+            ((1000, 16, -1000), "minecraft:beach"),
+            ((32, 8, -64), "minecraft:dripstone_caves"),
+            ((10, 8, -20), "minecraft:dripstone_caves"),
+            ((-100, 10, -100), "minecraft:dripstone_caves"),
+            ((200, 14, 50), "minecraft:jungle"),
+            ((50, 24, -200), "minecraft:wooded_badlands"),
+            ((-500, 16, 500), "minecraft:deep_dark"),
+            ((300, 4, 300), "minecraft:lush_caves"),
+            ((-75, 12, 88), "minecraft:dripstone_caves"),
+            ((512, 18, -512), "minecraft:deep_cold_ocean"),
+            ((77, 20, 77), "minecraft:sparse_jungle"),
+            ((-17, 30, 43), "minecraft:forest"),
+        ];
+        let mut failures = Vec::new();
+        for ((qx, qy, qz), expected) in expected {
+            let id = graph.noise_biome_at(qx, qy, qz, &ctx);
+            let actual = format!("minecraft:{}", biome::name(id));
+            if actual != expected {
+                failures.push(format!(
+                    "({qx},{qy},{qz}): got {actual} (id {id}), expected {expected}"
+                ));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
 
     #[test]
     fn density_caches_stay_bounded_across_many_chunks() {

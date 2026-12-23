@@ -25,6 +25,11 @@ impl ParameterList {
         Self::new(super::canonical::rows().to_vec())
     }
 
+    /// The staged 26.3 overworld parameter list, including `dappled_forest`.
+    pub fn overworld_26_3() -> Self {
+        Self::new(super::canonical::rows_26_3().to_vec())
+    }
+
     /// Builds the tree in native order. Panics for an empty parameter list.
     pub fn new(rows: Vec<Row>) -> Self {
         Self {

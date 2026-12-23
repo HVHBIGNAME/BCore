@@ -106,6 +106,11 @@ pub fn biome_at<P: BiomeLookup + ?Sized>(
 
 pub const DEFAULT_BIOME: BiomeId = bcore_registry::biome::PLAINS;
 
+/// Internal 26.3-only biome identity appended after the 66 legacy 26.2 IDs.
+/// The runtime remaps it to 26.3 `minecraft:dappled_forest` (ID 8) at the
+/// chunk/store boundary without renumbering any historical 26.2 fixture.
+pub const DAPPLED_FOREST: BiomeId = bcore_registry::BIOME_COUNT as u32;
+
 pub use bcore_registry::biome as ids;
 
 fn registry() -> &'static [bcore_registry::RegistryEntry] {
@@ -113,6 +118,9 @@ fn registry() -> &'static [bcore_registry::RegistryEntry] {
 }
 
 pub fn name(id: BiomeId) -> &'static str {
+    if id == DAPPLED_FOREST {
+        return "dappled_forest";
+    }
     registry()[id as usize]
         .key
         .strip_prefix("minecraft:")
@@ -121,6 +129,9 @@ pub fn name(id: BiomeId) -> &'static str {
 
 pub fn id(name: &str) -> Option<BiomeId> {
     let name = name.strip_prefix("minecraft:").unwrap_or(name);
+    if name == "dappled_forest" {
+        return Some(DAPPLED_FOREST);
+    }
     registry()
         .iter()
         .position(|entry| entry.key.strip_prefix("minecraft:") == Some(name))
