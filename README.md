@@ -30,6 +30,14 @@ SteelMC, Horizon and Tuff implementation references.
 The 26.3 runtime remains staged until packet codecs, registry remapping, worldgen
 schema and fresh-world client checks pass.
 
+### Read-only control API
+
+BCore now exposes an optional read-only HTTP API for local dashboards and future
+mobile clients: `GET /health`, `GET /metrics`, and `GET /players`. It defaults to
+`127.0.0.1:25575`; configure `--control-host` and `--control-port` for a trusted
+LAN. It has no write endpoint, authentication, or TLS yet. Details:
+[control API contract](docs/control-api.md).
+
 The [26.2 migration checkpoint](docs/migration-26.2.md) includes **886 passing
 workspace release tests**, native decoding of **1,179 BCore frames / 127 terrain
 packets**, reconnect/process-session checks and a saved-block edit observed after

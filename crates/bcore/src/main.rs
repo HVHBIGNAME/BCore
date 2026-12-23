@@ -4,8 +4,10 @@ use std::path::PathBuf;
 use bcore_core::version::{IMPLEMENTATION_NAME, MC_VERSION, PROTOCOL_VERSION};
 use bcore_protocol::{server, shared::open_shared_server, world_state::DEFAULT_SEED};
 
+mod control;
+
 const USAGE: &str =
-    "usage: bcore [--host <addr>] [--port <port>] [--world <directory>] [--seed <i64>]";
+    "usage: bcore [--host <addr>] [--port <port>] [--world <directory>] [--seed <i64>] [--control-host <addr>] [--control-port <port>]";
 
 fn main() {
     let options = match parse_args(std::env::args().skip(1)) {
@@ -40,6 +42,17 @@ fn main() {
             std::process::exit(1);
         }
     };
+    let control_listener =
+        match TcpListener::bind((options.control_host.as_str(), options.control_port)) {
+            Ok(listener) => listener,
+            Err(e) => {
+                eprintln!(
+                    "[{IMPLEMENTATION_NAME}] failed to bind control {}:{}: {e}",
+                    options.control_host, options.control_port
+                );
+                std::process::exit(1);
+            }
+        };
 
     println!(
         "[{IMPLEMENTATION_NAME}] Minecraft {MC_VERSION} (protocol {PROTOCOL_VERSION}) listening on {}:{}",
@@ -51,10 +64,15 @@ fn main() {
         options.seed
     );
     println!(
+        "[{IMPLEMENTATION_NAME}] read-only control API on {}:{} (/health, /metrics, /players)",
+        options.control_host, options.control_port
+    );
+    println!(
         "[{IMPLEMENTATION_NAME}] реалистичный террейн + чат + команды + сохранение мира; блоки/инвентарь/сущности — в работе."
     );
 
     bcore_protocol::console::start(state.clone());
+    control::start(control_listener, state.clone());
     server::run_with_state(listener, state);
 }
 
@@ -64,6 +82,8 @@ struct Options {
     port: u16,
     world: PathBuf,
     seed: i64,
+    control_host: String,
+    control_port: u16,
 }
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, String> {
@@ -72,6 +92,8 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Option<Options>,
         port: 25565,
         world: PathBuf::from("world-26.2"),
         seed: DEFAULT_SEED,
+        control_host: "127.0.0.1".into(),
+        control_port: 25575,
     };
     let mut args = args.into_iter();
     while let Some(argument) = args.next() {
@@ -80,7 +102,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Option<Options>,
         }
         if !matches!(
             argument.as_str(),
-            "--host" | "--port" | "--world" | "--seed"
+            "--host" | "--port" | "--world" | "--seed" | "--control-host" | "--control-port"
         ) {
             return Err(format!("unknown argument: {argument}"));
         }
@@ -113,6 +135,17 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Option<Options>,
                     .parse()
                     .map_err(|_| format!("invalid seed: {value}"))?;
             }
+            "--control-host" => {
+                if value.is_empty() {
+                    return Err("--control-host must not be empty".into());
+                }
+                options.control_host = value;
+            }
+            "--control-port" => {
+                options.control_port = value
+                    .parse()
+                    .map_err(|_| format!("invalid control port: {value}"))?;
+            }
             _ => unreachable!("validated option"),
         }
     }
@@ -128,6 +161,8 @@ mod tests {
         let options = parse_args(Vec::new()).unwrap().unwrap();
         assert_eq!(options.world, PathBuf::from("world-26.2"));
         assert_eq!(options.seed, DEFAULT_SEED);
+        assert_eq!(options.control_host, "127.0.0.1");
+        assert_eq!(options.control_port, 25575);
     }
 
     #[test]

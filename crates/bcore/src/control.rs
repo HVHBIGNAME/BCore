@@ -1,0 +1,111 @@
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::thread;
+use std::time::Duration;
+
+use bcore_core::version::{MC_VERSION, PROTOCOL_VERSION};
+use bcore_protocol::shared::SharedServer;
+
+pub fn start(listener: TcpListener, server: SharedServer) {
+    listener
+        .set_nonblocking(true)
+        .expect("configure control listener as nonblocking");
+    thread::Builder::new()
+        .name("bcore-control".into())
+        .spawn(move || {
+            while !server.is_shutting_down() {
+                let stream = match listener.accept() {
+                    Ok((stream, _)) => Ok(stream),
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        thread::sleep(Duration::from_millis(50));
+                        continue;
+                    }
+                    Err(error) => Err(error),
+                };
+                if server.is_shutting_down() {
+                    break;
+                }
+                match stream {
+                    Ok(stream) => {
+                        let server = server.clone();
+                        let _ = thread::Builder::new()
+                            .name("bcore-control-request".into())
+                            .spawn(move || handle(stream, &server));
+                    }
+                    Err(error) => eprintln!("[BCore] control accept error: {error}"),
+                }
+            }
+        })
+        .expect("spawn control worker");
+}
+
+fn handle(mut stream: TcpStream, server: &SharedServer) {
+    let mut request = [0; 4096];
+    let Ok(size) = stream.read(&mut request) else {
+        return;
+    };
+    let request = String::from_utf8_lossy(&request[..size]);
+    let Some((method, path)) = request.lines().next().and_then(|line| {
+        let mut parts = line.split_whitespace();
+        Some((parts.next()?, parts.next()?))
+    }) else {
+        return;
+    };
+    let (status, body) = if method != "GET" {
+        (
+            "405 Method Not Allowed",
+            r#"{"error":"GET required"}"#.into(),
+        )
+    } else {
+        match path {
+            "/health" => (
+                "200 OK",
+                format!(
+                    r#"{{"status":"ok","minecraft":"{MC_VERSION}","protocol":{PROTOCOL_VERSION}}}"#
+                ),
+            ),
+            "/metrics" => (
+                "200 OK",
+                format!(
+                    r#"{{"players":{},"view_distance":{},"shutting_down":{}}}"#,
+                    server.player_count(),
+                    server.view_distance(),
+                    server.is_shutting_down()
+                ),
+            ),
+            "/players" => {
+                let players = server
+                    .player_names()
+                    .into_iter()
+                    .map(|name| format!("\"{}\"", json_escape(&name)))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                ("200 OK", format!("{{\"players\":[{players}]}}"))
+            }
+            _ => ("404 Not Found", r#"{"error":"not found"}"#.into()),
+        }
+    };
+    let response = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = stream.write_all(response.as_bytes());
+}
+
+fn json_escape(value: &str) -> String {
+    value
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\r', "\\r")
+        .replace('\n', "\\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::json_escape;
+
+    #[test]
+    fn player_names_are_json_escaped() {
+        assert_eq!(json_escape("a\\b\"c\n"), "a\\\\b\\\"c\\n");
+    }
+}

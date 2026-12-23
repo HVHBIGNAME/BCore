@@ -15,6 +15,7 @@
     --done: #2ea043;
     --partial: #d29922;
     --planned: #6e7681;
+    --cyan: #50e3c2;
   }
   * { box-sizing: border-box; }
   body {
@@ -25,8 +26,9 @@
     line-height: 1.5;
   }
   .wrap { max-width: 900px; margin: 0 auto; padding: 40px 20px 80px; }
-  header { margin-bottom: 28px; }
-  h1 { font-size: 2rem; margin: 0 0 6px; }
+  header { margin-bottom: 28px; display: flex; align-items: flex-start; gap: 14px; }
+  .mark { flex: 0 0 42px; height: 42px; display: grid; place-items: center; border: 1px solid var(--cyan); color: var(--cyan); font-weight: 800; letter-spacing: 0; }
+  h1 { font-size: 2rem; margin: 0 0 6px; letter-spacing: 0; }
   .sub { color: var(--muted); font-size: 0.95rem; }
   .sub a { color: var(--accent); text-decoration: none; }
   .sub a:hover { text-decoration: underline; }
@@ -75,7 +77,12 @@
   .checkpoint-stat span { color: var(--muted); font-size: 0.82rem; }
   .chart { display: block; width: 100%; height: auto; margin: 18px 0; }
   .chart-link { display: block; }
-  @media (max-width: 540px) { .checkpoint-grid { grid-template-columns: 1fr; } }
+  .current-status { border-left: 3px solid var(--cyan); }
+  .status-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+  .status-item { border-top: 1px solid var(--border); padding-top: 9px; }
+  .status-item strong { display: block; color: var(--cyan); font-size: 0.8rem; }
+  .status-item span { color: var(--muted); font-size: 0.82rem; }
+  @media (max-width: 640px) { .checkpoint-grid, .status-grid { grid-template-columns: 1fr; } .wrap { padding: 24px 14px 56px; } }
   a { color: var(--accent); }
   .badge {
     font-size: 0.72rem;
@@ -95,8 +102,10 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>BCore</h1>
+    <div class="mark" aria-hidden="true">BC</div>
+    <div><h1>BCore</h1>
     <div class="sub" id="subtitle">Implementation tracker · loading…</div>
+    </div>
   </header>
 
   <div class="summary">
@@ -143,6 +152,17 @@
       `${doneCount} / ${all.length} items complete`;
     document.getElementById('overall-count').textContent += ' · weighted implementation checklist';
     document.getElementById('overall-bar').style.width = pct + '%';
+
+    if (data.current_status) {
+      const s = data.current_status;
+      const section = document.createElement('section');
+      section.className = 'summary current-status';
+      section.innerHTML = `<strong>Current status / Текущий статус</strong><div class="status-grid">` +
+        `<div class="status-item"><strong>Runtime</strong><span>${escapeHtml(s.label)}</span></div>` +
+        `<div class="status-item"><strong>Latest code slice</strong><span>${escapeHtml(s.latest_code_slice)}</span></div>` +
+        `<div class="status-item"><strong>Mobile</strong><span>${escapeHtml(s.android_server)}</span></div></div>`;
+      document.querySelector('.summary').after(section);
+    }
 
     const container = document.getElementById('categories');
     container.innerHTML = '';
