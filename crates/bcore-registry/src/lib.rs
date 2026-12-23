@@ -128,10 +128,9 @@ pub fn remap_block_state_26_2_to_26_3(id: u32) -> Option<u32> {
     static MAPPING: OnceLock<Vec<u32>> = OnceLock::new();
     MAPPING
         .get_or_init(|| {
-            let raw: std::collections::BTreeMap<String, u32> = serde_json::from_str(
-                include_str!("../data/state-mapping_26_2_to_26_3.json"),
-            )
-            .expect("authenticated 26.2 to 26.3 state mapping");
+            let raw: std::collections::BTreeMap<String, u32> =
+                serde_json::from_str(include_str!("../data/state-mapping_26_2_to_26_3.json"))
+                    .expect("authenticated 26.2 to 26.3 state mapping");
             let mut mapping = vec![u32::MAX; BLOCK_STATE_COUNT];
             for (source, target) in raw {
                 let source: usize = source.parse().expect("numeric source state ID");
@@ -181,7 +180,10 @@ mod tests {
     fn staged_26_3_registry_and_state_remap_are_complete() {
         let data = vanilla_26_3();
         assert_eq!(data.registries["BIOME"].len(), generated_26_3::BIOME_COUNT);
-        assert_eq!(registry_id_26_3("BLOCK", "minecraft:heavy_core"), Some(1277));
+        assert_eq!(
+            registry_id_26_3("BLOCK", "minecraft:heavy_core"),
+            Some(1277)
+        );
         assert_eq!(remap_block_state_26_2_to_26_3(0), Some(0));
         assert_eq!(remap_block_state_26_2_to_26_3(32365), Some(35722));
         assert_eq!(remap_block_state_26_2_to_26_3(32366), None);

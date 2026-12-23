@@ -1,0 +1,69 @@
+{
+  "schema": "bcore.protocol-bootstrap.v1",
+  "status": "staged-not-active",
+  "minecraft": "26.3",
+  "protocol": 777,
+  "data_version": 5023,
+  "jar_sha256": "a362163eec5d1612d520772bc16e5b39c09e3b234fdc045f56bf544284ee8ae6",
+  "packet_catalog": {
+    "path": "crates/bcore-protocol/data/packets_26_3.json",
+    "entries": 260,
+    "sha256": "2f0486311f18b7d3ec232028f3bff82c657d2f0240d2d65a3df40408db926886",
+    "changed_ids_from_26_2": 137,
+    "baseline": "crates/bcore-protocol/data/packets_26_2.json",
+    "baseline_sha256": "02ab88951f242b28cc91e77c9f05815982b155ce8ab8b93af54aab48f4d4cb57"
+  },
+  "files": {
+    "config_packets_26_3.bin": {
+      "path": "crates/bcore-protocol/data/config_packets_26_3.bin",
+      "bytes": 216925,
+      "packet_count": 37,
+      "sha256": "e580e7f3cc3eaf56137a0a1151f81cd17e8861a840e02517a31150f2587284be"
+    },
+    "play_packets_26_3.bin": {
+      "path": "crates/bcore-protocol/data/play_packets_26_3.bin",
+      "bytes": 448363,
+      "packet_count": 38,
+      "sha256": "71347b366ffd56fb0106157bfd9b5a5f6b56e26e2a50d5314d1c93df5a44dbfd"
+    },
+    "login_success_26_3.bin": {
+      "path": "crates/bcore-protocol/data/login_success_26_3.bin",
+      "bytes": 44,
+      "packet_id": 2,
+      "sha256": "a76caa49a43b41fcf0a67c1c68d7105c3211e53cb80bc4d91d5fd1f163407fa6"
+    }
+  },
+  "native_capture": {
+    "source": "scripts/migration-26.3/capture_bootstrap.py",
+    "server": "official 26.3 offline server started from verified prepared JAR/libraries",
+    "server_log_sha256": "5b3aa3a976e6063a3a9a5eafbbfd9b2344d09d6c36306b92b85b282159cadfb2",
+    "coverage": {
+      "handshake_login": true,
+      "configuration_packets": 37,
+      "registry_data_packets": 32,
+      "known_packs_version": "26.3",
+      "play_login": true,
+      "player_position": true,
+      "chunk_packets_first_batch": 9,
+      "chunk_batch_finished": true
+    }
+  },
+  "codec_evidence": {
+    "catalog_sha256_pinned": true,
+    "ids_contiguous_and_diff_137": true,
+    "login_success_native_roundtrip": true,
+    "play_login_native_byte_parity": true,
+    "player_position_native_byte_parity": true,
+    "accept_teleportation_26_3_six_field_schema": true,
+    "native_tcp_roundtrip_test": "crates/bcore-protocol/tests/protocol_26_3_roundtrip.rs",
+    "bcore_protocol_tests": "212 lib passed + 1 native roundtrip passed (InstaBox bcore-tests, release locked)"
+  },
+  "active_runtime": "26.2 / protocol 776 / data 4903",
+  "remaining_gates": [
+    "Activate protocol 777 join/config/play paths in the live server (currently fail-closed for non-776 handshakes)",
+    "Activate 26.3 registry, chunk encoder/state remap and BCC world admission on a separate fresh 26.3 world",
+    "Port remaining 26.3 packet codecs and schema changes used by gameplay/chat/blocks/entities",
+    "Complete 26.3 worldgen density/base_amplitude normalization parity",
+    "Re-run full workspace, native reference and Python/migration suites after activation"
+  ]
+}

@@ -3,7 +3,7 @@ name = "bcore-protocol"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "BCore Minecraft Java Edition protocol (26.2 / protocol 776)"
+description = "BCore Minecraft Java Edition protocol (26.2 / protocol 776 with staged 26.3 / protocol 777 codecs)"
 
 [dependencies]
 bcore-core = { path = "../bcore-core" }

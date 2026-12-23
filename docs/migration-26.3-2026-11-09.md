@@ -124,6 +124,33 @@ BCore из этого не следуют. Например, генерацио�
 а `y_clamped_gradient` — на `gradient` с осью. Старый парсер нельзя включить
 на новых данных простым изменением version string.
 
+## Protocol 777: каталог, codecs и native round trip — 23 декабря 2026
+
+Реализован отдельный staged-слой protocol 777, не меняющий активный 26.2 path:
+
+- `crates/bcore-protocol/src/protocol.rs` загружает полные native-каталоги
+  `packets_26_2.json` (256 записей) и `packets_26_3.json` (260 записей) с
+  pinned SHA-256, проверкой непрерывности ID и типизированными `WireIds`.
+  Между версиями подтверждено **137** изменённых/добавленных packet ID.
+- `crates/bcore-protocol/src/protocol_26_3.rs` добавляет codecs для handshake,
+  login hello/success, configuration known packs, play login, `player_position`,
+  `accept_teleportation`, `chunk_batch_received`/`finished`. Обнаружены и
+  зафиксированы реальные schema-изменения 26.3: `player_position` теперь несёт
+  `PositionMoveRotation` (позиция, delta, rotation и Relative set), а
+  `accept_teleportation` — id + позицию + rotation (33 байта), а не только id.
+- `scripts/migration-26.3/capture_bootstrap.py` запускает проверенный vanilla
+  сервер 26.3 и снимает настоящие handshake/login/configuration/play frames.
+  Новые fixtures: `config_packets_26_3.bin` (37 frames, 32 registry_data),
+  `play_packets_26_3.bin` (38 frames, 9 chunks первого batch) и
+  `login_success_26_3.bin`; hashes закреплены в
+  `crates/bcore-protocol/data/protocol_26_3.json`.
+- В InstaBox `bcore-tests`: `bcore-protocol` **212 lib tests passed** и
+  integration test `native_26_3_handshake_configuration_and_play_round_trip`
+  **1 passed**; всего `0 failed`. Native TCP round trip проходит handshake 777 →
+  login → configuration replay (select_known_packs 0x0f, 32 registry_data,
+  finish) → play login → player_position → accept_teleportation →
+  chunk batch. Активный runtime всё ещё 26.2; 26.3 handshake пока fail-closed.
+
 После проверок удалены `target/build` и побайтно проверенный expanded baseline:
 **8297830721 bytes (около 7,73 GiB)**. Сохранены и сверены 438 файлов выбранных
 artifact/runtime roots, включая сервер, оба benchmark binaries, исходные архивы,
@@ -139,9 +166,12 @@ Receipt: `target/retained-artifact-cleanup-20261109-01.json`. Повторная
 
 ## Незавершённые границы
 
-1. Native 26.3 bootstrap, schema/codec round trips и подключение клиента.
-2. Пересъёмка каталогов, обновление state bindings и семантики генерации/loot.
-3. BCC admission и gameplay-проверки с новым fingerprint, отдельный новый мир.
+1. Native 26.3 bootstrap и protocol 777 round trip — выполнены для staged
+   каталога/codecs; остаётся включение 777 join/config/play в живом сервере.
+2. Активация 26.3 registry/chunk encoder/state bindings и семантики
+   генерации/loot.
+3. BCC admission и gameplay-проверки с новым fingerprint, отдельный новый мир
+   26.3 (старые 26.2 миры должны отклоняться).
 4. Тяжёлые terrain jobs вне state lock с проверкой зависимостей и наблюдаемого
    порядка biome/source effects.
 5. Сущности/ИИ, контейнеры, physics, survival, другие измерения и Java-мост —

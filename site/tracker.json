@@ -19,15 +19,27 @@
       "crates/bcore-registry/data/state-mapping_26_2_to_26_3.json",
       "crates/bcore-worldgen/data/vanilla_worldgen_26_3.json"
     ],
+    "staged_protocol_paths": [
+      "crates/bcore-protocol/data/packets_26_2.json",
+      "crates/bcore-protocol/data/packets_26_3.json",
+      "crates/bcore-protocol/data/protocol_26_3.json",
+      "crates/bcore-protocol/data/config_packets_26_3.bin",
+      "crates/bcore-protocol/data/play_packets_26_3.bin",
+      "crates/bcore-protocol/data/login_success_26_3.bin",
+      "crates/bcore-protocol/src/protocol.rs",
+      "crates/bcore-protocol/src/protocol_26_3.rs"
+    ],
+    "native_capture_protocol": "handshake/login/configuration/play 26.3 captured from verified vanilla server; 212 lib tests + 1 native TCP round-trip passed",
     "audit_data": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/migration-26_3-audit-2026-12-23.json",
+    "capture_data": "https://github.com/HVHBIGNAME/BCore/blob/main/crates/bcore-protocol/data/protocol_26_3.json",
     "report": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/migration-26.3-2026-11-09.md",
-    "scope": "Official JAR and native registries/datagen verified; packet codecs, catalog migration and client/runtime activation are pending. Current supported version remains 26.2."
+    "scope": "Official JAR, native registries/datagen, packet 777 catalog and native configuration/play codec round-trip verified; live runtime activation, 26.3 registry/chunk/worldgen/persistence gates remain pending. Supported runtime remains 26.2."
   },
   "current_status": {
     "label": "active runtime remains 26.2",
-    "runtime_activation": "26.3 staged-not-active",
-    "latest_code_slice": "bounded outbound queues, 64-worker connection admission, reentrant plugin callbacks",
-    "latest_tests": "203 bcore-protocol unit tests and 4 bcore-plugin tests passed",
+    "runtime_activation": "26.3 staged-not-active; protocol 777 catalog/codecs captured and round-tripped",
+    "latest_code_slice": "protocol 777 packet catalog, 26.3 codecs and native handshake/configuration/play capture round-trip",
+    "latest_tests": "212 bcore-protocol unit tests + 1 native 26.3 TCP round-trip passed",
     "full_vanilla_parity": false,
     "android_server": "not packaged; no FFI or mobile release target",
     "admin_ui": "static GitHub Pages tracker only"
