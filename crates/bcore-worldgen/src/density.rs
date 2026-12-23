@@ -3,7 +3,7 @@
 use crate::fast_hash::FastMap;
 use crate::noise_perlin;
 use crate::simplex::NoiseRegistry;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
@@ -12,33 +12,62 @@ pub(crate) use chunk::ChunkDensity;
 
 pub fn noise_registry() -> &'static NoiseRegistry {
     static REGISTRY: OnceLock<NoiseRegistry> = OnceLock::new();
+    REGISTRY.get_or_init(|| build_noise_registry(crate::assets::bundled(), crate::assets::load))
+}
+
+/// Noise registry backed by the staged 26.3 worldgen bundle (new noise schema).
+pub fn noise_registry_26_3() -> &'static NoiseRegistry {
+    static REGISTRY: OnceLock<NoiseRegistry> = OnceLock::new();
     REGISTRY.get_or_init(|| {
-        let mut registry = NoiseRegistry::default();
-        for path in crate::assets::bundled()
-            .keys()
-            .filter(|path| path.starts_with("noise/"))
-        {
-            let value = crate::assets::load(path).expect("vanilla noise definition");
-            let name = path
-                .strip_prefix("noise/")
-                .unwrap()
-                .strip_suffix(".json")
-                .unwrap();
-            registry.defs.insert(
-                name.to_owned(),
-                crate::simplex::NoiseDefinition {
-                    first_octave: value["firstOctave"].as_i64().expect("noise octave") as i32,
-                    amplitudes: value["amplitudes"]
-                        .as_array()
-                        .expect("noise amplitudes")
-                        .iter()
-                        .map(|v| v.as_f64().expect("noise amplitude"))
-                        .collect(),
-                },
-            );
-        }
-        registry
+        build_noise_registry(crate::assets::bundled_26_3(), crate::assets::load_26_3)
     })
+}
+
+fn build_noise_registry(
+    bundle: &std::collections::BTreeMap<String, serde_json::Value>,
+    load: fn(&str) -> Result<serde_json::Value, String>,
+) -> NoiseRegistry {
+    let mut registry = NoiseRegistry::default();
+    for path in bundle.keys().filter(|path| path.starts_with("noise/")) {
+        let value = load(path).expect("vanilla noise definition");
+        let name = path
+            .strip_prefix("noise/")
+            .unwrap()
+            .strip_suffix(".json")
+            .unwrap();
+        registry.defs.insert(
+            name.to_owned(),
+            crate::simplex::NoiseDefinition::from_json(&value)
+                .unwrap_or_else(|| panic!("invalid noise definition {path}")),
+        );
+    }
+    registry
+}
+
+thread_local! {
+    static USE_26_3_ASSETS: Cell<bool> = const { Cell::new(false) };
+}
+
+fn active_noise_registry() -> &'static NoiseRegistry {
+    if USE_26_3_ASSETS.with(Cell::get) {
+        noise_registry_26_3()
+    } else {
+        noise_registry()
+    }
+}
+
+/// Evaluate a density function with the staged 26.3 assets/noise registry.
+pub fn evaluate_26_3(f: &DensityFunction, x: f64, y: f64, z: f64, ctx: &EvalContext) -> f64 {
+    struct Reset(bool);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            USE_26_3_ASSETS.with(|flag| flag.set(self.0));
+        }
+    }
+    let previous = USE_26_3_ASSETS.with(Cell::get);
+    USE_26_3_ASSETS.with(|flag| flag.set(true));
+    let _reset = Reset(previous);
+    f.evaluate(x, y, z, ctx)
 }
 
 /// Resolve a router field through the same bundled/explicit datapack as worldgen.
@@ -116,6 +145,11 @@ pub enum DensityFunction {
     },
     Squeeze(Box<Self>),
     Interpolated(Box<Self>),
+    InterpolatedSized {
+        inner: Box<Self>,
+        cell_width: i32,
+        cell_height: i32,
+    },
     BlendDensity(Box<Self>),
     ShiftA(String),
     ShiftB(String),
@@ -158,6 +192,19 @@ pub enum DensityFunction {
         name: String,
     },
     Invert(Box<Self>),
+    Sub(Box<Self>, Box<Self>),
+    Div(Box<Self>, Box<Self>),
+    Negate(Box<Self>),
+    Beardifier,
+    DistanceToPoint {
+        point: [i32; 3],
+        metric: DistanceMetric,
+    },
+    Slice {
+        axis: u8,
+        coordinate: i32,
+        input: Box<Self>,
+    },
     /// `minecraft:find_top_surface` — returns the highest quantized Y where the
     /// inner `density` is positive, walking down from `upper_bound` in steps of
     /// `cell_height`, clamped at `lower_bound`. Returns a *height*, not a density.
@@ -169,6 +216,23 @@ pub enum DensityFunction {
     },
     Y,
     Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DistanceMetric {
+    Euclidean,
+    Manhattan,
+    Chebyshev,
+}
+
+impl DistanceMetric {
+    fn compute(self, x: f32, y: f32, z: f32) -> f32 {
+        match self {
+            Self::Euclidean => (x * x + y * y + z * z).sqrt(),
+            Self::Manhattan => x.abs() + y.abs() + z.abs(),
+            Self::Chebyshev => x.abs().max(y.abs()).max(z.abs()),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -419,6 +483,7 @@ impl DensityFunction {
         match self {
             Self::Reference(function) => function.evaluate(x, y, z, ctx),
             Self::Interpolated(a)
+            | Self::InterpolatedSized { inner: a, .. }
             | Self::CacheAllInCell(a)
             | Self::Cache2d(a)
             | Self::FlatCache(a)
@@ -429,7 +494,7 @@ impl DensityFunction {
             }
             Self::Constant(v) => *v,
             Self::Noise { name, xz, y: ys } => {
-                noise_registry().sample(name, ctx.seed, x * xz, y * ys, z * xz)
+                active_noise_registry().sample(name, ctx.seed, x * xz, y * ys, z * xz)
             }
             Self::Add(a, b) => a.evaluate(x, y, z, ctx) + b.evaluate(x, y, z, ctx),
             Self::Mul(a, b) => a.evaluate(x, y, z, ctx) * b.evaluate(x, y, z, ctx),
@@ -481,6 +546,11 @@ impl DensityFunction {
             }
             Self::Squeeze(a) => squeeze(a.evaluate(x, y, z, ctx)),
             Self::Interpolated(a) => interpolate(a, x, y, z, ctx),
+            Self::InterpolatedSized {
+                inner,
+                cell_width,
+                cell_height,
+            } => interpolate_sized(inner, *cell_width, *cell_height, x, y, z, ctx),
             Self::BlendDensity(a) => blend_density(a, x, y, z, ctx),
             Self::CacheAllInCell(a) => cache_all_in_cell(a, x, y, z, ctx),
             Self::Cache2d(a) => cache_2d(a, x, z, ctx),
@@ -526,7 +596,13 @@ impl DensityFunction {
                 let sx = shift_x.evaluate(x, y, z, ctx);
                 let sy = shift_y.evaluate(x, y, z, ctx);
                 let sz = shift_z.evaluate(x, y, z, ctx);
-                noise_registry().sample(name, ctx.seed, x * xz + sx, y * ys + sy, z * xz + sz)
+                active_noise_registry().sample(
+                    name,
+                    ctx.seed,
+                    x * xz + sx,
+                    y * ys + sy,
+                    z * xz + sz,
+                )
             }
             // Vanilla's empty Blender reports alpha=1 and offset=0.  The
             // actual non-empty Blender is supplied by EvalContext hooks.
@@ -534,12 +610,12 @@ impl DensityFunction {
             Self::BlendAlpha(_) => blend_2d(ctx.blend_alpha, x, z),
             Self::ShiftA(name) => {
                 // `ShiftA.compute` = `compute(x, 0, z)`.
-                noise_registry().sample(name, ctx.seed, x * 0.25, 0., z * 0.25) * 4.0
+                active_noise_registry().sample(name, ctx.seed, x * 0.25, 0., z * 0.25) * 4.0
             }
             Self::ShiftB(name) => {
                 // `ShiftB.compute` = `compute(z, x, 0)` — the x/z arguments are
                 // swapped relative to ShiftA.
-                noise_registry().sample(name, ctx.seed, z * 0.25, x * 0.25, 0.) * 4.0
+                active_noise_registry().sample(name, ctx.seed, z * 0.25, x * 0.25, 0.) * 4.0
             }
             Self::WeirdScaledSampler {
                 input,
@@ -548,7 +624,7 @@ impl DensityFunction {
             } => {
                 let scale = rarity_mapper.scale(input.evaluate(x, y, z, ctx));
                 scale
-                    * noise_registry()
+                    * active_noise_registry()
                         .sample(noise, ctx.seed, x / scale, y / scale, z / scale)
                         .abs()
             }
@@ -562,6 +638,24 @@ impl DensityFunction {
             } => blended_noise(ctx.seed, *xz_scale, *y_scale, *xz_factor, *y_factor, *smear)
                 .compute(x, y, z),
             Self::Invert(a) => -a.evaluate(x, y, z, ctx),
+            Self::Sub(a, b) => a.evaluate(x, y, z, ctx) - b.evaluate(x, y, z, ctx),
+            Self::Div(a, b) => a.evaluate(x, y, z, ctx) / b.evaluate(x, y, z, ctx),
+            Self::Negate(a) => -a.evaluate(x, y, z, ctx),
+            Self::Beardifier => 0.0,
+            Self::DistanceToPoint { point, metric } => metric.compute(
+                (point[0] as f64 - x) as f32,
+                (point[1] as f64 - y) as f32,
+                (point[2] as f64 - z) as f32,
+            ) as f64,
+            Self::Slice {
+                axis,
+                coordinate,
+                input,
+            } => match axis {
+                0 => input.evaluate(*coordinate as f64, y, z, ctx),
+                1 => input.evaluate(x, *coordinate as f64, z, ctx),
+                _ => input.evaluate(x, y, *coordinate as f64, ctx),
+            },
             Self::FindTopSurface {
                 density,
                 upper_bound,
@@ -650,8 +744,57 @@ fn blended_noise(
 // Avoid imposing this branch's register-heavy frame on every scalar node.
 #[inline(never)]
 fn interpolate(inner: &DensityFunction, x: f64, y: f64, z: f64, ctx: &EvalContext) -> f64 {
-    let cw = ctx.cell_width.max(1) as f64;
-    let ch = ctx.cell_height.max(1) as f64;
+    interpolate_with_cell(inner, ctx.cell_width, ctx.cell_height, x, y, z, ctx)
+}
+
+#[inline(never)]
+fn interpolate_sized(
+    inner: &DensityFunction,
+    cell_width: i32,
+    cell_height: i32,
+    x: f64,
+    y: f64,
+    z: f64,
+    ctx: &EvalContext,
+) -> f64 {
+    let cw = cell_width.max(1);
+    let ch = cell_height.max(1);
+    if cw == ctx.cell_width.max(1) && ch == ctx.cell_height.max(1) {
+        return interpolate_with_cell(inner, cw, ch, x, y, z, ctx);
+    }
+    let cwf = cw as f64;
+    let chf = ch as f64;
+    let x0 = (x / cwf).floor() * cwf;
+    let y0 = (y / chf).floor() * chf;
+    let z0 = (z / cwf).floor() * cwf;
+    let sx = ((x - x0) / cwf).clamp(0., 1.);
+    let sy = ((y - y0) / chf).clamp(0., 1.);
+    let sz = ((z - z0) / cwf).clamp(0., 1.);
+    let corners = [
+        cache_once(inner, x0, y0, z0, ctx),
+        cache_once(inner, x0 + cwf, y0, z0, ctx),
+        cache_once(inner, x0, y0 + chf, z0, ctx),
+        cache_once(inner, x0 + cwf, y0 + chf, z0, ctx),
+        cache_once(inner, x0, y0, z0 + cwf, ctx),
+        cache_once(inner, x0 + cwf, y0, z0 + cwf, ctx),
+        cache_once(inner, x0, y0 + chf, z0 + cwf, ctx),
+        cache_once(inner, x0 + cwf, y0 + chf, z0 + cwf, ctx),
+    ];
+    interpolate_corners(corners, [sx, sy, sz], ctx.mode)
+}
+
+#[inline(never)]
+fn interpolate_with_cell(
+    inner: &DensityFunction,
+    cell_width: i32,
+    cell_height: i32,
+    x: f64,
+    y: f64,
+    z: f64,
+    ctx: &EvalContext,
+) -> f64 {
+    let cw = cell_width.max(1) as f64;
+    let ch = cell_height.max(1) as f64;
     let x0 = (x / cw).floor() * cw;
     let y0 = (y / ch).floor() * ch;
     let z0 = (z / cw).floor() * cw;
@@ -963,30 +1106,60 @@ fn parse_value(v: &J, parser: &mut FunctionParser<'_>) -> Result<DensityFunction
             match typ {
                 "minecraft:constant" => DensityFunction::Constant(num(o, "value", 0.)),
                 "minecraft:add" => DensityFunction::Add(
-                    Box::new(parser.boxed(o.get("argument1"))?),
-                    Box::new(parser.boxed(o.get("argument2"))?),
+                    Box::new(parser.boxed(o.get("left").or_else(|| o.get("argument1")))?),
+                    Box::new(parser.boxed(o.get("right").or_else(|| o.get("argument2")))?),
+                ),
+                "minecraft:sub" => DensityFunction::Sub(
+                    Box::new(parser.boxed(o.get("left").or_else(|| o.get("argument1")))?),
+                    Box::new(parser.boxed(o.get("right").or_else(|| o.get("argument2")))?),
                 ),
                 "minecraft:mul" => DensityFunction::Mul(
-                    Box::new(parser.boxed(o.get("argument1").or_else(|| o.get("a")))?),
-                    Box::new(parser.boxed(o.get("argument2").or_else(|| o.get("b")))?),
+                    Box::new(
+                        parser.boxed(
+                            o.get("left")
+                                .or_else(|| o.get("argument1"))
+                                .or_else(|| o.get("a")),
+                        )?,
+                    ),
+                    Box::new(
+                        parser.boxed(
+                            o.get("right")
+                                .or_else(|| o.get("argument2"))
+                                .or_else(|| o.get("b")),
+                        )?,
+                    ),
+                ),
+                "minecraft:div" => DensityFunction::Div(
+                    Box::new(parser.boxed(o.get("left").or_else(|| o.get("argument1")))?),
+                    Box::new(parser.boxed(o.get("right").or_else(|| o.get("argument2")))?),
                 ),
                 "minecraft:min" => DensityFunction::Min(
-                    Box::new(parser.boxed(o.get("argument1"))?),
-                    Box::new(parser.boxed(o.get("argument2"))?),
+                    Box::new(parser.boxed(o.get("left").or_else(|| o.get("argument1")))?),
+                    Box::new(parser.boxed(o.get("right").or_else(|| o.get("argument2")))?),
                 ),
                 "minecraft:max" => DensityFunction::Max(
-                    Box::new(parser.boxed(o.get("argument1"))?),
-                    Box::new(parser.boxed(o.get("argument2"))?),
+                    Box::new(parser.boxed(o.get("left").or_else(|| o.get("argument1")))?),
+                    Box::new(parser.boxed(o.get("right").or_else(|| o.get("argument2")))?),
                 ),
-                "minecraft:abs" => DensityFunction::Abs(Box::new(parser.boxed(o.get("argument"))?)),
-                "minecraft:square" => {
-                    DensityFunction::Square(Box::new(parser.boxed(o.get("argument"))?))
-                }
-                "minecraft:cube" => {
-                    DensityFunction::Cube(Box::new(parser.boxed(o.get("argument"))?))
-                }
+                "minecraft:abs" => DensityFunction::Abs(Box::new(
+                    parser.boxed(o.get("input").or_else(|| o.get("argument")))?,
+                )),
+                "minecraft:square" => DensityFunction::Square(Box::new(
+                    parser.boxed(o.get("input").or_else(|| o.get("argument")))?,
+                )),
+                "minecraft:cube" => DensityFunction::Cube(Box::new(
+                    parser.boxed(o.get("input").or_else(|| o.get("argument")))?,
+                )),
+                "minecraft:negate" => DensityFunction::Negate(Box::new(
+                    parser.boxed(o.get("input").or_else(|| o.get("argument")))?,
+                )),
+                "minecraft:lerp" => DensityFunction::Lerp {
+                    alpha: Box::new(parser.boxed(o.get("alpha"))?),
+                    min: Box::new(parser.boxed(o.get("first").or_else(|| o.get("min")))?),
+                    max: Box::new(parser.boxed(o.get("second").or_else(|| o.get("max")))?),
+                },
                 "minecraft:clamp" => DensityFunction::Clamp(
-                    Box::new(parser.boxed(o.get("input"))?),
+                    Box::new(parser.boxed(o.get("input").or_else(|| o.get("argument")))?),
                     num(o, "min", 0.),
                     num(o, "max", 0.),
                 ),
@@ -1020,15 +1193,15 @@ fn parse_value(v: &J, parser: &mut FunctionParser<'_>) -> Result<DensityFunction
                     }
                 }
                 "minecraft:y" => DensityFunction::Y,
-                "minecraft:cache_once" => {
-                    DensityFunction::CacheOnce(Box::new(parser.boxed(o.get("argument"))?))
-                }
-                "minecraft:squeeze" => {
-                    DensityFunction::Squeeze(Box::new(parser.boxed(o.get("argument"))?))
-                }
-                "minecraft:blend_density" => {
-                    DensityFunction::BlendDensity(Box::new(parser.boxed(o.get("argument"))?))
-                }
+                "minecraft:cache_once" => DensityFunction::CacheOnce(Box::new(
+                    parser.boxed(o.get("input").or_else(|| o.get("argument")))?,
+                )),
+                "minecraft:squeeze" => DensityFunction::Squeeze(Box::new(
+                    parser.boxed(o.get("input").or_else(|| o.get("argument")))?,
+                )),
+                "minecraft:blend_density" => DensityFunction::BlendDensity(Box::new(
+                    parser.boxed(o.get("input").or_else(|| o.get("argument")))?,
+                )),
                 "minecraft:spline" => {
                     // Vanilla nests the spline under "spline": {coordinate, points}.
                     let spline_obj = match o.get("spline") {
@@ -1061,40 +1234,73 @@ fn parse_value(v: &J, parser: &mut FunctionParser<'_>) -> Result<DensityFunction
                         points: p,
                     }
                 }
-                "minecraft:noise" => DensityFunction::Noise {
-                    name: match o.get("noise") {
+                "minecraft:noise" => {
+                    let name = match o.get("noise") {
                         Some(J::S(s)) => s.clone(),
                         _ => String::new(),
-                    },
-                    xz: num(o, "xz_scale", 1.),
-                    y: num(o, "y_scale", 1.),
-                },
+                    };
+                    if o.get("shift_x").is_some() || o.get("shift_z").is_some() {
+                        let shift_x = Box::new(parser.boxed(o.get("shift_x"))?);
+                        let shift_z = Box::new(parser.boxed(o.get("shift_z"))?);
+                        let shift_y = Box::new(DensityFunction::Constant(0.0));
+                        DensityFunction::ShiftedNoise {
+                            shift_x,
+                            shift_y,
+                            shift_z,
+                            xz: num(o, "xz_scale", 1.),
+                            y: num(o, "y_scale", 1.),
+                            name,
+                        }
+                    } else {
+                        DensityFunction::Noise {
+                            name,
+                            xz: num(o, "xz_scale", 1.),
+                            y: num(o, "y_scale", 1.),
+                        }
+                    }
+                }
                 "minecraft:interpolated" => {
-                    DensityFunction::Interpolated(Box::new(parser.boxed(o.get("argument"))?))
+                    let inner =
+                        Box::new(parser.boxed(o.get("input").or_else(|| o.get("argument")))?);
+                    let cell_width = num(o, "cell_size_xz", 4.) as i32;
+                    let cell_height = num(o, "cell_size_y", 8.) as i32;
+                    if cell_width == 4 && cell_height == 8 {
+                        DensityFunction::Interpolated(inner)
+                    } else {
+                        DensityFunction::InterpolatedSized {
+                            inner,
+                            cell_width,
+                            cell_height,
+                        }
+                    }
                 }
-                "minecraft:shift_a" => DensityFunction::ShiftA(match o.get("argument") {
-                    Some(J::S(s)) => s.clone(),
-                    _ => String::new(),
-                }),
-                "minecraft:shift_b" => DensityFunction::ShiftB(match o.get("argument") {
-                    Some(J::S(s)) => s.clone(),
-                    _ => String::new(),
-                }),
-                "minecraft:cache_2d" => {
-                    DensityFunction::Cache2d(Box::new(parser.boxed(o.get("argument"))?))
+                "minecraft:shift_a" => {
+                    DensityFunction::ShiftA(match o.get("noise").or_else(|| o.get("argument")) {
+                        Some(J::S(s)) => s.clone(),
+                        _ => String::new(),
+                    })
                 }
-                "minecraft:cache_all_in_cell" => {
-                    DensityFunction::CacheAllInCell(Box::new(parser.boxed(o.get("argument"))?))
+                "minecraft:shift_b" => {
+                    DensityFunction::ShiftB(match o.get("noise").or_else(|| o.get("argument")) {
+                        Some(J::S(s)) => s.clone(),
+                        _ => String::new(),
+                    })
                 }
+                "minecraft:cache_2d" => DensityFunction::Cache2d(Box::new(
+                    parser.boxed(o.get("input").or_else(|| o.get("argument")))?,
+                )),
+                "minecraft:cache_all_in_cell" => DensityFunction::CacheAllInCell(Box::new(
+                    parser.boxed(o.get("input").or_else(|| o.get("argument")))?,
+                )),
                 "minecraft:flat_cache" | "minecraft:cache" => DensityFunction::FlatCache(Box::new(
                     parser.boxed(o.get("input").or_else(|| o.get("argument")))?,
                 )),
-                "minecraft:blend_offset" => {
-                    DensityFunction::BlendOffset(Box::new(parser.boxed(o.get("argument"))?))
-                }
-                "minecraft:blend_alpha" => {
-                    DensityFunction::BlendAlpha(Box::new(parser.boxed(o.get("argument"))?))
-                }
+                "minecraft:blend_offset" => DensityFunction::BlendOffset(Box::new(
+                    parser.boxed(o.get("input").or_else(|| o.get("argument")))?,
+                )),
+                "minecraft:blend_alpha" => DensityFunction::BlendAlpha(Box::new(
+                    parser.boxed(o.get("input").or_else(|| o.get("argument")))?,
+                )),
                 "minecraft:weird_scaled_sampler" if parser.historical_26_1 => {
                     DensityFunction::WeirdScaledSampler {
                         input: Box::new(parser.boxed(o.get("input"))?),
@@ -1111,7 +1317,42 @@ fn parse_value(v: &J, parser: &mut FunctionParser<'_>) -> Result<DensityFunction
                         },
                     }
                 }
-                "minecraft:end_islands" => DensityFunction::EndIslands,
+                "minecraft:end_islands" | "minecraft:end_outer_islands" => {
+                    DensityFunction::EndIslands
+                }
+                "minecraft:beardifier" => DensityFunction::Beardifier,
+                "minecraft:distance_to_point" => {
+                    let point = match o.get("point") {
+                        Some(J::A(values)) if values.len() == 3 => [
+                            asnum(&values[0]) as i32,
+                            asnum(&values[1]) as i32,
+                            asnum(&values[2]) as i32,
+                        ],
+                        _ => return Err("invalid distance_to_point point".into()),
+                    };
+                    let metric = match o.get("metric") {
+                        Some(J::S(s)) if s == "euclidean" => DistanceMetric::Euclidean,
+                        Some(J::S(s)) if s == "manhattan" => DistanceMetric::Manhattan,
+                        Some(J::S(s)) if s == "chebyshev" => DistanceMetric::Chebyshev,
+                        _ => return Err("invalid distance_to_point metric".into()),
+                    };
+                    DensityFunction::DistanceToPoint { point, metric }
+                }
+                "minecraft:slice" => {
+                    let axis = match o.get("axis") {
+                        Some(J::S(s)) if s == "x" => 0,
+                        Some(J::S(s)) if s == "y" => 1,
+                        Some(J::S(s)) if s == "z" => 2,
+                        _ => return Err("invalid slice axis".into()),
+                    };
+                    DensityFunction::Slice {
+                        axis,
+                        coordinate: num(o, "coordinate", 0.) as i32,
+                        input: Box::new(
+                            parser.boxed(o.get("input").or_else(|| o.get("argument")))?,
+                        ),
+                    }
+                }
                 "minecraft:old_blended_noise" => DensityFunction::OldBlendedNoise {
                     xz_scale: num(o, "xz_scale", 0.25),
                     y_scale: num(o, "y_scale", 0.125),
@@ -1119,15 +1360,15 @@ fn parse_value(v: &J, parser: &mut FunctionParser<'_>) -> Result<DensityFunction
                     y_factor: num(o, "y_factor", 160.),
                     smear: num(o, "smear_scale_multiplier", 8.),
                 },
-                "minecraft:no_op" => {
-                    DensityFunction::NoOp(Box::new(parser.boxed(o.get("argument"))?))
-                }
-                "minecraft:quarter_negative" => {
-                    DensityFunction::QuarterNegative(Box::new(parser.boxed(o.get("argument"))?))
-                }
-                "minecraft:half_negative" => {
-                    DensityFunction::HalfNegative(Box::new(parser.boxed(o.get("argument"))?))
-                }
+                "minecraft:no_op" => DensityFunction::NoOp(Box::new(
+                    parser.boxed(o.get("input").or_else(|| o.get("argument")))?,
+                )),
+                "minecraft:quarter_negative" => DensityFunction::QuarterNegative(Box::new(
+                    parser.boxed(o.get("input").or_else(|| o.get("argument")))?,
+                )),
+                "minecraft:half_negative" => DensityFunction::HalfNegative(Box::new(
+                    parser.boxed(o.get("input").or_else(|| o.get("argument")))?,
+                )),
                 "minecraft:range_choice" => DensityFunction::Range {
                     input: Box::new(parser.boxed(o.get("input"))?),
                     min: num(o, "min_inclusive", 0.),
@@ -1186,9 +1427,9 @@ fn parse_value(v: &J, parser: &mut FunctionParser<'_>) -> Result<DensityFunction
                         _ => String::new(),
                     },
                 },
-                "minecraft:invert" => {
-                    DensityFunction::Invert(Box::new(parser.boxed(o.get("argument"))?))
-                }
+                "minecraft:invert" => DensityFunction::Invert(Box::new(
+                    parser.boxed(o.get("input").or_else(|| o.get("argument")))?,
+                )),
                 "minecraft:find_top_surface" => DensityFunction::FindTopSurface {
                     density: Box::new(parser.boxed(o.get("density"))?),
                     upper_bound: Box::new(parser.boxed(o.get("upper_bound"))?),
@@ -1213,6 +1454,21 @@ fn asnum(v: &J) -> f64 {
 pub fn parse_json(input: &str) -> Result<DensityFunction, String> {
     let mut load = |path: &str| crate::assets::load(path).map(|value| value.to_string());
     FunctionParser::new(&mut load).parse(input)
+}
+
+/// Parse a density document using the staged 26.3 bundle and 26.3 noise schema.
+pub fn parse_json_26_3(input: &str) -> Result<DensityFunction, String> {
+    let mut load = |path: &str| crate::assets::load_26_3(path).map(|value| value.to_string());
+    FunctionParser::new(&mut load).parse(input)
+}
+
+/// Resolve a 26.3 noise router field through the staged 26.3 bundle.
+pub fn parse_router_26_3(settings: &str, field: &str) -> Result<DensityFunction, String> {
+    let settings = crate::assets::load_26_3(&format!("noise_settings/{settings}.json"))?;
+    let function = settings["noise_router"]
+        .get(field)
+        .ok_or_else(|| format!("unknown noise router field {field}"))?;
+    parse_json_26_3(&function.to_string())
 }
 
 /// Replay a density document against explicitly supplied 26.1 assets. The
@@ -1321,6 +1577,165 @@ mod tests {
             let document = assets.get(path).unwrap().to_string();
             parse_json(&document).unwrap_or_else(|error| panic!("{path}: {error}"));
         }
+    }
+
+    #[test]
+    fn parses_all_staged_26_3_density_documents() {
+        for (path, value) in crate::assets::bundled_26_3() {
+            if !path.starts_with("density_function/") {
+                continue;
+            }
+            parse_json_26_3(&value.to_string()).unwrap_or_else(|error| panic!("{path}: {error}"));
+        }
+        for profile in [
+            "overworld",
+            "large_biomes",
+            "amplified",
+            "caves",
+            "floating_islands",
+            "nether",
+            "end",
+        ] {
+            for field in [
+                "temperature",
+                "vegetation",
+                "continents",
+                "erosion",
+                "depth",
+                "ridges",
+                "final_density",
+                "chunk_surface_level",
+            ] {
+                parse_router_26_3(profile, field)
+                    .unwrap_or_else(|error| panic!("{profile}/{field}: {error}"));
+            }
+        }
+    }
+
+    #[test]
+    fn staged_26_3_router_matches_native_reference() {
+        let seed = 846692123413862008;
+        let ctx = EvalContext {
+            seed,
+            ..Default::default()
+        };
+        let points = [
+            (0, 0, 0),
+            (16, 64, 16),
+            (17, -40, -9),
+            (-123, 96, 45),
+            (321, 200, -456),
+            (-77, 250, 98),
+            (1000, -64, -1000),
+            (8, 120, -8),
+        ];
+        let expected: [(&str, [f32; 8]); 8] = [
+            (
+                "temperature",
+                [
+                    0.49582097, 0.48870158, 0.4955182, 0.50097096, 0.5724267, 0.4869105,
+                    0.32993102, 0.4978149,
+                ],
+            ),
+            (
+                "vegetation",
+                [
+                    0.04557613,
+                    0.06890445,
+                    0.019507546,
+                    0.1444859,
+                    0.07682918,
+                    0.14690222,
+                    0.029576398,
+                    0.024682252,
+                ],
+            ),
+            (
+                "continents",
+                [
+                    0.75581646,
+                    0.7492041,
+                    0.69042766,
+                    0.8811789,
+                    0.54843646,
+                    0.8365062,
+                    -0.17023224,
+                    0.7270235,
+                ],
+            ),
+            (
+                "erosion",
+                [
+                    -0.34277642,
+                    -0.32006657,
+                    -0.3254726,
+                    -0.37583047,
+                    -0.22832368,
+                    -0.33549446,
+                    0.5820789,
+                    -0.3430548,
+                ],
+            ),
+            (
+                "depth",
+                [
+                    0.9580052,
+                    0.43988928,
+                    1.2518988,
+                    0.3019104,
+                    -0.88131356,
+                    -0.9793123,
+                    0.92171866,
+                    0.01328963,
+                ],
+            ),
+            (
+                "ridges",
+                [
+                    -0.37081897,
+                    -0.3214685,
+                    -0.45059785,
+                    -0.40023774,
+                    0.16298884,
+                    -0.35310268,
+                    0.25408727,
+                    -0.42737743,
+                ],
+            ),
+            (
+                "chunk_surface_level",
+                [112.0, 112.0, 112.0, 125.5, 75.0, 112.0, 40.0, 112.0],
+            ),
+            (
+                "final_density",
+                [
+                    0.09818458,
+                    0.05249249,
+                    0.0921569,
+                    0.018443374,
+                    -0.45833334,
+                    -0.45833334,
+                    0.037482418,
+                    0.13679834,
+                ],
+            ),
+        ];
+        let mut failures = Vec::new();
+        for (field, expected_values) in expected {
+            let function = parse_router_26_3("overworld", field).unwrap();
+            for (index, ((x, y, z), expected)) in
+                points.into_iter().zip(expected_values).enumerate()
+            {
+                let actual = evaluate_26_3(&function, x as f64, y as f64, z as f64, &ctx);
+                let diff = (actual - expected as f64).abs();
+                if diff > 1e-4 {
+                    failures.push(format!(
+                        "{field}[{index}] ({x},{y},{z}): actual {actual}, expected {expected}"
+                    ));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
     #[test]

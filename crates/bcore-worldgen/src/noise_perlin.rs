@@ -548,6 +548,267 @@ impl NormalNoise {
     }
 }
 
+/// Protocol/worldgen 26.3 `NormalNoise.Parameters` (new noise schema).
+#[derive(Clone, Debug, PartialEq)]
+pub struct NormalNoiseParameters26_3 {
+    pub base_amplitude: f64,
+    pub base_octave: i32,
+    pub octave_count: i32,
+    pub amplitude_modifiers: Vec<f64>,
+    pub normalize: bool,
+}
+
+impl NormalNoiseParameters26_3 {
+    pub fn from_json(value: &serde_json::Value) -> Option<Self> {
+        let base_octave = value.get("base_octave")?.as_i64()? as i32;
+        if !(-32..=32).contains(&base_octave) {
+            return None;
+        }
+        let base_amplitude = value
+            .get("base_amplitude")
+            .and_then(serde_json::Value::as_f64)
+            .unwrap_or(1.0);
+        if !(0.00001..=1_000_000.0).contains(&base_amplitude) {
+            return None;
+        }
+        let octave_count = value
+            .get("octave_count")
+            .and_then(serde_json::Value::as_i64)
+            .unwrap_or(1) as i32;
+        if !(1..=32).contains(&octave_count) {
+            return None;
+        }
+        let amplitude_modifiers: Vec<f64> = match value.get("amplitude_modifiers") {
+            Some(serde_json::Value::Array(values)) => values
+                .iter()
+                .map(serde_json::Value::as_f64)
+                .collect::<Option<Vec<_>>>()?,
+            Some(_) => return None,
+            None => Vec::new(),
+        };
+        if !amplitude_modifiers.is_empty() && amplitude_modifiers.len() != octave_count as usize {
+            return None;
+        }
+        let normalize = match value.get("normalize") {
+            None => true,
+            Some(serde_json::Value::Bool(value)) => *value,
+            Some(serde_json::Value::String(value)) if value == "enabled" => true,
+            Some(serde_json::Value::String(value)) if value == "disabled" => false,
+            Some(_) => return None,
+        };
+        Some(Self {
+            base_amplitude,
+            base_octave,
+            octave_count,
+            amplitude_modifiers,
+            normalize,
+        })
+    }
+}
+
+const HALF_ROUND_OFF_26_3: f64 = f64::from_bits(0x416F_FFFF_FFFF_FFFF);
+
+#[inline]
+fn wrap_26_3(value: f64) -> f64 {
+    if value >= -HALF_ROUND_OFF_26_3 && value < HALF_ROUND_OFF_26_3 {
+        value
+    } else {
+        value - (value / 33_554_432.0 + 0.5).floor() * 33_554_432.0
+    }
+}
+
+#[inline]
+fn smoothstep_26_3(x: f32) -> f32 {
+    x * x * x * (x * (x * 6.0 - 15.0) + 10.0)
+}
+
+/// 26.3 `GradientNoise` / `PerlinNoise` with float sampling.
+#[derive(Clone, Debug)]
+pub struct PerlinNoise26_3 {
+    offset_x: f64,
+    offset_y: f64,
+    offset_z: f64,
+    perms: [u8; 256],
+}
+
+impl PerlinNoise26_3 {
+    pub fn from_random(random: &mut Xoroshiro) -> Self {
+        let offset_x = random.next_double() * 256.0;
+        let offset_y = random.next_double() * 256.0;
+        let offset_z = random.next_double() * 256.0;
+        let mut perms = [0u8; 256];
+        for (index, value) in perms.iter_mut().enumerate() {
+            *value = index as u8;
+        }
+        for index in 0..256 {
+            let offset = random.next_int(256 - index as u32) as usize;
+            perms.swap(index, index + offset);
+        }
+        Self {
+            offset_x,
+            offset_y,
+            offset_z,
+            perms,
+        }
+    }
+
+    #[inline]
+    fn permute(&self, value: i32) -> i32 {
+        self.perms[(value & 255) as usize] as i32
+    }
+
+    #[inline]
+    fn grad_dot(hash: i32, x: f32, y: f32, z: f32) -> f32 {
+        let g = &GRADIENT[(hash & 15) as usize];
+        g[0] as f32 * x + g[1] as f32 * y + g[2] as f32 * z
+    }
+
+    #[inline]
+    fn lerp_f32(t: f32, a: f32, b: f32) -> f32 {
+        a + t * (b - a)
+    }
+
+    #[inline]
+    fn lerp2_f32(t0: f32, t1: f32, v0: f32, v1: f32, v2: f32, v3: f32) -> f32 {
+        Self::lerp_f32(t1, Self::lerp_f32(t0, v0, v1), Self::lerp_f32(t0, v2, v3))
+    }
+
+    #[inline]
+    fn lerp3_f32(
+        t0: f32,
+        t1: f32,
+        t2: f32,
+        v0: f32,
+        v1: f32,
+        v2: f32,
+        v3: f32,
+        v4: f32,
+        v5: f32,
+        v6: f32,
+        v7: f32,
+    ) -> f32 {
+        Self::lerp_f32(
+            t2,
+            Self::lerp2_f32(t0, t1, v0, v1, v2, v3),
+            Self::lerp2_f32(t0, t1, v4, v5, v6, v7),
+        )
+    }
+
+    fn sample_and_lerp(&self, x: i32, y: i32, z: i32, xr: f32, yr: f32, zr: f32) -> f32 {
+        let x0 = self.permute(x);
+        let x1 = self.permute(x + 1);
+        let xy00 = self.permute(x0 + y);
+        let xy01 = self.permute(x0 + y + 1);
+        let xy10 = self.permute(x1 + y);
+        let xy11 = self.permute(x1 + y + 1);
+        let d000 = Self::grad_dot(self.permute(xy00 + z), xr, yr, zr);
+        let d100 = Self::grad_dot(self.permute(xy10 + z), xr - 1.0, yr, zr);
+        let d010 = Self::grad_dot(self.permute(xy01 + z), xr, yr - 1.0, zr);
+        let d110 = Self::grad_dot(self.permute(xy11 + z), xr - 1.0, yr - 1.0, zr);
+        let d001 = Self::grad_dot(self.permute(xy00 + z + 1), xr, yr, zr - 1.0);
+        let d101 = Self::grad_dot(self.permute(xy10 + z + 1), xr - 1.0, yr, zr - 1.0);
+        let d011 = Self::grad_dot(self.permute(xy01 + z + 1), xr, yr - 1.0, zr - 1.0);
+        let d111 = Self::grad_dot(self.permute(xy11 + z + 1), xr - 1.0, yr - 1.0, zr - 1.0);
+        let xa = smoothstep_26_3(xr);
+        let ya = smoothstep_26_3(yr);
+        let za = smoothstep_26_3(zr);
+        Self::lerp3_f32(xa, ya, za, d000, d100, d010, d110, d001, d101, d011, d111)
+    }
+
+    pub fn get(&self, x: f64, y: f64, z: f64) -> f32 {
+        let x = wrap_26_3(x) + self.offset_x;
+        let y = wrap_26_3(y) + self.offset_y;
+        let z = wrap_26_3(z) + self.offset_z;
+        let floor_x = x.floor() as i32;
+        let floor_y = y.floor() as i32;
+        let floor_z = z.floor() as i32;
+        let xr = (x - floor_x as f64) as f32;
+        let yr = (y - floor_y as f64) as f32;
+        let zr = (z - floor_z as f64) as f32;
+        self.sample_and_lerp(floor_x, floor_y, floor_z, xr, yr, zr)
+    }
+}
+
+/// 26.3 `NormalNoise` layered on `NoiseStack` / float `PerlinNoise`.
+#[derive(Clone, Debug)]
+pub struct NormalNoise26_3 {
+    layers: Vec<(PerlinNoise26_3, f64, f32)>,
+}
+
+impl NormalNoise26_3 {
+    pub fn for_world(
+        world_seed: i64,
+        noise_name: &str,
+        params: &NormalNoiseParameters26_3,
+    ) -> Self {
+        let mut root = Xoroshiro::new(world_seed);
+        let factory = root.fork_positional();
+        let mut random = factory.from_hash_of(noise_name);
+        Self::create(&mut random, params)
+    }
+
+    pub fn create(random: &mut Xoroshiro, params: &NormalNoiseParameters26_3) -> Self {
+        let mut frequency = 2f64.powi(params.base_octave);
+        let mut amplitude = params.base_amplitude;
+        if params.normalize {
+            let count = params.octave_count as f64;
+            amplitude *= 0.5f64.powf(-(count - 1.0)) / (0.5f64.powf(-count) - 1.0);
+        }
+        let mut octaves = Vec::new();
+        let mut sum_abs = 0.0;
+        let mut deviation_sq = 0.0;
+        for index in 0..params.octave_count {
+            let modifier = if params.amplitude_modifiers.is_empty() {
+                1.0
+            } else {
+                params.amplitude_modifiers[index as usize]
+            };
+            if modifier != 0.0 {
+                let octave_amplitude = amplitude * modifier;
+                octaves.push((params.base_octave + index, frequency, octave_amplitude));
+                let abs = octave_amplitude.abs();
+                sum_abs += abs;
+                let term = 0.2702247831245211 * abs;
+                deviation_sq += term * term;
+            }
+            frequency *= 2.0;
+            amplitude *= 0.5;
+        }
+        let deviation = deviation_sq.sqrt();
+        let normalization_factor = if deviation == 0.0 {
+            0.0
+        } else {
+            (sum_abs / 3.0) / (deviation * 2f64.sqrt())
+        };
+        let factory_a = random.fork_positional();
+        let factory_b = random.fork_positional();
+        let mut layers = Vec::with_capacity(octaves.len() * 2);
+        for (index, octave_frequency, octave_amplitude) in octaves {
+            let seed_name = format!("octave_{index}");
+            let mut first_random = factory_a.from_hash_of(&seed_name);
+            let mut second_random = factory_b.from_hash_of(&seed_name);
+            let first = PerlinNoise26_3::from_random(&mut first_random);
+            let second = PerlinNoise26_3::from_random(&mut second_random);
+            let layer_amplitude = (normalization_factor * octave_amplitude) as f32;
+            layers.push((first, octave_frequency, layer_amplitude));
+            layers.push((
+                second,
+                octave_frequency * 1.0181268882175227,
+                layer_amplitude,
+            ));
+        }
+        Self { layers }
+    }
+
+    pub fn get_value(&self, x: f64, y: f64, z: f64) -> f64 {
+        let mut value = 0.0f32;
+        for (noise, frequency, amplitude) in &self.layers {
+            value += *amplitude * noise.get(x * frequency, y * frequency, z * frequency);
+        }
+        value as f64
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -596,6 +857,30 @@ mod tests {
         let max = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
         println!("blended={values:?} spread={}", max - min);
         assert!(max - min > 1e-6);
+    }
+
+    #[test]
+    fn normal_noise_26_3_matches_the_native_reference_values() {
+        let params = NormalNoiseParameters26_3 {
+            base_amplitude: 0.8880832896205223,
+            base_octave: -9,
+            octave_count: 9,
+            amplitude_modifiers: vec![1.0, 1.0, 2.0, 2.0, 2.0, 1.0, 1.0, 1.0, 1.0],
+            normalize: true,
+        };
+        let noise =
+            NormalNoise26_3::for_world(846692123413862008, "minecraft:continentalness", &params);
+        let expected = [0.9163688, 0.64580536, 0.48824364, 0.50639534, 0.59200865];
+        for (index, expected) in expected.into_iter().enumerate() {
+            let x = index as f64 * 12.5 - 3.25;
+            let y = 64.0 + index as f64 * 17.0;
+            let z = index as f64 * 7.5 + 1.5;
+            let actual = noise.get_value(x, y, z);
+            assert!(
+                (actual - expected as f64).abs() < 1e-6,
+                "sample {index}: got {actual}, expected {expected}"
+            );
+        }
     }
 
     #[test]

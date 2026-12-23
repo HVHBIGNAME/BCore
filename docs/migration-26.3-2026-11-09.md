@@ -239,3 +239,35 @@ Receipt: `target/retained-artifact-cleanup-20261109-01.json`. Повторная
 Готовность этих частей не следует из количества строк чужого проекта, наличия
 реестров или единичного замера TPS. Результаты каждой новой проверки записываются
 отдельно от исторических 26.2 checkpoints.
+
+## 26.3 noise and density parity (23 December 2026)
+
+The staged 26.3 worldgen bundle now has versioned noise and density loaders
+without replacing the 26.2 fixtures:
+
+- `NoiseDefinition::from_json` accepts the 26.3 `base_amplitude`/`base_octave`/
+  `octave_count`/`amplitude_modifiers`/`normalize` schema.
+- `NormalNoise26_3` ports the native 26.3 two-positional-factory octave seeding,
+  `0.5` normalization, `1.0181268882175227` second-layer frequency and float
+  accumulation. Five samples of `minecraft:continentalness` match the native
+  Java helper for seed `846692123413862008` within `1e-6`.
+- `density::parse_json_26_3` / `parse_router_26_3` / `evaluate_26_3` use the
+  staged 26.3 assets and noise registry. They support 26.3 `sub`, `div`,
+  `negate`, `beardifier`, `distance_to_point`, `slice`, `find_top_surface`,
+  `noise` `shift_x`/`shift_z`, `cache`, `gradient`, `interpolate` cell sizes
+  and the new function names.
+- All 55 staged 26.3 density documents and all seven noise-settings routers
+  parse. Native `RandomState.sampleBlockValueUncached` reference values for the
+  eight overworld router fields at eight coordinates (64 values) match the Rust
+  evaluator within `1e-4`; terrain climate fields match within `1e-4`.
+- Native reference helpers are retained in
+  `scripts/migration-26.3/NoiseReference.java` and
+  `scripts/migration-26.3/DensityReference.java` with their Python runners.
+- InstaBox `bcore-worldgen` release suite passed (`0 failed`), and the new
+  `normal_noise_26_3_matches_the_native_reference_values`,
+  `parses_all_staged_26_3_density_documents`,
+  `staged_26_3_router_matches_native_reference` tests cover this slice.
+
+The active generation graph still loads the 26.2 bundle and remaps to 26.3 at
+the chunk boundary; switching the active worldgen graph and biome parameters is
+the next migration step.

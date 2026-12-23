@@ -330,6 +330,37 @@ fn sample_cached_normal(
     })
 }
 
+thread_local! {
+    static NORMAL_CACHE_26_3: std::cell::RefCell<
+        std::collections::HashMap<
+            i64,
+            std::collections::HashMap<String, crate::noise_perlin::NormalNoise26_3>,
+        >,
+    > = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+fn sample_cached_normal_26_3(
+    seed: i64,
+    noise_key: &str,
+    params: &crate::noise_perlin::NormalNoiseParameters26_3,
+    x: f64,
+    y: f64,
+    z: f64,
+) -> f64 {
+    NORMAL_CACHE_26_3.with(|cache| {
+        let mut map = cache.borrow_mut();
+        let per_seed = map.entry(seed).or_default();
+        let noise = per_seed.entry(noise_key.to_owned()).or_insert_with(|| {
+            crate::noise_perlin::NormalNoise26_3::for_world(
+                seed,
+                &format!("minecraft:{noise_key}"),
+                params,
+            )
+        });
+        noise.get_value(x, y, z)
+    })
+}
+
 fn cached_simplex(seed: i64) -> SimplexNoise {
     SimplexNoise::new(seed)
 }
@@ -338,6 +369,36 @@ fn cached_simplex(seed: i64) -> SimplexNoise {
 pub struct NoiseDefinition {
     pub first_octave: i32,
     pub amplitudes: Vec<f64>,
+    pub v26_3: Option<crate::noise_perlin::NormalNoiseParameters26_3>,
+}
+
+impl NoiseDefinition {
+    pub fn from_json(value: &serde_json::Value) -> Option<Self> {
+        if let Some(params) = crate::noise_perlin::NormalNoiseParameters26_3::from_json(value) {
+            let amplitudes = if params.amplitude_modifiers.is_empty() {
+                vec![1.0; params.octave_count as usize]
+            } else {
+                params.amplitude_modifiers.clone()
+            };
+            return Some(Self {
+                first_octave: params.base_octave,
+                amplitudes,
+                v26_3: Some(params),
+            });
+        }
+        let first = value.get("firstOctave")?.as_i64()? as i32;
+        let amplitudes = value
+            .get("amplitudes")?
+            .as_array()?
+            .iter()
+            .map(serde_json::Value::as_f64)
+            .collect::<Option<Vec<_>>>()?;
+        Some(Self {
+            first_octave: first,
+            amplitudes,
+            v26_3: None,
+        })
+    }
 }
 #[derive(Clone, Default)]
 pub struct NoiseRegistry {
@@ -352,16 +413,13 @@ impl NoiseRegistry {
                 continue;
             }
             let s = fs::read_to_string(e.path())?;
-            let first = extract_num(&s, "firstOctave").unwrap_or(0.) as i32;
-            let amplitudes = extract_array(&s, "amplitudes");
+            let value: serde_json::Value = serde_json::from_str(&s)
+                .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?;
+            let Some(definition) = NoiseDefinition::from_json(&value) else {
+                continue;
+            };
             if let Some(n) = e.path().file_stem().and_then(|x| x.to_str()) {
-                out.defs.insert(
-                    n.to_string(),
-                    NoiseDefinition {
-                        first_octave: first,
-                        amplitudes,
-                    },
-                );
+                out.defs.insert(n.to_string(), definition);
             }
         }
         Ok(out)
@@ -371,6 +429,9 @@ impl NoiseRegistry {
         let Some(d) = self.defs.get(key) else {
             return 0.;
         };
+        if let Some(params) = &d.v26_3 {
+            return sample_cached_normal_26_3(seed, key, params, x, y, z);
+        }
         // Vanilla `RandomState` with `legacy_random_source: false` (the overworld
         // default): the root random is Xoroshiro, forked positionally, and each
         // noise comes from `fromHashOf("minecraft:<key>")` (MD5-derived seed pair).
@@ -391,33 +452,6 @@ pub fn fork_seed_for(seed: i64) -> i64 {
             .or_insert_with(|| JavaRandom::new(seed).next_long())
     })
 }
-fn extract_num(s: &str, k: &str) -> Option<f64> {
-    let p = s.find(&format!("\"{k}\""))?;
-    s[p..]
-        .split(':')
-        .nth(1)?
-        .trim_start()
-        .split(|c: char| !c.is_ascii_digit() && c != '.' && c != '-')
-        .next()?
-        .parse()
-        .ok()
-}
-fn extract_array(s: &str, k: &str) -> Vec<f64> {
-    let Some(p) = s.find(&format!("\"{k}\"")) else {
-        return vec![];
-    };
-    let Some(a) = s[p..].find('[') else {
-        return vec![];
-    };
-    let Some(b) = s[p + a..].find(']') else {
-        return vec![];
-    };
-    s[p + a + 1..p + a + b]
-        .split(',')
-        .filter_map(|x| x.trim().parse().ok())
-        .collect()
-}
-
 pub fn splitmix64(mut v: u64) -> u64 {
     v = v.wrapping_add(0x9e3779b97f4a7c15);
     let mut r = v;
