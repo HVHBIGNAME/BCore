@@ -293,3 +293,9 @@ chunk), while the remaining differences are concentrated in 26.3 feature paths
 (sculk/glow lichen, ore vein variants and feature-driven cave edges) that are
 still being migrated. This is a terrain/biome checkpoint, not full 26.3 FULL
 chunk parity.
+
+
+Full workspace release verification after the 26.3 worldgen/material-rule slice:
+**985 passed / 0 failed / 4 ignored across 75 suites** in InstaBox
+`bcore-tests`. The default 26.3 generator path is selected by `World::open` for
+26.3 stores; default `GenerationWorld::new` remains the historical 26.2 path.

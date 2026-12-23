@@ -7,28 +7,32 @@
 <p align="center">
   <a href="https://github.com/HVHBIGNAME/BCore/actions/workflows/ci.yml"><img src="https://github.com/HVHBIGNAME/BCore/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://HVHBIGNAME.github.io/BCore/"><img src="https://img.shields.io/badge/live-implementation_tracker-50e3c2?style=flat-square&amp;labelColor=111e31" alt="Live implementation tracker" /></a>
-  <a href="docs/migration-26.2.md"><img src="https://img.shields.io/badge/native_target-26.2_%2F_776-73aaff?style=flat-square&amp;labelColor=111e31" alt="Native target: Minecraft 26.2 / protocol 776" /></a>
+  <a href="docs/migration-26.3-2026-11-09.md"><img src="https://img.shields.io/badge/native_target-26.3_%2F_777-73aaff?style=flat-square&amp;labelColor=111e31" alt="Native target: Minecraft 26.3 / protocol 777" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-b89bff?style=flat-square&amp;labelColor=111e31" alt="MIT license" /></a>
 </p>
 
-A native [Minecraft: Java Edition](https://www.minecraft.net) server written in Rust, targeting **26.2 / protocol 776 / data version 4903**. [SteelMC](https://github.com/Steel-Foundation/SteelMC) is the primary implementation reference.
+A native [Minecraft: Java Edition](https://www.minecraft.net) server written in Rust, targeting **26.3 / protocol 777 / data version 5023** by default, with the legacy 26.2 / protocol 776 path available through `--protocol 26.2 --world world-26.2`. [SteelMC](https://github.com/Steel-Foundation/SteelMC) is the primary implementation reference.
 
 BCore is an **independent implementation** (not a fork) aiming for vanilla parity while making better use of modern multi-core hardware — plus a native plugin system and a Bukkit/Spigot/Paper plugin bridge.
 
 > **Status: alpha, vanilla parity incomplete.** Offline login, chunk streaming, chat, commands and persistence are implemented. Current work targets generation parity and responsive gameplay. See the [implementation tracker](https://HVHBIGNAME.github.io/BCore/) and [measured parity report](docs/parity-report.md).
 
 [26.3 migration work](docs/migration-26.3-2026-11-09.md) has authenticated protocol
-777 / data 5023 artifacts and staged their native registries. Runtime activation,
-catalog/codec migration and client validation are still pending; the currently
-supported server version remains 26.2. The report also records the pinned
-SteelMC, Horizon and Tuff implementation references.
+777 / data 5023 artifacts, native registries and native captures. The default
+runtime now uses 26.3 worldgen (26.3 noise/density schema, material rules and
+multi-noise biomes), 26.3 BCC admission and protocol 777 streaming; the legacy
+26.2 path remains available with `--protocol 26.2`. 26.3 feature compatibility
+and full vanilla parity are still in progress. The report also records the
+pinned SteelMC, Horizon and Tuff implementation references.
 
 **Текущий статус / Current status:** runtime всё ещё **26.2 / protocol 776**.
 Последний проверенный срез добавляет ограниченную очередь исходящих данных,
 лимит 64 connection workers и callback-и плагинов без удержания lock. Это не
 означает полной vanilla-паритетности, Android-пакета или готового Java-моста.
-The 26.3 runtime remains staged until packet codecs, registry remapping, worldgen
-schema and fresh-world client checks pass.
+The 26.3 default path has live join/config/play, chunk streaming, BCC persistence,
+staged worldgen terrain/biome parity and a full workspace release run with
+**985 passed / 0 failed / 4 ignored** (75 suites). Full 26.3 feature/content
+parity and client gameplay validation remain open.
 
 ### Read-only control API
 

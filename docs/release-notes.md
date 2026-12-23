@@ -1,8 +1,8 @@
 # 0.7.0-alpha.1 — bounded runtime and honest parity
 
-Runtime remains on Minecraft **26.2 / protocol 776 / data 4903**. The 26.3
-migration is staged, not active. This is an **alpha**, not a complete
-vanilla-compatible server.
+Default runtime is now Minecraft **26.3 / protocol 777 / data 5023**; legacy
+26.2 / protocol 776 remains available through `--protocol 26.2`. This is an
+**alpha**, not a complete vanilla-compatible server.
 
 ## Changes
 - Embedded worldgen data: standalone binaries and tests use the same generator.
@@ -34,7 +34,16 @@ existing world. The executable contains its worldgen data; no JAR is needed to r
 
 ## 26.3 status
 
-The authenticated 26.3 artifacts, registries and migration audit are committed in
-`docs/migration-26.3-2026-11-09.md`, but packet codecs, state remapping, worldgen
-schema migration and fresh-world client validation remain open. Do not use a 26.2
-world as a 26.3 world.
+The 26.3 default path now has authenticated protocol 777 join/config/play,
+chunk streaming, BCC persistence, 26.3 noise/density schema and router parity,
+42 parsed material-rule assets, 26.3 biome parameters and a staged 26.3
+worldgen graph. Native biome references (20 quart samples and all 13,824 quart
+cells in the 9 captured chunks) match the Rust staged worldgen exactly; terrain
+state differences against those native chunks are concentrated in 26.3 feature
+paths still being migrated. Full 26.3 configured-feature parity, item component
+patch/entity metadata codecs, client gameplay validation, Android/FFI/JNI and
+full survival/entities/physics/containers remain open. Do not use a 26.2 world
+as a 26.3 world.
+
+Full workspace release verification: **985 passed / 0 failed / 4 ignored**
+across 75 suites (InstaBox `bcore-tests`, 23 December 2026).

@@ -8,7 +8,7 @@
     "minecraft": "26.3",
     "protocol": 777,
     "data_version": 5023,
-    "status": "staged-not-active",
+    "status": "active-default-with-legacy-26.2",
     "native_block_states": 35723,
     "renumbered_existing_states": 32339,
     "unmapped_existing_states": 0,
@@ -30,19 +30,19 @@
       "crates/bcore-protocol/src/protocol_26_3.rs",
       "crates/bcore-protocol/src/chunk_26_3.rs"
     ],
-    "native_capture_protocol": "handshake/login/configuration/play 26.3 captured from verified vanilla server; 215 lib tests + native TCP round-trip + 9 native chunks decoded",
-    "chunk_codec_progress": "Staged 26.3 level_chunk_with_light encoder/decoder: 16-bit block/7-bit biome direct palettes, BitSet light masks, biome remap; 9 native chunks decoded",
-    "runtime_path": "--protocol 26.3 selects separate 26.3 world (default world-26.3), protocol 777 live join, 26.3 BCC admission and shared presence/chat/commands via Stream26_3 translation; rejects 26.2 worlds",
+    "native_capture_protocol": "handshake/login/configuration/play 26.3 captured from verified vanilla server; 260 packet catalog; native TCP round-trip and 9 native chunks decoded; biome cells match staged 26.3 worldgen",
+    "chunk_codec_progress": "26.3 level_chunk_with_light encoder/decoder: 16-bit block/7-bit biome direct palettes, BitSet light masks, extended biome remap (including dappled_forest); 9 native chunks decoded",
+    "runtime_path": "default protocol 777 (world-26.3) with 26.3 BCC admission, shared presence/chat/commands, Stream26_3 translation, 26.3 noise/density schema, material-rule surface rules and 26.3 biome parameters; legacy --protocol 26.2 opt-in",
     "audit_data": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/migration-26_3-audit-2026-12-23.json",
     "capture_data": "https://github.com/HVHBIGNAME/BCore/blob/main/crates/bcore-protocol/data/protocol_26_3.json",
     "report": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/migration-26.3-2026-11-09.md",
-    "scope": "Official JAR, native registries/datagen, packet 777 catalog, native configuration/play and chunk wire codecs verified; live runtime activation, 26.3 registry/chunk/worldgen/persistence gates remain pending. Supported runtime remains 26.2."
+    "scope": "Official JAR, native registries/datagen, packet 777 catalog, native configuration/play and chunk wire codecs verified; 26.3 default terrain/biome path and staged material rules verified against native references. Full 26.3 configured-feature parity, component/metadata codec parity, client gameplay validation, Android/FFI and survival/entities remain open."
   },
   "current_status": {
     "label": "default runtime is 26.3; legacy 26.2 is opt-in",
-    "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, BCC admission and item/entity remaps; legacy --protocol 26.2 opt-in",
-    "latest_code_slice": "default switched to 26.3; item/entity remap in Stream26_3 translation; 26.2 world rejection by default",
-    "latest_tests": "full workspace 0 failed after default 26.3 switch; 218+ protocol lib tests, live 26.3 join/chat/command, native chunk decode",
+    "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, 26.3 BCC admission, 26.3 worldgen noise/density/material-rule/biome path and item/entity/biome remaps; legacy --protocol 26.2 opt-in",
+    "latest_code_slice": "26.3 worldgen: normal-noise schema, 55 density docs + 7 routers, 42 material rules, 20 native biome samples, 13,824 native captured chunk biome cells; full workspace 985 passed / 0 failed / 4 ignored, 75 suites",
+    "latest_tests": "full workspace release 985 passed / 0 failed / 4 ignored; bcore-worldgen tests pass; 3 chunk_26_3_native tests pass; live 26.3 join/chat/command and native chunk decode",
     "full_vanilla_parity": false,
     "android_server": "not packaged; no FFI or mobile release target",
     "admin_ui": "static GitHub Pages tracker only"
@@ -133,8 +133,16 @@
     "accepted_runs": 8,
     "min_lead_blocks": 72,
     "nearby_min": 9,
-    "fresh_before_median_blocks": [16, 24, 24],
-    "fresh_after_median_blocks": [88, 88, 88],
+    "fresh_before_median_blocks": [
+      16,
+      24,
+      24
+    ],
+    "fresh_after_median_blocks": [
+      88,
+      88,
+      88
+    ],
     "long_seconds": 60,
     "long_min_lead_blocks": 80,
     "sustained_actions": 490,
@@ -154,8 +162,14 @@
     "protected_files": 4592,
     "burst_median_before_ms": 1881.0399,
     "burst_median_after_ms": 243.7857,
-    "streaming_p95_before_ms": [1718, 1781],
-    "streaming_p95_after_ms": [141, 187],
+    "streaming_p95_before_ms": [
+      1718,
+      1781
+    ],
+    "streaming_p95_after_ms": [
+      141,
+      187
+    ],
     "observed_tps": 20,
     "paired_payloads": 483,
     "payload_mismatches": 0,
@@ -199,164 +213,503 @@
     {
       "name": "Protocol & Networking",
       "items": [
-        { "name": "26.3 migration: native data staged; codecs and runtime pending", "status": "partial" },
-        { "name": "Handshake", "status": "done" },
-        { "name": "Server list ping (status)", "status": "done" },
-        { "name": "Login (offline mode)", "status": "done" },
-        { "name": "Login (online auth + encryption)", "status": "planned" },
-        { "name": "Configuration state (registry sync)", "status": "done" },
-        { "name": "Play state (join + spawn)", "status": "done" },
-        { "name": "Incremental play framing across socket timeout boundaries", "status": "done" },
-        { "name": "Compression", "status": "planned" },
-        { "name": "Gameplay packets", "status": "partial" }
+        {
+          "name": "26.3 migration: native data staged; codecs and runtime pending",
+          "status": "partial"
+        },
+        {
+          "name": "Handshake",
+          "status": "done"
+        },
+        {
+          "name": "Server list ping (status)",
+          "status": "done"
+        },
+        {
+          "name": "Login (offline mode)",
+          "status": "done"
+        },
+        {
+          "name": "Login (online auth + encryption)",
+          "status": "planned"
+        },
+        {
+          "name": "Configuration state (registry sync)",
+          "status": "done"
+        },
+        {
+          "name": "Play state (join + spawn)",
+          "status": "done"
+        },
+        {
+          "name": "Incremental play framing across socket timeout boundaries",
+          "status": "done"
+        },
+        {
+          "name": "Compression",
+          "status": "planned"
+        },
+        {
+          "name": "Gameplay packets",
+          "status": "partial"
+        }
       ]
     },
     {
       "name": "World Generation",
       "items": [
-        { "name": "Chunk data structure (776; native-decoded terrain)", "status": "done" },
-        { "name": "Native chunk encoding with 26.2 registry-aware schema checks", "status": "done" },
-        { "name": "Flat (superflat) world", "status": "done" },
-        { "name": "Terrain parity across seeds and biomes", "status": "partial" },
-        { "name": "3D biome sampling and network palettes", "status": "partial" },
-        { "name": "Bundled worldgen assets / offline reference tests", "status": "done" },
-        { "name": "Region-aware standing trees (13 configs; component fixtures)", "status": "partial" },
-        { "name": "Additional tree variants (24 configs; 688 historical 26.1 cases)", "status": "partial" },
-        { "name": "Fallen trees and cross-chunk writes (5 presets; component fixtures)", "status": "partial" },
-        { "name": "Leaf litter placement and state properties", "status": "partial" },
-        { "name": "Ore features and placement streams (392 + 360 historical 26.1 cases)", "status": "partial" },
-        { "name": "Cave/canyon carvers and surface rules (1431 historical 26.1 cases)", "status": "partial" },
-        { "name": "Cave/sculk features and proven glow-lichen attachment shapes", "status": "partial" },
-        { "name": "Noise aquifers and fluid decisions (32256 historical 26.1 checks)", "status": "partial" },
-        { "name": "Dungeons: blocks, loot and spawner data", "status": "partial" },
-        { "name": "Mineshafts: admission, pieces, carts and persistence", "status": "partial" },
-        { "name": "Villages, ancient cities, trail ruins and trial chambers: integrated native jigsaws", "status": "partial" },
-        { "name": "Treasure, swamp huts, jungle and desert pyramids: starts, references and placement", "status": "partial" },
-        { "name": "Fossils: 16 templates, native RNG, clipping and shape callbacks", "status": "partial" },
-        { "name": "Desert wells: descent, supports, cellar, archaeology loot", "status": "partial" },
-        { "name": "Historical 26.1 NOISE improvements; new 26.2 baseline uses the same measured contract", "status": "done" },
-        { "name": "26.2 sulfur templates and speleothems: repeat-verified native runtime/codec fixtures", "status": "partial" },
-        { "name": "Native chunk dependency metadata (12 statuses; two pyramids)", "status": "done" },
-        { "name": "Shared status-aware generation and source coverage", "status": "partial" },
-        { "name": "Historical 26.1 matched-history checks: 91 requests / 15 histories", "status": "done" },
-        { "name": "Native stair and bamboo updateShape callbacks", "status": "done" },
-        { "name": "Biome identity bridge (13932 historical 26.1 feature-membership checks)", "status": "done" },
-        { "name": "Job-local density-cache reuse and context/unwind isolation", "status": "done" },
-        { "name": "Persisted generation history/holder graph and bounded eviction", "status": "planned" },
-        { "name": "Tick preparation and runtime integration (native container fixtures)", "status": "partial" },
-        { "name": "Nether and End parity", "status": "planned" },
-        { "name": "Skylight/blocklight: native initialization, propagation and ordered updates", "status": "partial" }
+        {
+          "name": "Chunk data structure (776; native-decoded terrain)",
+          "status": "done"
+        },
+        {
+          "name": "Native chunk encoding with 26.2 registry-aware schema checks",
+          "status": "done"
+        },
+        {
+          "name": "Flat (superflat) world",
+          "status": "done"
+        },
+        {
+          "name": "Terrain parity across seeds and biomes",
+          "status": "partial"
+        },
+        {
+          "name": "3D biome sampling and network palettes",
+          "status": "partial"
+        },
+        {
+          "name": "Bundled worldgen assets / offline reference tests",
+          "status": "done"
+        },
+        {
+          "name": "Region-aware standing trees (13 configs; component fixtures)",
+          "status": "partial"
+        },
+        {
+          "name": "Additional tree variants (24 configs; 688 historical 26.1 cases)",
+          "status": "partial"
+        },
+        {
+          "name": "Fallen trees and cross-chunk writes (5 presets; component fixtures)",
+          "status": "partial"
+        },
+        {
+          "name": "Leaf litter placement and state properties",
+          "status": "partial"
+        },
+        {
+          "name": "Ore features and placement streams (392 + 360 historical 26.1 cases)",
+          "status": "partial"
+        },
+        {
+          "name": "Cave/canyon carvers and surface rules (1431 historical 26.1 cases)",
+          "status": "partial"
+        },
+        {
+          "name": "Cave/sculk features and proven glow-lichen attachment shapes",
+          "status": "partial"
+        },
+        {
+          "name": "Noise aquifers and fluid decisions (32256 historical 26.1 checks)",
+          "status": "partial"
+        },
+        {
+          "name": "Dungeons: blocks, loot and spawner data",
+          "status": "partial"
+        },
+        {
+          "name": "Mineshafts: admission, pieces, carts and persistence",
+          "status": "partial"
+        },
+        {
+          "name": "Villages, ancient cities, trail ruins and trial chambers: integrated native jigsaws",
+          "status": "partial"
+        },
+        {
+          "name": "Treasure, swamp huts, jungle and desert pyramids: starts, references and placement",
+          "status": "partial"
+        },
+        {
+          "name": "Fossils: 16 templates, native RNG, clipping and shape callbacks",
+          "status": "partial"
+        },
+        {
+          "name": "Desert wells: descent, supports, cellar, archaeology loot",
+          "status": "partial"
+        },
+        {
+          "name": "Historical 26.1 NOISE improvements; new 26.2 baseline uses the same measured contract",
+          "status": "done"
+        },
+        {
+          "name": "26.2 sulfur templates and speleothems: repeat-verified native runtime/codec fixtures",
+          "status": "partial"
+        },
+        {
+          "name": "Native chunk dependency metadata (12 statuses; two pyramids)",
+          "status": "done"
+        },
+        {
+          "name": "Shared status-aware generation and source coverage",
+          "status": "partial"
+        },
+        {
+          "name": "Historical 26.1 matched-history checks: 91 requests / 15 histories",
+          "status": "done"
+        },
+        {
+          "name": "Native stair and bamboo updateShape callbacks",
+          "status": "done"
+        },
+        {
+          "name": "Biome identity bridge (13932 historical 26.1 feature-membership checks)",
+          "status": "done"
+        },
+        {
+          "name": "Job-local density-cache reuse and context/unwind isolation",
+          "status": "done"
+        },
+        {
+          "name": "Persisted generation history/holder graph and bounded eviction",
+          "status": "planned"
+        },
+        {
+          "name": "Tick preparation and runtime integration (native container fixtures)",
+          "status": "partial"
+        },
+        {
+          "name": "Nether and End parity",
+          "status": "planned"
+        },
+        {
+          "name": "Skylight/blocklight: native initialization, propagation and ordered updates",
+          "status": "partial"
+        }
       ]
     },
     {
       "name": "Chunk Streaming & Persistence",
       "items": [
-        { "name": "Chunk sending", "status": "done" },
-        { "name": "View distance (configurable)", "status": "done" },
-        { "name": "Per-world asynchronous generation queue and bounded lookahead", "status": "done" },
-        { "name": "Refreshable per-view demand, disconnect cancellation and ready-chunk selection", "status": "done" },
-        { "name": "Motion-directed prefetch within view; fresh/saved/turn/60-second TCP probes", "status": "done" },
-        { "name": "Client-acknowledged, clock-paced chunk delivery", "status": "done" },
-        { "name": "Revisioned asynchronous dirty saves and durability acknowledgements", "status": "done" },
-        { "name": "Chunk unloading", "status": "done" },
-        { "name": "World save/load (persistence)", "status": "done" },
-        { "name": "Generated NBT, raw ticks, deferred marks and native light (.bcc v6)", "status": "done" },
-        { "name": "Registry-bound BCC v6 admission; incompatible/unidentified saves rejected", "status": "done" },
-        { "name": "Canonical Level/Imposter data admission, saved neighbours and stored light", "status": "done" },
-        { "name": "Fresh-world native-decoded reconnect, clean shutdown and persisted edit after restart", "status": "done" },
-        { "name": "Decorated-pot full/update NBT and scattered piece-state persistence", "status": "done" },
-        { "name": "Region format (.mca) compat", "status": "planned" }
+        {
+          "name": "Chunk sending",
+          "status": "done"
+        },
+        {
+          "name": "View distance (configurable)",
+          "status": "done"
+        },
+        {
+          "name": "Per-world asynchronous generation queue and bounded lookahead",
+          "status": "done"
+        },
+        {
+          "name": "Refreshable per-view demand, disconnect cancellation and ready-chunk selection",
+          "status": "done"
+        },
+        {
+          "name": "Motion-directed prefetch within view; fresh/saved/turn/60-second TCP probes",
+          "status": "done"
+        },
+        {
+          "name": "Client-acknowledged, clock-paced chunk delivery",
+          "status": "done"
+        },
+        {
+          "name": "Revisioned asynchronous dirty saves and durability acknowledgements",
+          "status": "done"
+        },
+        {
+          "name": "Chunk unloading",
+          "status": "done"
+        },
+        {
+          "name": "World save/load (persistence)",
+          "status": "done"
+        },
+        {
+          "name": "Generated NBT, raw ticks, deferred marks and native light (.bcc v6)",
+          "status": "done"
+        },
+        {
+          "name": "Registry-bound BCC v6 admission; incompatible/unidentified saves rejected",
+          "status": "done"
+        },
+        {
+          "name": "Canonical Level/Imposter data admission, saved neighbours and stored light",
+          "status": "done"
+        },
+        {
+          "name": "Fresh-world native-decoded reconnect, clean shutdown and persisted edit after restart",
+          "status": "done"
+        },
+        {
+          "name": "Decorated-pot full/update NBT and scattered piece-state persistence",
+          "status": "done"
+        },
+        {
+          "name": "Region format (.mca) compat",
+          "status": "planned"
+        }
       ]
     },
     {
       "name": "Blocks",
       "items": [
-        { "name": "Basic blocks (bedrock/dirt/grass/air)", "status": "done" },
-        { "name": "Stone/sand/gravel/water/ores", "status": "done" },
-        { "name": "Block breaking & placing", "status": "partial" },
-        { "name": "Tick-owned creative full-cube edits, viewers and dirty-save restart", "status": "done" },
-        { "name": "Axis-only full-cube placement/break (56 native items; all six faces)", "status": "done" },
-        { "name": "Grass/podzol/mycelium support and creative break states", "status": "done" },
-        { "name": "Block physics (sand/gravel gravity)", "status": "planned" },
-        { "name": "Chests & containers", "status": "planned" },
-        { "name": "Furnaces & crafting", "status": "planned" },
-        { "name": "Redstone & pistons", "status": "planned" }
+        {
+          "name": "Basic blocks (bedrock/dirt/grass/air)",
+          "status": "done"
+        },
+        {
+          "name": "Stone/sand/gravel/water/ores",
+          "status": "done"
+        },
+        {
+          "name": "Block breaking & placing",
+          "status": "partial"
+        },
+        {
+          "name": "Tick-owned creative full-cube edits, viewers and dirty-save restart",
+          "status": "done"
+        },
+        {
+          "name": "Axis-only full-cube placement/break (56 native items; all six faces)",
+          "status": "done"
+        },
+        {
+          "name": "Grass/podzol/mycelium support and creative break states",
+          "status": "done"
+        },
+        {
+          "name": "Block physics (sand/gravel gravity)",
+          "status": "planned"
+        },
+        {
+          "name": "Chests & containers",
+          "status": "planned"
+        },
+        {
+          "name": "Furnaces & crafting",
+          "status": "planned"
+        },
+        {
+          "name": "Redstone & pistons",
+          "status": "planned"
+        }
       ]
     },
     {
       "name": "Items & Inventory",
       "items": [
-        { "name": "Shared native 26.2 item registry (1537 IDs)", "status": "done" },
-        { "name": "Inventory & hotbar", "status": "partial" },
-        { "name": "Creative unpatched block-item hotbar (197 native bindings)", "status": "done" },
-        { "name": "Creative axis-only block-item hotbar (56 additional bindings)", "status": "done" },
-        { "name": "Item drops", "status": "planned" },
-        { "name": "Crafting & smelting", "status": "planned" }
+        {
+          "name": "Shared native 26.2 item registry (1537 IDs)",
+          "status": "done"
+        },
+        {
+          "name": "Inventory & hotbar",
+          "status": "partial"
+        },
+        {
+          "name": "Creative unpatched block-item hotbar (197 native bindings)",
+          "status": "done"
+        },
+        {
+          "name": "Creative axis-only block-item hotbar (56 additional bindings)",
+          "status": "done"
+        },
+        {
+          "name": "Item drops",
+          "status": "planned"
+        },
+        {
+          "name": "Crafting & smelting",
+          "status": "planned"
+        }
       ]
     },
     {
       "name": "Entities & Mobs",
       "items": [
-        { "name": "Player join & movement", "status": "done" },
-        { "name": "Player physics (gravity/collision)", "status": "planned" },
-        { "name": "Generation-spawn component: 19 overworld CREATURE finalizers", "status": "done" },
-        { "name": "Retained SPAWN, saved-mob identity and initial LOAD/pairing delivery", "status": "partial" },
-        { "name": "World-local clocks connected; complete spawn/settings coverage", "status": "partial" },
-        { "name": "Hostile mobs & AI", "status": "planned" },
-        { "name": "Combat & damage", "status": "planned" }
+        {
+          "name": "Player join & movement",
+          "status": "done"
+        },
+        {
+          "name": "Player physics (gravity/collision)",
+          "status": "planned"
+        },
+        {
+          "name": "Generation-spawn component: 19 overworld CREATURE finalizers",
+          "status": "done"
+        },
+        {
+          "name": "Retained SPAWN, saved-mob identity and initial LOAD/pairing delivery",
+          "status": "partial"
+        },
+        {
+          "name": "World-local clocks connected; complete spawn/settings coverage",
+          "status": "partial"
+        },
+        {
+          "name": "Hostile mobs & AI",
+          "status": "planned"
+        },
+        {
+          "name": "Combat & damage",
+          "status": "planned"
+        }
       ]
     },
     {
       "name": "Chat & Commands",
       "items": [
-        { "name": "Player chat (broadcast)", "status": "done" },
-        { "name": "System messages", "status": "done" },
-        { "name": "Commands (/help /list /tp /gamemode ...)", "status": "done" },
-        { "name": "Operator system (/op /deop + ops.json)", "status": "done" },
-        { "name": "Ban system (/ban /unban /ban-ip)", "status": "done" },
-        { "name": "Target selectors (@a @p @r @s + flags)", "status": "done" },
-        { "name": "Scoreboards (/scoreboard)", "status": "done" },
-        { "name": "Russian localization", "status": "done" },
-        { "name": "Tab completion (declare commands)", "status": "done" },
-        { "name": "Permissions (full Vault-like)", "status": "planned" }
+        {
+          "name": "Player chat (broadcast)",
+          "status": "done"
+        },
+        {
+          "name": "System messages",
+          "status": "done"
+        },
+        {
+          "name": "Commands (/help /list /tp /gamemode ...)",
+          "status": "done"
+        },
+        {
+          "name": "Operator system (/op /deop + ops.json)",
+          "status": "done"
+        },
+        {
+          "name": "Ban system (/ban /unban /ban-ip)",
+          "status": "done"
+        },
+        {
+          "name": "Target selectors (@a @p @r @s + flags)",
+          "status": "done"
+        },
+        {
+          "name": "Scoreboards (/scoreboard)",
+          "status": "done"
+        },
+        {
+          "name": "Russian localization",
+          "status": "done"
+        },
+        {
+          "name": "Tab completion (declare commands)",
+          "status": "done"
+        },
+        {
+          "name": "Permissions (full Vault-like)",
+          "status": "planned"
+        }
       ]
     },
     {
       "name": "Gameplay Mechanics",
       "items": [
-        { "name": "Health & hunger simulation", "status": "partial" },
-        { "name": "World time (/time set)", "status": "done" },
-        { "name": "Abilities & gamemode", "status": "done" },
-        { "name": "F3+F4 permissions and switch packet flow", "status": "partial" },
-        { "name": "Spectator (fly + invisible)", "status": "done" },
-        { "name": "Day/night cycle (tick loop)", "status": "done" },
-        { "name": "TPS 20 (fixed-rate tick)", "status": "done" },
-        { "name": "Deferred gameplay during generation and bounded action batches", "status": "done" },
-        { "name": "Server console (stdin)", "status": "done" },
-        { "name": "Generated minecart persistence and chunk spawn/unload streaming", "status": "partial" },
-        { "name": "Entity physics, loot unpacking and gameplay simulation", "status": "planned" },
-        { "name": "Weather", "status": "planned" },
-        { "name": "Respawn & death", "status": "planned" }
+        {
+          "name": "Health & hunger simulation",
+          "status": "partial"
+        },
+        {
+          "name": "World time (/time set)",
+          "status": "done"
+        },
+        {
+          "name": "Abilities & gamemode",
+          "status": "done"
+        },
+        {
+          "name": "F3+F4 permissions and switch packet flow",
+          "status": "partial"
+        },
+        {
+          "name": "Spectator (fly + invisible)",
+          "status": "done"
+        },
+        {
+          "name": "Day/night cycle (tick loop)",
+          "status": "done"
+        },
+        {
+          "name": "TPS 20 (fixed-rate tick)",
+          "status": "done"
+        },
+        {
+          "name": "Deferred gameplay during generation and bounded action batches",
+          "status": "done"
+        },
+        {
+          "name": "Server console (stdin)",
+          "status": "done"
+        },
+        {
+          "name": "Generated minecart persistence and chunk spawn/unload streaming",
+          "status": "partial"
+        },
+        {
+          "name": "Entity physics, loot unpacking and gameplay simulation",
+          "status": "planned"
+        },
+        {
+          "name": "Weather",
+          "status": "planned"
+        },
+        {
+          "name": "Respawn & death",
+          "status": "planned"
+        }
       ]
     },
     {
       "name": "Native Plugin System",
       "items": [
-        { "name": "Plugin trait + metadata", "status": "done" },
-        { "name": "PluginManager (thread-safe)", "status": "done" },
-        { "name": "Event system", "status": "done" },
-        { "name": "Dynamic loading (cdylib ABI)", "status": "partial" },
-        { "name": "WASM backend", "status": "planned" }
+        {
+          "name": "Plugin trait + metadata",
+          "status": "done"
+        },
+        {
+          "name": "PluginManager (thread-safe)",
+          "status": "done"
+        },
+        {
+          "name": "Event system",
+          "status": "done"
+        },
+        {
+          "name": "Dynamic loading (cdylib ABI)",
+          "status": "partial"
+        },
+        {
+          "name": "WASM backend",
+          "status": "planned"
+        }
       ]
     },
     {
       "name": "Java Plugin Bridge",
       "items": [
-        { "name": "JVM discovery", "status": "done" },
-        { "name": "Load jar + invoke onEnable (M1)", "status": "done" },
-        { "name": "Bukkit API stubs (M2)", "status": "planned" },
-        { "name": "Event bridging (M3)", "status": "planned" },
-        { "name": "Hot-path JIT/AOT (M4)", "status": "planned" }
+        {
+          "name": "JVM discovery",
+          "status": "done"
+        },
+        {
+          "name": "Load jar + invoke onEnable (M1)",
+          "status": "done"
+        },
+        {
+          "name": "Bukkit API stubs (M2)",
+          "status": "planned"
+        },
+        {
+          "name": "Event bridging (M3)",
+          "status": "planned"
+        },
+        {
+          "name": "Hot-path JIT/AOT (M4)",
+          "status": "planned"
+        }
       ]
     }
   ]
