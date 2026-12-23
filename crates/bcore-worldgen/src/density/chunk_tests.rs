@@ -2,6 +2,46 @@ use super::*;
 use crate::density::{clear_density_caches, density_cache_entries};
 use std::cell::Cell;
 
+#[test]
+fn probe_26_3_chunk_density_low_y_matches_direct() {
+    let graph = VanillaGraph::load_26_3().unwrap();
+    assert!(graph.v26_3);
+    let seed = 846692123413862008;
+    let pos = ChunkPos::new(-1, 0);
+    clear_density_caches();
+    let mut job = ChunkDensity::new(graph, seed, pos).unwrap();
+    let p = (-8, -51, 0);
+    let actual = job.final_density.sample(p);
+    clear_density_caches();
+    let direct = crate::density::evaluate_26_3(
+        &crate::density::parse_router_26_3("overworld", "final_density").unwrap(),
+        p.0 as f64,
+        p.1 as f64,
+        p.2 as f64,
+        &crate::density::EvalContext {
+            seed,
+            ..Default::default()
+        },
+    );
+    let worldgen = crate::GenerationWorld::new_26_3_without_structures(seed);
+    let noise = worldgen
+        .generate_to_status(pos, crate::generation::ChunkStatus::Noise)
+        .unwrap();
+    let state = noise.chunk.get(8, -51, 0).unwrap();
+    println!(
+        "probe root={actual} direct={direct} noise={:?}",
+        crate::block_predicate::catalog()
+            .block(state)
+            .map(|(n, _)| n)
+    );
+    assert_eq!(actual.to_bits(), direct.to_bits());
+    assert!(actual > 0.0);
+    assert_eq!(
+        crate::block_predicate::catalog().block(state).unwrap().0,
+        "minecraft:stone"
+    );
+}
+
 fn sampled_cells(root: &RootDensity<'_>) -> usize {
     root.interpolators
         .iter()
@@ -26,7 +66,7 @@ fn bundled_plan_matches_all_root_bits_at_every_block_and_reverse_order() {
             (&veins.gap, EvaluationMode::NoiseChunkMaterial, 0),
         ] {
             clear_density_caches();
-            let ctx = geometry.context(seed, mode);
+            let ctx = geometry.context(seed, mode, false);
             let mut points = Vec::new();
             let mut expected = Vec::new();
             for z in 0..16 {
@@ -124,7 +164,7 @@ fn range_is_lazy_and_out_of_job_samples_delegate_without_populating_cells() {
         when_out: Box::new(D::Interpolated(Box::new(D::Y))),
     };
     let geometry = Geometry::new(ChunkPos::new(-2, 3)).unwrap();
-    let ctx = geometry.context(0, EvaluationMode::NoiseChunk);
+    let ctx = geometry.context(0, EvaluationMode::NoiseChunk, false);
     clear_density_caches();
     let mut remaining = MAX_INTERPOLATORS;
     let mut root = RootDensity::new(&function, ctx, geometry, &mut remaining).unwrap();
@@ -152,7 +192,7 @@ fn compile_budget_and_independent_jobs_preserve_generic_nodes_and_scope() {
     let mut remaining = 0;
     let generic = RootDensity::new(
         &function,
-        geometry.context(0, EvaluationMode::NoiseChunkMaterial),
+        geometry.context(0, EvaluationMode::NoiseChunkMaterial, false),
         geometry,
         &mut remaining,
     )
@@ -169,7 +209,7 @@ fn compile_budget_and_independent_jobs_preserve_generic_nodes_and_scope() {
             1.0,
             3.0,
             2.0,
-            &geometry.context(seed, EvaluationMode::NoiseChunk),
+            &geometry.context(seed, EvaluationMode::NoiseChunk, false),
         );
         assert_eq!(job.final_density.sample(p).to_bits(), expected.to_bits());
     }
@@ -191,7 +231,7 @@ fn incomplete_corner_fill_remains_invalid_after_unwind() {
     let geometry = Geometry::new(ChunkPos::new(0, 0)).unwrap();
     let ctx = EvalContext {
         blend_density: hook,
-        ..geometry.context(0, EvaluationMode::NoiseChunk)
+        ..geometry.context(0, EvaluationMode::NoiseChunk, false)
     };
     clear_density_caches();
     FAIL.with(|fail| fail.set(true));
@@ -243,7 +283,7 @@ fn compiler_declines_deep_unselected_and_over_budget_graphs() {
         }
     }
     let geometry = Geometry::new(ChunkPos::new(0, 0)).unwrap();
-    let ctx = geometry.context(0, EvaluationMode::NoiseChunk);
+    let ctx = geometry.context(0, EvaluationMode::NoiseChunk, false);
     let unselected = D::Range {
         input: Box::new(D::Constant(0.0)),
         min: 0.0,
@@ -281,7 +321,7 @@ fn mixed_generic_markers_keep_material_coercion_and_cold_reverse_bits() {
     };
     let phase = D::Interpolated(Box::new(noise()));
     let geometry = Geometry::new(ChunkPos::new(-2, 3)).unwrap();
-    let ctx = geometry.context(-7, EvaluationMode::NoiseChunkMaterial);
+    let ctx = geometry.context(-7, EvaluationMode::NoiseChunkMaterial, false);
     let points = [(-31, 3, 50), (-29, 11, 51), (-33, -63, 50), (-18, 319, 63)];
     let mut phase_differs = false;
     for &(x, y, z) in &points {
@@ -342,7 +382,7 @@ fn mixed_generic_markers_keep_material_coercion_and_cold_reverse_bits() {
 #[test]
 fn indexed_scalar_operations_preserve_exceptional_bits_and_range_boundaries() {
     let geometry = Geometry::new(ChunkPos::new(0, 0)).unwrap();
-    let ctx = geometry.context(0, EvaluationMode::NoiseChunk);
+    let ctx = geometry.context(0, EvaluationMode::NoiseChunk, false);
     let values = [
         0.0,
         -0.0,
@@ -441,7 +481,7 @@ fn indexed_vein_bridge_preserves_generic_reader_demand_order() {
     let geometry = Geometry::new(ChunkPos::new(0, 0)).unwrap();
     let ctx = EvalContext {
         blend_density: hook,
-        ..geometry.context(1234, EvaluationMode::NoiseChunkMaterial)
+        ..geometry.context(1234, EvaluationMode::NoiseChunkMaterial, false)
     };
     let ore = OreVeinifier::new(1234);
     let mut patterns = std::collections::BTreeSet::new();

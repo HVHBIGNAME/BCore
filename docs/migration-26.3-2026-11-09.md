@@ -435,3 +435,28 @@ checks still pass.
   noise-terrain mismatch rather than a carver-mask mismatch. Further work must
   reconcile the 26.3 noise-cave density evaluation before the remaining
   feature/sculk/leaf-litter deltas can be closed to exact chunk parity.
+
+
+### Correction: 26.3 noise diagnosis, `generate-structures=false`, and capture parity (24 December 2026)
+
+- The earlier `air` vs `deepslate` mismatch at `(-8,-51,0)` was not a
+  `final_density` mismatch: direct and chunk-cached 26.3 `final_density` both
+  evaluate to native `+0.017683275` at that point (new regression test in
+  `density::chunk::tests`). The air came from the **ancient city beardifier**
+  being active in BCore while `scripts/migration-26.3/capture_bootstrap.py`
+  captured the native 26.3 chunks with `generate-structures=false`.
+- Fixed two genuine 26.3 context bugs found during the investigation:
+  - `density::chunk::Geometry::context` now propagates `graph.v26_3` into the
+    chunk `RootDensity`/vein contexts;
+  - structure-start biome/height evaluation now propagates `graph.v26_3`.
+- Added vanilla `generate-structures` parity support:
+  - `WorldGenerator::with_structures(bool)` / `generates_structures()`;
+  - `GenerationWorld::new_26_3_without_structures(seed)` skips structure
+    starts/references, beardifier sources and structure feature slots while
+    keeping normal biome/terrain/carver/feature generation.
+- Re-ran the native 26.3 FULL-state diagnostic under the capture's actual
+  `generate-structures=false` setting on InstaBox `bcore-tests`:
+  **9,423 / 884,736** state mismatches (down from 30,573 / 884,736; baseline
+  before the 26.3 carver/context work was 33,738 / 884,736). Remaining pairs
+  are now feature-level: sculk/vein placement, oak/birch leaves and leaf
+  litter, and coal-ore/stone feature ordering.

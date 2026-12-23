@@ -152,6 +152,14 @@ impl GenerationWorld {
         Self::with_spawn_inputs_26_3(seed, Arc::new(WorldSpawnInputs::default()))
     }
 
+    /// Native capture parity for worlds created with `generate-structures=false`.
+    pub fn new_26_3_without_structures(seed: i64) -> Self {
+        Self::with_generator(
+            WorldGenerator::new_26_3(seed).with_structures(false),
+            Arc::new(WorldSpawnInputs::default()),
+        )
+    }
+
     pub fn with_spawn_inputs(seed: i64, inputs: Arc<dyn SpawnInputs>) -> Self {
         Self::with_generator(WorldGenerator::new(seed), inputs)
     }
@@ -292,6 +300,7 @@ struct GenerationState {
     light: crate::lighting::GenerationLight,
     light_missing: Option<String>,
     spawn_inputs: Arc<dyn SpawnInputs>,
+    generate_structures: bool,
     #[cfg(feature = "diagnostics")]
     feature_trace: diagnostics::FeatureTraceState,
     #[cfg(test)]
@@ -308,6 +317,7 @@ impl GenerationState {
             light: crate::lighting::GenerationLight::default(),
             light_missing: None,
             spawn_inputs: Arc::new(WorldSpawnInputs::default()),
+            generate_structures: generator.generates_structures(),
             #[cfg(feature = "diagnostics")]
             feature_trace: Default::default(),
             #[cfg(test)]
@@ -504,18 +514,26 @@ impl GenerationState {
         match status {
             Empty => Ok(Vec::new()),
             StructureStarts => {
-                self.generate_structure_starts(generator, graph.as_ref().unwrap(), pos)?;
-                Ok(vec![structures::unsupported_structures()])
+                if self.generate_structures {
+                    self.generate_structure_starts(generator, graph.as_ref().unwrap(), pos)?;
+                    Ok(vec![structures::unsupported_structures()])
+                } else {
+                    Ok(Vec::new())
+                }
             }
             StructureReferences => {
-                let references = self.mineshaft_references(pos);
-                let jigsaw_references = self.jigsaw_references(pos);
-                let scattered_references = self.scattered_references(pos);
-                let data = &mut self.holders.get_mut(&key).unwrap().structures;
-                data.references = references;
-                data.jigsaw_references = jigsaw_references;
-                data.scattered_references = scattered_references;
-                Ok(vec![structures::unsupported_structures()])
+                if self.generate_structures {
+                    let references = self.mineshaft_references(pos);
+                    let jigsaw_references = self.jigsaw_references(pos);
+                    let scattered_references = self.scattered_references(pos);
+                    let data = &mut self.holders.get_mut(&key).unwrap().structures;
+                    data.references = references;
+                    data.jigsaw_references = jigsaw_references;
+                    data.scattered_references = scattered_references;
+                    Ok(vec![structures::unsupported_structures()])
+                } else {
+                    Ok(Vec::new())
+                }
             }
             Biomes => {
                 let structure_data = self.holders[&key].structures.clone();
@@ -525,9 +543,13 @@ impl GenerationState {
                 Ok(Vec::new())
             }
             Noise => {
-                let beardifier =
-                    crate::beardifier::Beardifier::for_chunk(pos, self.retained_jigsaw_starts(pos))
-                        .map_err(|error| error.to_string())?;
+                let beardifier = if self.generate_structures {
+                    let starts = self.retained_jigsaw_starts(pos);
+                    crate::beardifier::Beardifier::for_chunk(pos, starts)
+                        .map_err(|error| error.to_string())?
+                } else {
+                    crate::beardifier::Beardifier::default()
+                };
                 generator.generate_noise_with_structures(
                     self.region.owned_chunk_mut(pos),
                     graph.as_ref().unwrap(),

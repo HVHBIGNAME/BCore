@@ -128,7 +128,11 @@ impl GenerationState {
             crate::structure::scattered::desert_pyramid::region_random(seed, source);
         let mut cave_random = crate::dripstone::CaveRandomState::default();
         let mut interrupted: Option<String> = None;
-        let structures = structure_slots();
+        let structures = if self.generate_structures {
+            structure_slots()
+        } else {
+            Vec::new()
+        };
         let mut mineshafts_processed = 0;
         for step in 0..sorter().step_count() {
             for &(_, index, structure) in structures.iter().filter(|&&(s, _, _)| s == step) {

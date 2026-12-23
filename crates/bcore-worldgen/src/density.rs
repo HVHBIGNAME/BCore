@@ -1741,6 +1741,34 @@ mod tests {
     }
 
     #[test]
+    fn staged_26_3_final_density_low_y_probe_matches_native() {
+        let seed = 846692123413862008;
+        let ctx = EvalContext {
+            seed,
+            ..Default::default()
+        };
+        let expected = [
+            (-8, -51, 0, 0.017683275_f32),
+            (8, -51, 0, 0.031263843_f32),
+            (-8, -51, 1, 0.01925565_f32),
+            (8, -51, 8, -0.021925151_f32),
+            (-8, -44, 0, -0.025188468_f32),
+        ];
+        let function = parse_router_26_3("overworld", "final_density").unwrap();
+        let mut failures = Vec::new();
+        for (x, y, z, expected) in expected {
+            clear_density_caches();
+            let actual = evaluate_26_3(&function, x as f64, y as f64, z as f64, &ctx);
+            if (actual - expected as f64).abs() > 1e-4 {
+                failures.push(format!(
+                    "({x},{y},{z}): actual {actual}, expected {expected}"
+                ));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
     fn interpolated_is_trilinear_over_cell_corners() {
         let inner = DensityFunction::YGradient {
             from: 0,

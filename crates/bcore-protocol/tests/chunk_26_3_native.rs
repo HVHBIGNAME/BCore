@@ -210,7 +210,8 @@ fn native_26_3_captured_chunk_state_mismatch_diagnostic() {
     let chunk_id = Packet::PlayLevelChunkWithLight.id(PROTOCOL_26_3);
     let chunks: Vec<_> = frames.iter().filter(|(id, _)| *id == chunk_id).collect();
     assert_eq!(chunks.len(), 9);
-    let world = bcore_worldgen::GenerationWorld::new_26_3(SEED);
+    // capture_bootstrap.py wrote generate-structures=false for this native capture.
+    let world = bcore_worldgen::GenerationWorld::new_26_3_without_structures(SEED);
     let catalog = bcore_worldgen::block_predicate::catalog();
     let mut total = 0usize;
     let mut mismatches = 0usize;

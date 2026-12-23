@@ -63,10 +63,11 @@ impl Geometry {
         })
     }
 
-    fn context(self, seed: i64, mode: EvaluationMode) -> EvalContext {
+    fn context(self, seed: i64, mode: EvaluationMode, v26_3: bool) -> EvalContext {
         EvalContext {
             seed,
             mode,
+            v26_3,
             ..Default::default()
         }
         .with_noise_bounds(self.base_x, self.base_z, 4)
@@ -351,7 +352,7 @@ impl<'a> ChunkDensity<'a> {
         let mut remaining = MAX_INTERPOLATORS;
         let final_density = RootDensity::new(
             &graph.final_density,
-            geometry.context(seed, EvaluationMode::NoiseChunk),
+            geometry.context(seed, EvaluationMode::NoiseChunk, graph.v26_3),
             geometry,
             &mut remaining,
         )?;
@@ -361,7 +362,7 @@ impl<'a> ChunkDensity<'a> {
                 ridged,
                 gap,
             }) => {
-                let ctx = geometry.context(seed, EvaluationMode::NoiseChunkMaterial);
+                let ctx = geometry.context(seed, EvaluationMode::NoiseChunkMaterial, graph.v26_3);
                 Some(ChunkVeins {
                     toggle: RootDensity::new(toggle, ctx, geometry, &mut remaining)?,
                     ridged: RootDensity::new(ridged, ctx, geometry, &mut remaining)?,

@@ -24,6 +24,7 @@ impl GenerationState {
         let ctx = crate::density::EvalContext {
             seed: generator.seed(),
             mode: crate::density::EvaluationMode::Raw,
+            v26_3: graph.v26_3,
             ..Default::default()
         };
         let height_cache = RefCell::new(BTreeMap::new());

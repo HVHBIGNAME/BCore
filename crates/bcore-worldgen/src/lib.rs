@@ -480,6 +480,7 @@ pub enum WorldgenVersion {
 pub struct WorldGenerator {
     seed: i64,
     version: WorldgenVersion,
+    generate_structures: bool,
 }
 
 /// Height and biome of one column, computed together.
@@ -525,6 +526,7 @@ impl WorldGenerator {
         Self {
             seed,
             version: WorldgenVersion::V26_2,
+            generate_structures: true,
         }
     }
 
@@ -533,7 +535,18 @@ impl WorldGenerator {
         Self {
             seed,
             version: WorldgenVersion::V26_3,
+            generate_structures: true,
         }
+    }
+
+    /// Match vanilla's `generate-structures` level setting.
+    pub fn with_structures(mut self, enabled: bool) -> Self {
+        self.generate_structures = enabled;
+        self
+    }
+
+    pub fn generates_structures(self) -> bool {
+        self.generate_structures
     }
 
     /// The world seed this generator was built with.
