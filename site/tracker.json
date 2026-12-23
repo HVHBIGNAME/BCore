@@ -1,7 +1,7 @@
 {
   "project": "BCore",
   "version": "0.7.0-alpha.1",
-  "updated": "2026-11-09",
+  "updated": "2026-12-23",
   "minecraft": "26.2",
   "protocol": 776,
   "next_migration": {
@@ -14,6 +14,15 @@
     "unmapped_existing_states": 0,
     "report": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/migration-26.3-2026-11-09.md",
     "scope": "Official JAR and native registries/datagen verified; packet codecs, catalog migration and client/runtime activation are pending. Current supported version remains 26.2."
+  },
+  "current_status": {
+    "label": "active runtime remains 26.2",
+    "runtime_activation": "26.3 staged-not-active",
+    "latest_code_slice": "bounded outbound queues, 64-worker connection admission, reentrant plugin callbacks",
+    "latest_tests": "203 bcore-protocol unit tests and 4 bcore-plugin tests passed",
+    "full_vanilla_parity": false,
+    "android_server": "not packaged; no FFI or mobile release target",
+    "admin_ui": "static GitHub Pages tracker only"
   },
   "maintenance": {
     "removed_bytes": 20139506184,

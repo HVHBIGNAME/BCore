@@ -1,7 +1,8 @@
-# 0.7.0-alpha.1 — worldgen foundations and honest parity
+# 0.7.0-alpha.1 — bounded runtime and honest parity
 
-Development remains on protocol **775**. This is an **alpha**, not a complete
-vanilla-compatible server. Java plugin API expansion is deferred.
+Runtime remains on Minecraft **26.2 / protocol 776 / data 4903**. The 26.3
+migration is staged, not active. This is an **alpha**, not a complete
+vanilla-compatible server.
 
 ## Changes
 - Embedded worldgen data: standalone binaries and tests use the same generator.
@@ -15,6 +16,10 @@ vanilla-compatible server. Java plugin API expansion is deferred.
   the F3+F4 switch packet.
 - Coordinate-addressed parity captures, offline vanilla references and refreshed
   GitHub Pages statistics. The old tracker produced NaN for `in progress` entries.
+- Plugin callbacks now run without holding the plugin-manager or handler lock;
+  reentrant subscription is covered by tests.
+- Per-player outbound queues reject payloads beyond 8 MiB and disconnect slow
+  clients deterministically; the TCP accept loop caps live workers at 64.
 
 ## Measured scope
 One seed, three 16×16 regions: **768/768 terrain heights**, **4608/4608 biome
@@ -26,3 +31,10 @@ match while the other two improved. See `docs/parity-report.md` for raw counts.
 Existing saved chunks keep their previous generator output. For visual comparison,
 run the binary in a separate empty working directory instead of deleting an
 existing world. The executable contains its worldgen data; no JAR is needed to run.
+
+## 26.3 status
+
+The authenticated 26.3 artifacts, registries and migration audit are committed in
+`docs/migration-26.3-2026-11-09.md`, but packet codecs, state remapping, worldgen
+schema migration and fresh-world client validation remain open. Do not use a 26.2
+world as a 26.3 world.

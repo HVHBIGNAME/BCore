@@ -26,6 +26,8 @@ use crate::chunk_store::{ChunkStore, ChunkStoreError};
 use crate::gameplay::{encode_set_day_time, WorldClock};
 use crate::world_state::{World, DEFAULT_SEED};
 
+const OUTBOX_MAX_BYTES: usize = 8 * 1024 * 1024;
+
 /// Identifier of a connected player, unique for the server's lifetime.
 pub type PlayerId = u64;
 
@@ -38,6 +40,7 @@ pub struct Outbox {
     tx: Sender<Vec<u8>>,
     rx: Mutex<Receiver<Vec<u8>>>,
     queued_bytes: AtomicUsize,
+    overloaded: AtomicBool,
 }
 
 impl Default for Outbox {
@@ -47,17 +50,35 @@ impl Default for Outbox {
             tx,
             rx: Mutex::new(rx),
             queued_bytes: AtomicUsize::new(0),
+            overloaded: AtomicBool::new(false),
         }
     }
 }
 
 impl Outbox {
     /// Append framed packet bytes for the owning connection to flush.
-    pub fn push(&self, bytes: &[u8]) {
-        self.queued_bytes.fetch_add(bytes.len(), Ordering::Relaxed);
+    pub fn push(&self, bytes: &[u8]) -> bool {
+        let mut queued = self.queued_bytes.load(Ordering::Relaxed);
+        loop {
+            if bytes.len() > OUTBOX_MAX_BYTES.saturating_sub(queued) {
+                self.overloaded.store(true, Ordering::Release);
+                return false;
+            }
+            match self.queued_bytes.compare_exchange_weak(
+                queued,
+                queued + bytes.len(),
+                Ordering::AcqRel,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => break,
+                Err(current) => queued = current,
+            }
+        }
         if self.tx.send(bytes.to_vec()).is_err() {
             self.queued_bytes.fetch_sub(bytes.len(), Ordering::Relaxed);
+            return false;
         }
+        true
     }
 
     /// Take everything queued so far, leaving the outbox empty.
@@ -86,6 +107,10 @@ impl Outbox {
     /// True when nothing is queued.
     pub fn is_empty(&self) -> bool {
         self.len() == 0
+    }
+
+    pub fn take_overloaded(&self) -> bool {
+        self.overloaded.swap(false, Ordering::AcqRel)
     }
 }
 
@@ -653,6 +678,14 @@ mod tests {
         server.broadcast(b"one");
         server.send_to(a.id, b"two");
         assert_eq!(a.outbox.drain(), b"onetwo");
+    }
+
+    #[test]
+    fn outbox_rejects_a_payload_that_exceeds_the_bound() {
+        let outbox = Outbox::default();
+        assert!(!outbox.push(&vec![0; OUTBOX_MAX_BYTES + 1]));
+        assert!(outbox.take_overloaded());
+        assert!(outbox.is_empty());
     }
 
     #[test]

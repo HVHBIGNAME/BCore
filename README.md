@@ -23,6 +23,13 @@ catalog/codec migration and client validation are still pending; the currently
 supported server version remains 26.2. The report also records the pinned
 SteelMC, Horizon and Tuff implementation references.
 
+**Текущий статус / Current status:** runtime всё ещё **26.2 / protocol 776**.
+Последний проверенный срез добавляет ограниченную очередь исходящих данных,
+лимит 64 connection workers и callback-и плагинов без удержания lock. Это не
+означает полной vanilla-паритетности, Android-пакета или готового Java-моста.
+The 26.3 runtime remains staged until packet codecs, registry remapping, worldgen
+schema and fresh-world client checks pass.
+
 The [26.2 migration checkpoint](docs/migration-26.2.md) includes **886 passing
 workspace release tests**, native decoding of **1,179 BCore frames / 127 terrain
 packets**, reconnect/process-session checks and a saved-block edit observed after

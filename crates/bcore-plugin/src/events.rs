@@ -30,7 +30,8 @@ impl EventDispatcher {
         self.handlers.push(handler);
     }
     pub(crate) fn fire(&self, event: &ServerEvent) {
-        for handler in &self.handlers {
+        let handlers = self.handlers.clone();
+        for handler in handlers {
             handler(event);
         }
     }

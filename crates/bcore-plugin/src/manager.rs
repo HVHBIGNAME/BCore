@@ -39,30 +39,41 @@ impl PluginManager {
         self.inner.lock().unwrap().plugins.push(plugin);
     }
     pub fn enable_all(&self) {
-        let mut inner = self.inner.lock().unwrap();
-        if inner.enabled {
-            return;
-        }
-        let dispatcher = inner.dispatcher.clone();
-        for plugin in &mut inner.plugins {
+        let (mut plugins, dispatcher) = {
+            let mut inner = self.inner.lock().unwrap();
+            if inner.enabled {
+                return;
+            }
+            (std::mem::take(&mut inner.plugins), inner.dispatcher.clone())
+        };
+        for plugin in &mut plugins {
             let mut ctx = PluginContext::new(dispatcher.clone());
             plugin.on_enable(&mut ctx);
         }
+        let mut inner = self.inner.lock().unwrap();
+        plugins.extend(std::mem::take(&mut inner.plugins));
+        inner.plugins = plugins;
         inner.enabled = true;
     }
     pub fn disable_all(&self) {
-        let mut inner = self.inner.lock().unwrap();
-        if !inner.enabled {
-            return;
-        }
-        for p in &mut inner.plugins {
+        let mut plugins = {
+            let mut inner = self.inner.lock().unwrap();
+            if !inner.enabled {
+                return;
+            }
+            std::mem::take(&mut inner.plugins)
+        };
+        for p in &mut plugins {
             p.on_disable();
         }
+        let mut inner = self.inner.lock().unwrap();
+        plugins.extend(std::mem::take(&mut inner.plugins));
+        inner.plugins = plugins;
         inner.enabled = false;
     }
     pub fn fire_event(&self, event: ServerEvent) {
-        let inner = self.inner.lock().unwrap();
-        inner.dispatcher.lock().unwrap().fire(&event);
+        let dispatcher = self.inner.lock().unwrap().dispatcher.clone();
+        dispatcher.lock().unwrap().fire(&event);
     }
     pub fn len(&self) -> usize {
         self.inner.lock().unwrap().plugins.len()

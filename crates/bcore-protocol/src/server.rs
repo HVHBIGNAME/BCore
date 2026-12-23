@@ -18,6 +18,8 @@ use crate::status::{
     StatusResponse, StatusVersion,
 };
 
+const MAX_CONNECTION_WORKERS: usize = 64;
+
 /// Run an isolated in-memory server until shutdown.
 pub fn run(listener: TcpListener) {
     run_with_state(listener, new_shared_server());
@@ -70,6 +72,11 @@ pub fn run_with_state(listener: TcpListener, server: SharedServer) {
         }
         match incoming {
             Ok(stream) => {
+                if connections.len() >= MAX_CONNECTION_WORKERS {
+                    eprintln!("[{IMPLEMENTATION_NAME}] connection limit reached");
+                    let _ = stream.shutdown(Shutdown::Both);
+                    continue;
+                }
                 let shutdown_stream = match stream.try_clone() {
                     Ok(clone) => clone,
                     Err(error) => {

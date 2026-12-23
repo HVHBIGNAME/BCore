@@ -510,6 +510,10 @@ fn play_loop(
         }
 
         actions.poll()?;
+        if handle.outbox.take_overloaded() {
+            handle.kick();
+            continue;
+        }
         stream.set_read_timeout(Some(flow.time_until_poll(Instant::now())))?;
         match reader.read(stream) {
             Ok((pid, data)) => {

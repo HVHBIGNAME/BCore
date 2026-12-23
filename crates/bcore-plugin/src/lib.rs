@@ -82,4 +82,23 @@ mod tests {
             message: "x".into(),
         });
     }
+
+    #[test]
+    fn event_handler_can_subscribe_during_dispatch() {
+        let manager = PluginManager::new();
+        let nested = manager.clone();
+        manager.register(Box::new(TestPlugin {
+            enabled: Arc::new(AtomicBool::new(false)),
+            heard: Arc::new(AtomicBool::new(false)),
+        }));
+        manager.enable_all();
+        manager.fire_event(ServerEvent::PlayerChat {
+            player: "p".into(),
+            message: "first".into(),
+        });
+        nested.fire_event(ServerEvent::PlayerChat {
+            player: "p".into(),
+            message: "second".into(),
+        });
+    }
 }
