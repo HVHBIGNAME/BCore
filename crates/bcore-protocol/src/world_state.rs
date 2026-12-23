@@ -221,6 +221,7 @@ struct WorldInner {
     generation: Arc<GenerationWorld>,
     native_requests: OnceLock<Result<NativeChunkRequests, NativeRequestError>>,
     store: Option<ChunkStore>,
+    version: crate::chunk_store::ChunkStoreVersion,
     /// Encoded `map_chunk` payloads, keyed by chunk position.
     payloads: [PayloadShard; PAYLOAD_SHARDS],
     /// Serialize canonical block edits with payload snapshot/subscription publication.
@@ -252,8 +253,14 @@ impl World {
     /// Validation precedes generation, queue startup, and any chunk writes.
     pub fn open(seed: i64, store: ChunkStore) -> Result<Self, ChunkStoreError> {
         store.prepare_world(seed)?;
-        let store = ChunkStore::at(std::fs::canonicalize(store.root())?);
+        let version = store.version();
+        let store = ChunkStore::at_version(std::fs::canonicalize(store.root())?, version);
         Ok(Self::with_store(seed, store))
+    }
+
+    /// Registry/wire identity of this world (26.2 by default, 26.3 for a 26.3 store).
+    pub fn version(&self) -> crate::chunk_store::ChunkStoreVersion {
+        self.inner.version
     }
 
     pub fn prepare_store(&self) -> Result<(), ChunkStoreError> {
@@ -269,12 +276,17 @@ impl World {
     }
 
     fn with_optional_store(seed: i64, store: Option<ChunkStore>) -> Self {
+        let version = store
+            .as_ref()
+            .map(ChunkStore::version)
+            .unwrap_or(crate::chunk_store::ChunkStoreVersion::V26_2);
         Self {
             inner: Arc::new(WorldInner {
                 generator: WorldGenerator::new(seed),
                 generation: Arc::new(GenerationWorld::new(seed)),
                 native_requests: OnceLock::new(),
                 store,
+                version,
                 payloads: std::array::from_fn(|_| RwLock::new(HashMap::new())),
                 publication: RwLock::new(()),
                 mutation_owner: Mutex::new(None),
@@ -630,7 +642,12 @@ impl World {
     }
 
     pub(crate) fn cache_column(&self, x: i32, z: i32, column: &ChunkColumn) -> CachedChunk {
-        let payload = Arc::new(column.encode_payload(x, z));
+        let payload = Arc::new(match self.inner.version {
+            crate::chunk_store::ChunkStoreVersion::V26_2 => column.encode_payload(x, z),
+            crate::chunk_store::ChunkStoreVersion::V26_3 => {
+                crate::chunk_26_3::encode_payload_26_3(column, x, z)
+            }
+        });
         let cached = self.inner.payloads[payload_shard(x, z)]
             .write()
             .expect("world payload shard lock")

@@ -72,12 +72,67 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use bcore_registry::{
-    BIOME_COUNT, BLOCK_STATE_COUNT, DATA_VERSION, MC_VERSION, PROTOCOL_VERSION,
-    REGISTRY_FINGERPRINT,
+    remap_biome_26_2_to_26_3, remap_biome_26_3_to_26_2, remap_block_state_26_2_to_26_3,
+    remap_block_state_26_3_to_26_2, remap_state_range_26_2_to_26_3, remap_state_range_26_3_to_26_2,
+    BIOME_COUNT, BIOME_COUNT_26_3, BLOCK_STATE_COUNT, BLOCK_STATE_COUNT_26_3, DATA_VERSION,
+    DATA_VERSION_26_3, MC_VERSION, MC_VERSION_26_3, PROTOCOL_VERSION, PROTOCOL_VERSION_26_3,
+    REGISTRY_FINGERPRINT, REGISTRY_FINGERPRINT_26_3,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::chunk::{ChunkColumn, MIN_Y, SECTION_BIOMES, SECTION_COUNT, WORLD_HEIGHT};
+
+/// Registry/world identity written into BCC files and world metadata.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ChunkStoreVersion {
+    #[default]
+    V26_2,
+    V26_3,
+}
+
+impl ChunkStoreVersion {
+    pub const fn minecraft(self) -> &'static str {
+        match self {
+            Self::V26_2 => MC_VERSION,
+            Self::V26_3 => MC_VERSION_26_3,
+        }
+    }
+
+    pub const fn data_version(self) -> i32 {
+        match self {
+            Self::V26_2 => DATA_VERSION,
+            Self::V26_3 => DATA_VERSION_26_3,
+        }
+    }
+
+    pub const fn protocol_version(self) -> i32 {
+        match self {
+            Self::V26_2 => PROTOCOL_VERSION,
+            Self::V26_3 => PROTOCOL_VERSION_26_3,
+        }
+    }
+
+    pub const fn registry_fingerprint(self) -> [u8; 32] {
+        match self {
+            Self::V26_2 => REGISTRY_FINGERPRINT,
+            Self::V26_3 => REGISTRY_FINGERPRINT_26_3,
+        }
+    }
+
+    pub const fn block_state_count(self) -> usize {
+        match self {
+            Self::V26_2 => BLOCK_STATE_COUNT,
+            Self::V26_3 => BLOCK_STATE_COUNT_26_3,
+        }
+    }
+
+    pub const fn biome_count(self) -> usize {
+        match self {
+            Self::V26_2 => BIOME_COUNT,
+            Self::V26_3 => BIOME_COUNT_26_3,
+        }
+    }
+}
 
 /// File magic: BCore Chunk v1.
 pub const MAGIC: &[u8; 4] = b"BCC1";
@@ -118,9 +173,21 @@ pub enum ChunkStoreError {
     MinecraftVersionMismatch {
         data_version: i32,
         protocol_version: i32,
+        expected_data_version: i32,
+        expected_protocol_version: i32,
     },
     /// Numeric IDs were saved against another registry ordering.
-    RegistryMismatch { stored: [u8; 32] },
+    RegistryMismatch {
+        stored: [u8; 32],
+        expected: [u8; 32],
+    },
+    /// An existing world belongs to another Minecraft version.
+    WorldVersionMismatch {
+        stored: String,
+        expected: &'static str,
+    },
+    /// A chunk/palette ID has no corresponding internal legacy ID.
+    UnmappedRegistryId { registry: &'static str, id: u32 },
     /// An existing world has no authenticated seed/version metadata.
     MissingWorldMetadata,
     /// Malformed or unsupported world metadata.
@@ -179,14 +246,23 @@ impl std::fmt::Display for ChunkStoreError {
             Self::MinecraftVersionMismatch {
                 data_version,
                 protocol_version,
+                expected_data_version,
+                expected_protocol_version,
             } => write!(
                 f,
-                "chunk Minecraft identity is data {data_version}/protocol {protocol_version}; expected {DATA_VERSION}/{PROTOCOL_VERSION}"
+                "chunk Minecraft identity is data {data_version}/protocol {protocol_version}; expected {expected_data_version}/{expected_protocol_version}"
             ),
-            Self::RegistryMismatch { stored } => write!(
+            Self::RegistryMismatch { stored, expected } => write!(
                 f,
-                "chunk registry fingerprint {stored:02x?} differs from {REGISTRY_FINGERPRINT:02x?}"
+                "chunk registry fingerprint {stored:02x?} differs from {expected:02x?}"
             ),
+            Self::WorldVersionMismatch { stored, expected } => write!(
+                f,
+                "world Minecraft version is {stored}; expected {expected}"
+            ),
+            Self::UnmappedRegistryId { registry, id } => {
+                write!(f, "registry ID {id} has no legacy mapping for {registry}")
+            }
             Self::MissingWorldMetadata => write!(
                 f,
                 "existing world has no {WORLD_METADATA_FILE}; use a fresh world directory or an explicit migration"
@@ -274,6 +350,7 @@ static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 #[derive(Debug, Clone)]
 pub struct ChunkStore {
     root: PathBuf,
+    version: ChunkStoreVersion,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -288,19 +365,23 @@ struct WorldMetadata {
 }
 
 fn validate_identity(
+    version: ChunkStoreVersion,
     data_version: i32,
     protocol_version: i32,
     fingerprint: [u8; 32],
 ) -> Result<(), ChunkStoreError> {
-    if data_version != DATA_VERSION || protocol_version != PROTOCOL_VERSION {
+    if data_version != version.data_version() || protocol_version != version.protocol_version() {
         return Err(ChunkStoreError::MinecraftVersionMismatch {
             data_version,
             protocol_version,
+            expected_data_version: version.data_version(),
+            expected_protocol_version: version.protocol_version(),
         });
     }
-    if fingerprint != REGISTRY_FINGERPRINT {
+    if fingerprint != version.registry_fingerprint() {
         return Err(ChunkStoreError::RegistryMismatch {
             stored: fingerprint,
+            expected: version.registry_fingerprint(),
         });
     }
     Ok(())
@@ -314,14 +395,30 @@ impl ChunkStore {
 
     /// A store rooted at an arbitrary directory (used by tests).
     pub fn at<P: AsRef<Path>>(root: P) -> Self {
+        Self::at_version(root, ChunkStoreVersion::V26_2)
+    }
+
+    /// A store rooted at an arbitrary directory for a specific registry identity.
+    pub fn at_version<P: AsRef<Path>>(root: P, version: ChunkStoreVersion) -> Self {
         Self {
             root: root.as_ref().to_path_buf(),
+            version,
         }
+    }
+
+    /// A 26.3-identified store; existing 26.2 worlds are rejected on admission.
+    pub fn at_26_3<P: AsRef<Path>>(root: P) -> Self {
+        Self::at_version(root, ChunkStoreVersion::V26_3)
     }
 
     /// The world root this store writes under.
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// Registry/world identity used by this store.
+    pub fn version(&self) -> ChunkStoreVersion {
+        self.version
     }
 
     /// The directory holding chunk files.
@@ -347,12 +444,19 @@ impl ChunkStore {
             Ok(bytes) => {
                 let metadata: WorldMetadata = serde_json::from_slice(&bytes)
                     .map_err(|error| ChunkStoreError::InvalidWorldMetadata(error.to_string()))?;
-                if metadata.schema != 1 || metadata.minecraft != MC_VERSION {
+                if metadata.schema != 1 {
                     return Err(ChunkStoreError::InvalidWorldMetadata(
-                        "unsupported schema or Minecraft version".into(),
+                        "unsupported world metadata schema".into(),
                     ));
                 }
+                if metadata.minecraft != self.version.minecraft() {
+                    return Err(ChunkStoreError::WorldVersionMismatch {
+                        stored: metadata.minecraft,
+                        expected: self.version.minecraft(),
+                    });
+                }
                 validate_identity(
+                    self.version,
                     metadata.data_version,
                     metadata.protocol_version,
                     metadata.registry_fingerprint,
@@ -378,10 +482,10 @@ impl ChunkStore {
                 }
                 let metadata = WorldMetadata {
                     schema: 1,
-                    minecraft: MC_VERSION.into(),
-                    data_version: DATA_VERSION,
-                    protocol_version: PROTOCOL_VERSION,
-                    registry_fingerprint: REGISTRY_FINGERPRINT,
+                    minecraft: self.version.minecraft().into(),
+                    data_version: self.version.data_version(),
+                    protocol_version: self.version.protocol_version(),
+                    registry_fingerprint: self.version.registry_fingerprint(),
                     seed,
                 };
                 let bytes = serde_json::to_vec_pretty(&metadata)
@@ -424,7 +528,7 @@ impl ChunkStore {
         }
         let dir = self.chunks_dir();
         fs::create_dir_all(&dir)?;
-        let encoded = encode_chunk(x, z, column);
+        let encoded = encode_chunk_version(x, z, column, self.version)?;
         let final_path = self.chunk_path(x, z);
         // A unique temp name so two threads saving the same chunk (parallel
         // tests, or two players streaming the same chunk) never race on rename.
@@ -473,7 +577,7 @@ impl ChunkStore {
             }
             Err(e) => return Err(e.into()),
         };
-        let (stored_x, stored_z, column) = decode_chunk_at(&bytes)?;
+        let (stored_x, stored_z, column) = decode_chunk_at_version(&bytes, self.version)?;
         if (stored_x, stored_z) != (x, z) {
             return Err(ChunkStoreError::CoordinateMismatch {
                 expected: (x, z),
@@ -518,10 +622,51 @@ fn parse_chunk_name(name: &str) -> Option<(i32, i32)> {
     Some((x.parse().ok()?, z.parse().ok()?))
 }
 
-/// Serialise a column into the on-disk format.
+/// Serialise a 26.2 column into the on-disk format using the 26.2 identity.
 pub fn encode_chunk(x: i32, z: i32, column: &ChunkColumn) -> Vec<u8> {
-    let states = column.states();
-    let biomes = column.biomes();
+    encode_chunk_version(x, z, column, ChunkStoreVersion::V26_2)
+        .expect("26.2 column encodes without remapping")
+}
+
+/// Serialise a column into the on-disk format for a specific registry identity.
+/// For 26.3, block-state/biome palettes, tick targets and feature state ranges
+/// are written with authenticated 26.3 IDs; the in-memory column stays 26.2.
+pub fn encode_chunk_version(
+    x: i32,
+    z: i32,
+    column: &ChunkColumn,
+    version: ChunkStoreVersion,
+) -> Result<Vec<u8>, ChunkStoreError> {
+    let mapped_states;
+    let mapped_biomes;
+    let (states, biomes): (&[u32], &[u32]) = match version {
+        ChunkStoreVersion::V26_2 => (column.states(), column.biomes()),
+        ChunkStoreVersion::V26_3 => {
+            mapped_states = column
+                .states()
+                .iter()
+                .map(|&state| {
+                    remap_block_state_26_2_to_26_3(state).ok_or(
+                        ChunkStoreError::UnmappedRegistryId {
+                            registry: "block_state",
+                            id: state,
+                        },
+                    )
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            mapped_biomes = column
+                .biomes()
+                .iter()
+                .map(|&biome| {
+                    remap_biome_26_2_to_26_3(biome).ok_or(ChunkStoreError::UnmappedRegistryId {
+                        registry: "biome",
+                        id: biome,
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            (&mapped_states, &mapped_biomes)
+        }
+    };
 
     // First-seen palette order keeps the output deterministic.
     // A last-hit cache avoids an O(volume * palette) rescan; terrain is highly
@@ -588,9 +733,9 @@ pub fn encode_chunk(x: i32, z: i32, column: &ChunkColumn) -> Vec<u8> {
     out.extend_from_slice(&z.to_le_bytes());
     out.extend_from_slice(&MIN_Y.to_le_bytes());
     out.extend_from_slice(&WORLD_HEIGHT.to_le_bytes());
-    out.extend_from_slice(&DATA_VERSION.to_le_bytes());
-    out.extend_from_slice(&PROTOCOL_VERSION.to_le_bytes());
-    out.extend_from_slice(&REGISTRY_FINGERPRINT);
+    out.extend_from_slice(&version.data_version().to_le_bytes());
+    out.extend_from_slice(&version.protocol_version().to_le_bytes());
+    out.extend_from_slice(&version.registry_fingerprint());
 
     out.extend_from_slice(&(palette.len() as u32).to_le_bytes());
     for &state in &palette {
@@ -656,7 +801,18 @@ pub fn encode_chunk(x: i32, z: i32, column: &ChunkColumn) -> Vec<u8> {
             }),
             "generated block entity must match its state and saved chunk"
         );
-        let bytes = serde_json::to_vec(data).expect("serializable generated block entity");
+        let mut stored = data.clone();
+        if version == ChunkStoreVersion::V26_3 {
+            let (start, end) =
+                remap_state_range_26_2_to_26_3(data.valid_states[0], data.valid_states[1]).ok_or(
+                    ChunkStoreError::UnmappedRegistryId {
+                        registry: "block_state range",
+                        id: data.valid_states[0],
+                    },
+                )?;
+            stored.valid_states = [start, end];
+        }
+        let bytes = serde_json::to_vec(&stored).expect("serializable generated block entity");
         assert!(bytes.len() <= MAX_BLOCK_ENTITY_BYTES);
         out.push(((lx << 4) | lz) as u8);
         out.extend_from_slice(&y.to_le_bytes());
@@ -735,7 +891,19 @@ pub fn encode_chunk(x: i32, z: i32, column: &ChunkColumn) -> Vec<u8> {
             "tick request must belong to the saved chunk"
         );
         let (kind, target) = match request.target {
-            TickTarget::Block(state) => (1, state),
+            TickTarget::Block(state) => {
+                let stored = if version == ChunkStoreVersion::V26_3 {
+                    remap_block_state_26_2_to_26_3(state).ok_or(
+                        ChunkStoreError::UnmappedRegistryId {
+                            registry: "block_state",
+                            id: state,
+                        },
+                    )?
+                } else {
+                    state
+                };
+                (1, stored)
+            }
             TickTarget::Fluid(id) => (2, id),
         };
         let [tx, ty, tz] = request.block_pos;
@@ -798,7 +966,7 @@ pub fn encode_chunk(x: i32, z: i32, column: &ChunkColumn) -> Vec<u8> {
 
     let checksum = fnv1a(&out);
     out.extend_from_slice(&checksum.to_le_bytes());
-    out
+    Ok(out)
 }
 
 /// Cursor over a chunk file, with bounds checks that produce real errors.
@@ -856,8 +1024,26 @@ pub fn decode_chunk(bytes: &[u8]) -> Result<ChunkColumn, ChunkStoreError> {
     decode_chunk_at(bytes).map(|(_, _, column)| column)
 }
 
-/// Parse the on-disk format, returning `(chunk_x, chunk_z, column)`.
+/// Decode a chunk written for a specific registry identity.
+pub fn decode_chunk_version(
+    bytes: &[u8],
+    version: ChunkStoreVersion,
+) -> Result<ChunkColumn, ChunkStoreError> {
+    decode_chunk_at_version(bytes, version).map(|(_, _, column)| column)
+}
+
+/// Parse the on-disk format using the 26.2 identity, returning `(x, z, column)`.
 pub fn decode_chunk_at(bytes: &[u8]) -> Result<(i32, i32, ChunkColumn), ChunkStoreError> {
+    decode_chunk_at_version(bytes, ChunkStoreVersion::V26_2)
+}
+
+/// Parse the on-disk format for a specific registry identity.
+/// 26.3 palette/biome/tick/feature state IDs are mapped back to internal 26.2
+/// IDs; states that exist only in 26.3 are rejected instead of guessed.
+pub fn decode_chunk_at_version(
+    bytes: &[u8],
+    version: ChunkStoreVersion,
+) -> Result<(i32, i32, ChunkColumn), ChunkStoreError> {
     if bytes.len() < 4 {
         return Err(ChunkStoreError::Truncated {
             expected: 4,
@@ -886,12 +1072,12 @@ pub fn decode_chunk_at(bytes: &[u8]) -> Result<(i32, i32, ChunkColumn), ChunkSto
         bytes: &bytes[..split],
         at: 4,
     };
-    let version = cur.u16()?;
-    if (1..FORMAT_VERSION).contains(&version) {
-        return Err(ChunkStoreError::MissingRegistryIdentity(version));
+    let file_version = cur.u16()?;
+    if (1..FORMAT_VERSION).contains(&file_version) {
+        return Err(ChunkStoreError::MissingRegistryIdentity(file_version));
     }
-    if version != FORMAT_VERSION {
-        return Err(ChunkStoreError::UnsupportedVersion(version));
+    if file_version != FORMAT_VERSION {
+        return Err(ChunkStoreError::UnsupportedVersion(file_version));
     }
     let flags = cur.u16()?;
     if flags & !(POSTPROCESSING_FLAG | STRUCTURE_ENTITIES_FLAG | LIGHT_FLAG) != 0 {
@@ -911,10 +1097,10 @@ pub fn decode_chunk_at(bytes: &[u8]) -> Result<(i32, i32, ChunkColumn), ChunkSto
     let data_version = cur.i32()?;
     let protocol_version = cur.i32()?;
     let fingerprint = cur.take(32)?.try_into().expect("32-byte fingerprint");
-    validate_identity(data_version, protocol_version, fingerprint)?;
+    validate_identity(version, data_version, protocol_version, fingerprint)?;
 
     let palette_len = cur.u32()? as usize;
-    if palette_len == 0 || palette_len > BLOCK_STATE_COUNT as usize {
+    if palette_len == 0 || palette_len > version.block_state_count() {
         return Err(ChunkStoreError::InvalidPaletteLength {
             registry: "block_state",
             len: palette_len,
@@ -923,13 +1109,21 @@ pub fn decode_chunk_at(bytes: &[u8]) -> Result<(i32, i32, ChunkColumn), ChunkSto
     let mut palette = Vec::with_capacity(palette_len);
     for _ in 0..palette_len {
         let id = cur.u32()?;
-        if id as usize >= BLOCK_STATE_COUNT as usize {
+        if id as usize >= version.block_state_count() {
             return Err(ChunkStoreError::InvalidRegistryId {
                 registry: "block_state",
                 id,
             });
         }
-        palette.push(id);
+        let internal = if version == ChunkStoreVersion::V26_3 {
+            remap_block_state_26_3_to_26_2(id).ok_or(ChunkStoreError::UnmappedRegistryId {
+                registry: "block_state",
+                id,
+            })?
+        } else {
+            id
+        };
+        palette.push(internal);
     }
 
     let index_bits = cur.u8()?;
@@ -951,7 +1145,7 @@ pub fn decode_chunk_at(bytes: &[u8]) -> Result<(i32, i32, ChunkColumn), ChunkSto
     }
 
     let biome_len = cur.u32()? as usize;
-    if biome_len == 0 || biome_len > BIOME_COUNT as usize {
+    if biome_len == 0 || biome_len > version.biome_count() {
         return Err(ChunkStoreError::InvalidPaletteLength {
             registry: "biome",
             len: biome_len,
@@ -960,13 +1154,21 @@ pub fn decode_chunk_at(bytes: &[u8]) -> Result<(i32, i32, ChunkColumn), ChunkSto
     let mut biome_palette = Vec::with_capacity(biome_len);
     for _ in 0..biome_len {
         let id = cur.u32()?;
-        if id as usize >= BIOME_COUNT as usize {
+        if id as usize >= version.biome_count() {
             return Err(ChunkStoreError::InvalidRegistryId {
                 registry: "biome",
                 id,
             });
         }
-        biome_palette.push(id);
+        let internal = if version == ChunkStoreVersion::V26_3 {
+            remap_biome_26_3_to_26_2(id).ok_or(ChunkStoreError::UnmappedRegistryId {
+                registry: "biome",
+                id,
+            })?
+        } else {
+            id
+        };
+        biome_palette.push(internal);
     }
     let mut biomes = Vec::with_capacity(BIOME_ENTRIES);
     for _ in 0..BIOME_ENTRIES {
@@ -1021,8 +1223,18 @@ pub fn decode_chunk_at(bytes: &[u8]) -> Result<(i32, i32, ChunkColumn), ChunkSto
                 if length > MAX_BLOCK_ENTITY_BYTES {
                     return Err(ChunkStoreError::InvalidBlockEntity);
                 }
-                let data = serde_json::from_slice(cur.take(length)?)
-                    .map_err(|_| ChunkStoreError::InvalidBlockEntity)?;
+                let mut data: bcore_worldgen::generation::FeatureBlockEntity =
+                    serde_json::from_slice(cur.take(length)?)
+                        .map_err(|_| ChunkStoreError::InvalidBlockEntity)?;
+                if version == ChunkStoreVersion::V26_3 {
+                    let (start, end) =
+                        remap_state_range_26_3_to_26_2(data.valid_states[0], data.valid_states[1])
+                            .ok_or(ChunkStoreError::UnmappedRegistryId {
+                                registry: "block_state range",
+                                id: data.valid_states[0],
+                            })?;
+                    data.valid_states = [start, end];
+                }
                 if !column.set_feature_block_entity(
                     bcore_core::ChunkPos::new(x, z),
                     lx,
@@ -1140,7 +1352,19 @@ pub fn decode_chunk_at(bytes: &[u8]) -> Result<(i32, i32, ChunkColumn), ChunkSto
             let xz = cur.u8()?;
             let y = cur.i32()?;
             let target = match (kind, cur.u32()?) {
-                (1, state) => TickTarget::Block(state),
+                (1, state) => {
+                    let internal = if version == ChunkStoreVersion::V26_3 {
+                        remap_block_state_26_3_to_26_2(state).ok_or(
+                            ChunkStoreError::UnmappedRegistryId {
+                                registry: "block_state",
+                                id: state,
+                            },
+                        )?
+                    } else {
+                        state
+                    };
+                    TickTarget::Block(internal)
+                }
                 (2, id) => TickTarget::Fluid(id),
                 _ => return Err(ChunkStoreError::InvalidTickRequest),
             };
@@ -1268,6 +1492,93 @@ mod tests {
         let (x, z, decoded) = decode_chunk_at(&encoded).expect("decodes");
         assert_eq!((x, z), (3, -7));
         assert_eq!(decoded, column, "flat column must survive a round trip");
+    }
+
+    #[test]
+    fn staged_26_3_bcc_round_trips_with_26_3_identity_and_ids() {
+        let dir = temp_dir("v26-3-round-trip");
+        let store = ChunkStore::at_26_3(&dir);
+        store.prepare_world(42).expect("fresh 26.3 world");
+        let metadata: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(dir.join(WORLD_METADATA_FILE)).unwrap())
+                .unwrap();
+        assert_eq!(metadata["minecraft"], "26.3");
+        assert_eq!(metadata["data_version"], 5023);
+        assert_eq!(metadata["protocol_version"], 777);
+        let fingerprint: Vec<u8> = metadata["registry_fingerprint"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|value| value.as_u64().unwrap() as u8)
+            .collect();
+        assert_eq!(fingerprint.as_slice(), &REGISTRY_FINGERPRINT_26_3);
+
+        let mut column = ChunkColumn::flat();
+        assert!(column.add_tick_request(
+            bcore_core::ChunkPos::new(0, 0),
+            bcore_worldgen::tick_request::TickRequest {
+                block_pos: [1, 64, 1],
+                target: bcore_worldgen::tick_request::TickTarget::Block(block_state::STONE),
+                delay: 5,
+            }
+        ));
+        store.save(0, 0, &column).expect("save 26.3 chunk");
+        let bytes = fs::read(store.chunk_path(0, 0)).unwrap();
+        assert_eq!(&bytes[24..28], &DATA_VERSION_26_3.to_le_bytes());
+        assert_eq!(&bytes[28..32], &PROTOCOL_VERSION_26_3.to_le_bytes());
+        assert_eq!(&bytes[32..64], &REGISTRY_FINGERPRINT_26_3);
+        let palette_len =
+            u32::from_le_bytes(bytes[HEADER_LEN..HEADER_LEN + 4].try_into().unwrap()) as usize;
+        assert!(palette_len >= 4);
+        let first_state =
+            u32::from_le_bytes(bytes[HEADER_LEN + 4..HEADER_LEN + 8].try_into().unwrap());
+        assert_eq!(
+            first_state,
+            remap_block_state_26_2_to_26_3(block_state::BEDROCK).unwrap()
+        );
+        assert_ne!(first_state, block_state::BEDROCK);
+
+        let decoded = store.load(0, 0).expect("load").expect("present");
+        assert_eq!(decoded, column);
+        assert_eq!(
+            decoded.tick_requests()[0].target,
+            bcore_worldgen::tick_request::TickTarget::Block(block_state::STONE)
+        );
+
+        assert!(matches!(
+            decode_chunk_at_version(&bytes, ChunkStoreVersion::V26_2),
+            Err(ChunkStoreError::MinecraftVersionMismatch { .. })
+        ));
+        assert!(matches!(
+            ChunkStore::at(&dir).prepare_world(42),
+            Err(ChunkStoreError::WorldVersionMismatch {
+                stored,
+                expected: "26.2"
+            }) if stored == "26.3"
+        ));
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn staged_26_3_store_rejects_a_26_2_world_and_26_2_store_rejects_26_3() {
+        let dir = temp_dir("v26-2-to-26-3-reject");
+        let old = ChunkStore::at(&dir);
+        old.prepare_world(42).expect("fresh 26.2 world");
+        old.save(0, 0, &ChunkColumn::flat()).expect("save 26.2");
+
+        let new = ChunkStore::at_26_3(&dir);
+        assert!(matches!(
+            new.prepare_world(42),
+            Err(ChunkStoreError::WorldVersionMismatch {
+                stored,
+                expected: "26.3"
+            }) if stored == "26.2"
+        ));
+        assert!(matches!(
+            new.load(0, 0),
+            Err(ChunkStoreError::MinecraftVersionMismatch { .. })
+        ));
+        fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

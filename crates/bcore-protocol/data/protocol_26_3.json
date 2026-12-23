@@ -56,7 +56,7 @@
     "player_position_native_byte_parity": true,
     "accept_teleportation_26_3_six_field_schema": true,
     "native_tcp_roundtrip_test": "crates/bcore-protocol/tests/protocol_26_3_roundtrip.rs",
-    "bcore_protocol_tests": "215 lib passed + 1 native TCP roundtrip + 1 native 26.3 chunk decode passed (InstaBox bcore-tests, release locked)",
+    "bcore_protocol_tests": "217 lib passed + native 26.3 TCP join + 9 native 26.3 chunk decode + fresh 26.3 world streaming passed (InstaBox bcore-tests, release locked)",
     "chunk_wire_codec": "crates/bcore-protocol/src/chunk_26_3.rs",
     "chunk_direct_block_bits": 16,
     "chunk_direct_biome_bits": 7,
@@ -66,10 +66,24 @@
   },
   "active_runtime": "26.2 / protocol 776 / data 4903",
   "remaining_gates": [
-    "Activate protocol 777 join/config/play paths in the live server (currently fail-closed for non-776 handshakes)",
-    "Activate 26.3 registry, staged chunk codec/state remap and BCC world admission on a separate fresh 26.3 world",
-    "Port remaining 26.3 packet codecs and schema changes used by gameplay/chat/blocks/entities",
-    "Complete 26.3 worldgen density/base_amplitude normalization parity",
-    "Re-run full workspace, native reference and Python/migration suites after activation"
-  ]
+    "Port shared 26.3 gameplay/chat/entities and remaining packet schema changes; keep 26.2 as default until parity",
+    "Complete 26.3 worldgen density/base_amplitude normalization parity on the separate 26.3 world path",
+    "Expand live 26.3 integration beyond staged join/chunk streaming to shared presence/chat/commands and restart checks",
+    "Re-run full workspace, native reference and Python/migration suites after each activation slice"
+  ],
+  "runtime_path": {
+    "cli": "--protocol 26.3",
+    "entrypoints": [
+      "server::run_with_state_26_3",
+      "shared::open_shared_server_26_3",
+      "join_26_3::run_login_and_join"
+    ],
+    "protocol": 777,
+    "default_world": "world-26.2 (26.2 remains default)",
+    "26_3_default_world": "world-26.3",
+    "bcc_identity": "26.3 data 5023 / protocol 777 / 26.3 registry fingerprint",
+    "rejects_26_2_worlds": true,
+    "world_wire_encoding": "generated 26.2 ChunkColumn mapped to 26.3 via authenticated state/biome mapping; 26.3 chunk payload cached",
+    "scope": "staged separate path; shared gameplay/chat/entities and full 26.3 worldgen parity remain pending"
+  }
 }

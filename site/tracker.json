@@ -32,16 +32,17 @@
     ],
     "native_capture_protocol": "handshake/login/configuration/play 26.3 captured from verified vanilla server; 215 lib tests + native TCP round-trip + 9 native chunks decoded",
     "chunk_codec_progress": "Staged 26.3 level_chunk_with_light encoder/decoder: 16-bit block/7-bit biome direct palettes, BitSet light masks, biome remap; 9 native chunks decoded",
+    "runtime_path": "--protocol 26.3 selects separate 26.3 world (default world-26.3), protocol 777 live join and 26.3 BCC admission; rejects 26.2 worlds",
     "audit_data": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/migration-26_3-audit-2026-12-23.json",
     "capture_data": "https://github.com/HVHBIGNAME/BCore/blob/main/crates/bcore-protocol/data/protocol_26_3.json",
     "report": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/migration-26.3-2026-11-09.md",
     "scope": "Official JAR, native registries/datagen, packet 777 catalog, native configuration/play and chunk wire codecs verified; live runtime activation, 26.3 registry/chunk/worldgen/persistence gates remain pending. Supported runtime remains 26.2."
   },
   "current_status": {
-    "label": "active runtime remains 26.2",
-    "runtime_activation": "26.3 staged-not-active; protocol 777 catalog/codecs and chunk wire codec validated",
-    "latest_code_slice": "protocol 777 chunk wire codec, 26.3 registry biome remap and native chunk schema validation",
-    "latest_tests": "215 bcore-protocol lib tests + native 26.3 TCP round-trip + 9 native 26.3 chunk decode passed",
+    "label": "active runtime remains 26.2; separate --protocol 26.3 path staged",
+    "runtime_activation": "26.3 separate runtime path: 777 live join, 26.3 chunk stream and 26.3 BCC admission; 26.2 remains default",
+    "latest_code_slice": "separate 26.3 runtime path: protocol 777 live join, 26.3 BCC identity/remap, rejection of 26.2 worlds",
+    "latest_tests": "bcore-protocol 217 lib tests + native 26.3 TCP join + 9 native 26.3 chunk decode + fresh 26.3 world streaming passed",
     "full_vanilla_parity": false,
     "android_server": "not packaged; no FFI or mobile release target",
     "admin_ui": "static GitHub Pages tracker only"

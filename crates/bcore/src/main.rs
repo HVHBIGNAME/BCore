@@ -1,13 +1,18 @@
 use std::net::TcpListener;
 use std::path::PathBuf;
 
-use bcore_core::version::{IMPLEMENTATION_NAME, MC_VERSION, PROTOCOL_VERSION};
-use bcore_protocol::{server, shared::open_shared_server, world_state::DEFAULT_SEED};
+use bcore_core::version::IMPLEMENTATION_NAME;
+use bcore_protocol::protocol::ProtocolVersion;
+use bcore_protocol::{
+    server,
+    shared::{open_shared_server, open_shared_server_26_3},
+    world_state::DEFAULT_SEED,
+};
 
 mod control;
 
 const USAGE: &str =
-    "usage: bcore [--host <addr>] [--port <port>] [--world <directory>] [--seed <i64>] [--control-host <addr>] [--control-port <port>]";
+    "usage: bcore [--host <addr>] [--port <port>] [--world <directory>] [--seed <i64>] [--protocol <26.2|26.3>] [--control-host <addr>] [--control-port <port>]";
 
 fn main() {
     let options = match parse_args(std::env::args().skip(1)) {
@@ -21,7 +26,10 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let state = match open_shared_server(&options.world, options.seed) {
+    let state = match match options.protocol {
+        ProtocolVersion::V26_2 => open_shared_server(&options.world, options.seed),
+        ProtocolVersion::V26_3 => open_shared_server_26_3(&options.world, options.seed),
+    } {
         Ok(state) => state,
         Err(error) => {
             eprintln!(
@@ -55,8 +63,11 @@ fn main() {
         };
 
     println!(
-        "[{IMPLEMENTATION_NAME}] Minecraft {MC_VERSION} (protocol {PROTOCOL_VERSION}) listening on {}:{}",
-        options.host, options.port
+        "[{IMPLEMENTATION_NAME}] Minecraft {} (protocol {}) listening on {}:{}",
+        options.protocol.minecraft(),
+        options.protocol.protocol_id(),
+        options.host,
+        options.port
     );
     println!(
         "[{IMPLEMENTATION_NAME}] world={} seed={}",
@@ -73,7 +84,10 @@ fn main() {
 
     bcore_protocol::console::start(state.clone());
     control::start(control_listener, state.clone());
-    server::run_with_state(listener, state);
+    match options.protocol {
+        ProtocolVersion::V26_2 => server::run_with_state(listener, state),
+        ProtocolVersion::V26_3 => server::run_with_state_26_3(listener, state),
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -82,6 +96,7 @@ struct Options {
     port: u16,
     world: PathBuf,
     seed: i64,
+    protocol: ProtocolVersion,
     control_host: String,
     control_port: u16,
 }
@@ -92,9 +107,11 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Option<Options>,
         port: 25565,
         world: PathBuf::from("world-26.2"),
         seed: DEFAULT_SEED,
+        protocol: ProtocolVersion::V26_2,
         control_host: "127.0.0.1".into(),
         control_port: 25575,
     };
+    let mut world_explicit = false;
     let mut args = args.into_iter();
     while let Some(argument) = args.next() {
         if matches!(argument.as_str(), "--help" | "-h") {
@@ -102,7 +119,13 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Option<Options>,
         }
         if !matches!(
             argument.as_str(),
-            "--host" | "--port" | "--world" | "--seed" | "--control-host" | "--control-port"
+            "--host"
+                | "--port"
+                | "--world"
+                | "--seed"
+                | "--protocol"
+                | "--control-host"
+                | "--control-port"
         ) {
             return Err(format!("unknown argument: {argument}"));
         }
@@ -129,6 +152,14 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Option<Options>,
                     return Err("--world must not be empty".into());
                 }
                 options.world = PathBuf::from(value);
+                world_explicit = true;
+            }
+            "--protocol" => {
+                options.protocol = match value.as_str() {
+                    "26.2" => ProtocolVersion::V26_2,
+                    "26.3" => ProtocolVersion::V26_3,
+                    _ => return Err(format!("invalid protocol version: {value}")),
+                };
             }
             "--seed" => {
                 options.seed = value
@@ -149,6 +180,9 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Option<Options>,
             _ => unreachable!("validated option"),
         }
     }
+    if !world_explicit && options.protocol == ProtocolVersion::V26_3 {
+        options.world = PathBuf::from("world-26.3");
+    }
     Ok(Some(options))
 }
 
@@ -160,6 +194,7 @@ mod tests {
     fn defaults_use_a_separate_migration_world() {
         let options = parse_args(Vec::new()).unwrap().unwrap();
         assert_eq!(options.world, PathBuf::from("world-26.2"));
+        assert_eq!(options.protocol, ProtocolVersion::V26_2);
         assert_eq!(options.seed, DEFAULT_SEED);
         assert_eq!(options.control_host, "127.0.0.1");
         assert_eq!(options.control_port, 25575);
@@ -184,6 +219,17 @@ mod tests {
         assert_eq!(options.port, 0);
         assert_eq!(options.world, PathBuf::from("isolated world"));
         assert_eq!(options.seed, -42);
+        assert_eq!(options.protocol, ProtocolVersion::V26_2);
+    }
+
+    #[test]
+    fn protocol_26_3_selects_a_separate_default_world() {
+        let options = parse_args(["--protocol".into(), "26.3".into()])
+            .unwrap()
+            .unwrap();
+        assert_eq!(options.protocol, ProtocolVersion::V26_3);
+        assert_eq!(options.world, PathBuf::from("world-26.3"));
+        assert!(parse_args(["--protocol".into(), "26.4".into()]).is_err());
     }
 
     #[test]

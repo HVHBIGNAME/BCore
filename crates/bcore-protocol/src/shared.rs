@@ -195,8 +195,24 @@ pub fn open_shared_server(
     root: impl AsRef<Path>,
     seed: i64,
 ) -> Result<SharedServer, ChunkStoreError> {
+    open_shared_server_version(root, seed, crate::chunk_store::ChunkStoreVersion::V26_2)
+}
+
+/// Open a 26.3-identified world; existing 26.2 worlds are rejected.
+pub fn open_shared_server_26_3(
+    root: impl AsRef<Path>,
+    seed: i64,
+) -> Result<SharedServer, ChunkStoreError> {
+    open_shared_server_version(root, seed, crate::chunk_store::ChunkStoreVersion::V26_3)
+}
+
+pub fn open_shared_server_version(
+    root: impl AsRef<Path>,
+    seed: i64,
+    version: crate::chunk_store::ChunkStoreVersion,
+) -> Result<SharedServer, ChunkStoreError> {
     let root = root.as_ref();
-    let world = World::open(seed, ChunkStore::at(root))?;
+    let world = World::open(seed, ChunkStore::at_version(root, version))?;
     let state_directory = world
         .store()
         .expect("admitted persistent world")

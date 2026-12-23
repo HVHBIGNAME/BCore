@@ -164,6 +164,24 @@ pub fn remap_biome_26_2_to_26_3(id: u32) -> Option<u32> {
         .copied()
 }
 
+/// Translate a 26.3 biome ID back to its 26.2 internal ID.
+/// `minecraft:dappled_forest` has no 26.2 identity.
+pub fn remap_biome_26_3_to_26_2(id: u32) -> Option<u32> {
+    static MAPPING: OnceLock<Vec<u32>> = OnceLock::new();
+    MAPPING
+        .get_or_init(|| {
+            let mut inverse = vec![u32::MAX; BIOME_COUNT_26_3];
+            for source in 0..BIOME_COUNT as u32 {
+                let target = remap_biome_26_2_to_26_3(source).expect("mapped biome");
+                inverse[target as usize] = source;
+            }
+            inverse
+        })
+        .get(id as usize)
+        .copied()
+        .filter(|source| *source != u32::MAX)
+}
+
 /// Translate a 26.2 block-state ID into its authenticated 26.3 ID.
 /// `None` means the source ID is outside the published 26.2 state table.
 pub fn remap_block_state_26_2_to_26_3(id: u32) -> Option<u32> {
@@ -186,6 +204,58 @@ pub fn remap_block_state_26_2_to_26_3(id: u32) -> Option<u32> {
         .get(id as usize)
         .copied()
         .filter(|target| *target != u32::MAX)
+}
+
+/// Translate a 26.3 block-state ID back to its 26.2 internal ID.
+/// Returns `None` for states introduced only in 26.3.
+pub fn remap_block_state_26_3_to_26_2(id: u32) -> Option<u32> {
+    static MAPPING: OnceLock<Vec<u32>> = OnceLock::new();
+    MAPPING
+        .get_or_init(|| {
+            let mut inverse = vec![u32::MAX; BLOCK_STATE_COUNT_26_3];
+            for source in 0..BLOCK_STATE_COUNT as u32 {
+                let target = remap_block_state_26_2_to_26_3(source).expect("mapped state");
+                assert_eq!(
+                    inverse[target as usize],
+                    u32::MAX,
+                    "26.2 to 26.3 state mapping must be injective"
+                );
+                inverse[target as usize] = source;
+            }
+            inverse
+        })
+        .get(id as usize)
+        .copied()
+        .filter(|source| *source != u32::MAX)
+}
+
+/// Map a contiguous 26.2 block-state range into a contiguous 26.3 range.
+pub fn remap_state_range_26_2_to_26_3(start: u32, end: u32) -> Option<(u32, u32)> {
+    if start >= end || end as usize > BLOCK_STATE_COUNT {
+        return (start == end && (start as usize) <= BLOCK_STATE_COUNT).then_some((start, end));
+    }
+    let first = remap_block_state_26_2_to_26_3(start)?;
+    for offset in 1..(end - start) {
+        if remap_block_state_26_2_to_26_3(start + offset) != Some(first + offset) {
+            return None;
+        }
+    }
+    Some((first, first + (end - start)))
+}
+
+/// Map a contiguous 26.3 block-state range back into a contiguous 26.2 range.
+pub fn remap_state_range_26_3_to_26_2(start: u32, end: u32) -> Option<(u32, u32)> {
+    if start >= end || end as usize > BLOCK_STATE_COUNT_26_3 {
+        return (start == end && (start as usize) <= BLOCK_STATE_COUNT_26_3)
+            .then_some((start, end));
+    }
+    let first = remap_block_state_26_3_to_26_2(start)?;
+    for offset in 1..(end - start) {
+        if remap_block_state_26_3_to_26_2(start + offset) != Some(first + offset) {
+            return None;
+        }
+    }
+    Some((first, first + (end - start)))
 }
 
 #[cfg(test)]
@@ -230,8 +300,24 @@ mod tests {
         assert_eq!(remap_block_state_26_2_to_26_3(32365), Some(35722));
         assert_eq!(remap_block_state_26_2_to_26_3(32366), None);
         for source in 0..BLOCK_STATE_COUNT as u32 {
-            assert!(remap_block_state_26_2_to_26_3(source).is_some());
+            let target = remap_block_state_26_2_to_26_3(source).expect("state mapped");
+            assert_eq!(remap_block_state_26_3_to_26_2(target), Some(source));
         }
+        let mapped: std::collections::BTreeSet<u32> = (0..BLOCK_STATE_COUNT as u32)
+            .map(|source| remap_block_state_26_2_to_26_3(source).unwrap())
+            .collect();
+        assert_eq!(mapped.len(), BLOCK_STATE_COUNT);
+        assert_eq!(remap_block_state_26_3_to_26_2(35722), Some(32365));
+        assert!(remap_block_state_26_3_to_26_2(35723).is_none());
+        let new_only = (0..BLOCK_STATE_COUNT_26_3 as u32)
+            .find(|id| !mapped.contains(id))
+            .expect("26.3 added states");
+        assert_eq!(remap_block_state_26_3_to_26_2(new_only), None);
+        let range = remap_state_range_26_2_to_26_3(0, 4).expect("contiguous range");
+        assert_eq!(
+            remap_state_range_26_3_to_26_2(range.0, range.1),
+            Some((0, 4))
+        );
         assert_eq!(registry_id_26_3("NO_SUCH_REGISTRY", "minecraft:air"), None);
         assert_eq!(registry_id_26_3("BLOCK", "minecraft:no_such_block"), None);
     }
@@ -253,7 +339,9 @@ mod tests {
                 vanilla_26_3().registries["BIOME"][target as usize].key,
                 vanilla().registries["BIOME"][source as usize].key
             );
+            assert_eq!(remap_biome_26_3_to_26_2(target), Some(source));
         }
+        assert_eq!(remap_biome_26_3_to_26_2(8), None);
         assert_eq!(
             registry_id_26_3("BIOME", "minecraft:dappled_forest"),
             Some(8)

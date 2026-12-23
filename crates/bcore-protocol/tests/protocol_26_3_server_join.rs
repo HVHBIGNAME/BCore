@@ -1,0 +1,153 @@
+//! Live staged 26.3 runtime join: protocol 777 handshake, configuration,
+//! play login, spawn position and 26.3 chunk streaming on a fresh 26.3 world.
+
+use std::io::{Cursor, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use bcore_protocol::chunk_26_3::decode_payload_26_3;
+use bcore_protocol::chunk_store::{ChunkStore, ChunkStoreVersion};
+use bcore_protocol::packet::{read_frame, read_varint, write_packet};
+use bcore_protocol::protocol::{Packet, ProtocolVersion};
+use bcore_protocol::protocol_26_3 as p;
+use bcore_protocol::server;
+use bcore_protocol::shared::{ServerState, SharedServer};
+use bcore_protocol::world_state::World;
+
+const SEED: i64 = 846692123413862008;
+
+fn temp_dir(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "bcore-26-3-join-{tag}-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+fn send(stream: &mut TcpStream, id: i32, payload: &[u8]) {
+    let mut frame = Vec::new();
+    write_packet(&mut frame, id, payload);
+    stream.write_all(&frame).unwrap();
+}
+
+#[test]
+fn live_26_3_server_accepts_777_and_streams_26_3_chunks() {
+    let dir = temp_dir("live");
+    let store = ChunkStore::at_26_3(&dir);
+    store.prepare_world(SEED).unwrap();
+    let world = World::open(SEED, store).unwrap();
+    assert_eq!(world.version(), ChunkStoreVersion::V26_3);
+    let state = Arc::new(ServerState::with_world(world).with_view_distance(1));
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let owned = SharedServer::clone(&state);
+    let worker = thread::spawn(move || server::run_with_state_26_3(listener, owned));
+
+    let mut stream = TcpStream::connect(address).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(20)))
+        .unwrap();
+    stream
+        .set_write_timeout(Some(Duration::from_secs(20)))
+        .unwrap();
+    stream
+        .write_all(&p::encode_handshake_26_3("127.0.0.1", address.port(), 2))
+        .unwrap();
+    stream
+        .write_all(&p::encode_login_hello_26_3("NativeServer", &[0x22; 16]))
+        .unwrap();
+    let (id, data) = read_frame(&mut stream).unwrap();
+    assert_eq!(id, Packet::LoginFinished.id(ProtocolVersion::V26_3));
+    let success = p::decode_login_success(&data).unwrap();
+    assert_eq!(success.name, "NativeServer");
+    assert_eq!(success.uuid, [0x22; 16]);
+    send(&mut stream, 3, &[]);
+
+    let mut registry_count = 0;
+    let mut saw_finish = false;
+    while !saw_finish {
+        let (id, data) = read_frame(&mut stream).unwrap();
+        if id == Packet::ConfigSelectKnownPacksClientbound.id(ProtocolVersion::V26_3) {
+            assert_eq!(id, 15);
+            assert_eq!(p::decode_known_packs(&data).unwrap().len(), 1);
+            let response = p::encode_known_packs_response(&[]);
+            send(
+                &mut stream,
+                Packet::ConfigSelectKnownPacksServerbound.id(ProtocolVersion::V26_3),
+                &response,
+            );
+        } else if id == Packet::ConfigRegistryData.id(ProtocolVersion::V26_3) {
+            registry_count += 1;
+        } else if id == Packet::ConfigFinishConfigurationClientbound.id(ProtocolVersion::V26_3) {
+            saw_finish = true;
+        }
+    }
+    assert_eq!(registry_count, 32);
+    send(
+        &mut stream,
+        Packet::ConfigFinishConfigurationServerbound.id(ProtocolVersion::V26_3),
+        &[],
+    );
+
+    let (id, data) = read_frame(&mut stream).unwrap();
+    assert_eq!(id, Packet::PlayLogin.id(ProtocolVersion::V26_3));
+    let login = p::decode_play_login_payload(&data).unwrap();
+    assert_eq!(login.max_players, 20);
+    assert_eq!(login.chunk_radius, 1);
+    assert_eq!(login.simulation_distance, 1);
+    let (id, data) = read_frame(&mut stream).unwrap();
+    assert_eq!(id, Packet::PlayPlayerPosition.id(ProtocolVersion::V26_3));
+    let position = p::decode_player_position(&data).unwrap();
+    assert_eq!(position.teleport_id, 1);
+    stream
+        .write_all(&p::encode_accept_teleportation(
+            &position.accept_teleportation(),
+        ))
+        .unwrap();
+
+    let mut saw_batch_start = false;
+    let mut chunks = 0usize;
+    let mut saw_batch_finished = false;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !(chunks > 0 && saw_batch_finished) {
+        assert!(
+            Instant::now() < deadline,
+            "initial 26.3 chunk batch timeout"
+        );
+        let (id, data) = read_frame(&mut stream).unwrap();
+        match id {
+            x if x == Packet::PlayChunkBatchStart.id(ProtocolVersion::V26_3) => {
+                saw_batch_start = true;
+            }
+            x if x == Packet::PlayLevelChunkWithLight.id(ProtocolVersion::V26_3) => {
+                let decoded = decode_payload_26_3(&data).expect("streamed 26.3 chunk");
+                assert_eq!(decoded.sections.len(), 24);
+                chunks += 1;
+            }
+            x if x == Packet::PlayChunkBatchFinished.id(ProtocolVersion::V26_3) => {
+                let mut cur = Cursor::new(data.as_slice());
+                assert_eq!(read_varint(&mut cur).unwrap() as usize, chunks);
+                saw_batch_finished = true;
+            }
+            x if x == Packet::PlaySetChunkCacheCenter.id(ProtocolVersion::V26_3)
+                || x == Packet::PlaySetTime.id(ProtocolVersion::V26_3)
+                || x == Packet::PlaySetHealth.id(ProtocolVersion::V26_3)
+                || x == Packet::PlayCommands.id(ProtocolVersion::V26_3)
+                || x == Packet::PlayPlayerAbilities.id(ProtocolVersion::V26_3)
+                || x == Packet::PlayPlayerInfoUpdate.id(ProtocolVersion::V26_3)
+                || x == Packet::PlayEntityEvent.id(ProtocolVersion::V26_3) => {}
+            other => panic!("unexpected play packet id {other} 0x{other:02x}"),
+        }
+    }
+    assert!(saw_batch_start);
+    assert!(chunks > 0);
+    drop(stream);
+    state.request_shutdown();
+    worker.join().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}

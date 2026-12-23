@@ -9,9 +9,10 @@ use std::net::{Shutdown, TcpListener, TcpStream};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use bcore_core::version::{IMPLEMENTATION_NAME, MC_VERSION, PROTOCOL_VERSION};
+use bcore_core::version::IMPLEMENTATION_NAME;
 
 use crate::packet::{read_frame, write_packet, PacketError};
+use crate::protocol::ProtocolVersion;
 use crate::shared::{new_shared_server, SharedServer};
 use crate::status::{
     encode_status_response, read_handshake, NextState, StatusDescription, StatusPlayers,
@@ -30,6 +31,15 @@ pub fn run(listener: TcpListener) {
 /// Exposed so tests (and future embedders) can inspect the player registry the
 /// connections share. Stdin ownership belongs to the executable/embedding caller.
 pub fn run_with_state(listener: TcpListener, server: SharedServer) {
+    run_with_state_mode(listener, server, ProtocolVersion::V26_2);
+}
+
+/// Run the staged protocol 777 (Minecraft 26.3) runtime path until shutdown.
+pub fn run_with_state_26_3(listener: TcpListener, server: SharedServer) {
+    run_with_state_mode(listener, server, ProtocolVersion::V26_3);
+}
+
+fn run_with_state_mode(listener: TcpListener, server: SharedServer, mode: ProtocolVersion) {
     if let Err(error) = server.world().prepare_store() {
         eprintln!("[{IMPLEMENTATION_NAME}] world admission failed: {error}");
         server.request_shutdown();
@@ -87,7 +97,7 @@ pub fn run_with_state(listener: TcpListener, server: SharedServer) {
                 let server = SharedServer::clone(&server);
                 let worker = std::thread::spawn(move || {
                     let _ = stream.set_nodelay(true);
-                    if let Err(e) = handle_connection(stream, &server) {
+                    if let Err(e) = handle_connection(stream, &server, mode) {
                         eprintln!("connection error: {e}");
                     }
                 });
@@ -110,7 +120,11 @@ pub fn run_with_state(listener: TcpListener, server: SharedServer) {
     }
 }
 
-fn handle_connection(mut stream: TcpStream, server: &SharedServer) -> Result<(), PacketError> {
+fn handle_connection(
+    mut stream: TcpStream,
+    server: &SharedServer,
+    mode: ProtocolVersion,
+) -> Result<(), PacketError> {
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
     stream.set_write_timeout(Some(Duration::from_secs(10)))?;
     let (packet_id, data) = read_frame(&mut stream)?;
@@ -133,19 +147,25 @@ fn handle_connection(mut stream: TcpStream, server: &SharedServer) -> Result<(),
     );
 
     match handshake.next_state {
-        NextState::Status => handle_status(&mut stream, server),
-        NextState::Login if handshake.protocol_version != PROTOCOL_VERSION => {
+        NextState::Status => handle_status(&mut stream, server, mode),
+        NextState::Login if handshake.protocol_version != mode.protocol_id() => {
             stream.write_all(&crate::login::encode_login_disconnect(&format!(
-                "This server requires Minecraft {MC_VERSION} (protocol {PROTOCOL_VERSION}); received protocol {}",
+                "This server requires Minecraft {} (protocol {}); received protocol {}",
+                mode.minecraft(),
+                mode.protocol_id(),
                 handshake.protocol_version
             )))?;
             Ok(())
         }
-        NextState::Login => handle_login(&mut stream, server),
+        NextState::Login => handle_login(&mut stream, server, mode),
     }
 }
 
-fn handle_status(stream: &mut TcpStream, server: &SharedServer) -> Result<(), PacketError> {
+fn handle_status(
+    stream: &mut TcpStream,
+    server: &SharedServer,
+    mode: ProtocolVersion,
+) -> Result<(), PacketError> {
     loop {
         let (packet_id, data) = read_frame(stream)?;
         match packet_id {
@@ -155,8 +175,8 @@ fn handle_status(stream: &mut TcpStream, server: &SharedServer) -> Result<(), Pa
                 }
                 let response = StatusResponse {
                     version: StatusVersion {
-                        name: MC_VERSION,
-                        protocol: PROTOCOL_VERSION,
+                        name: mode.minecraft(),
+                        protocol: mode.protocol_id(),
                     },
                     players: StatusPlayers {
                         max: crate::join::MAX_PLAYERS as i32,
@@ -165,7 +185,7 @@ fn handle_status(stream: &mut TcpStream, server: &SharedServer) -> Result<(), Pa
                         sample: Vec::new(),
                     },
                     description: StatusDescription {
-                        text: format!("{IMPLEMENTATION_NAME} {MC_VERSION} — native Rust"),
+                        text: format!("{IMPLEMENTATION_NAME} {} - native Rust", mode.minecraft()),
                     },
                     favicon: None,
                     enforces_secure_chat: false,
@@ -190,6 +210,13 @@ fn handle_status(stream: &mut TcpStream, server: &SharedServer) -> Result<(), Pa
     }
 }
 
-fn handle_login(stream: &mut TcpStream, server: &SharedServer) -> Result<(), PacketError> {
-    crate::join::run_login_and_join(stream, server)
+fn handle_login(
+    stream: &mut TcpStream,
+    server: &SharedServer,
+    mode: ProtocolVersion,
+) -> Result<(), PacketError> {
+    match mode {
+        ProtocolVersion::V26_2 => crate::join::run_login_and_join(stream, server),
+        ProtocolVersion::V26_3 => crate::join_26_3::run_login_and_join(stream, server),
+    }
 }

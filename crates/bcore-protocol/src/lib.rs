@@ -12,6 +12,7 @@ pub mod console;
 pub mod entity;
 pub mod gameplay;
 pub mod join;
+pub mod join_26_3;
 pub mod login;
 pub mod nbt;
 pub mod packet;

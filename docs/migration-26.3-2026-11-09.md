@@ -165,6 +165,31 @@ BCore из этого не следуют. Например, генерацио�
   (300 states / 20 biomes) колонок. В InstaBox: **215 lib tests**,
   `protocol_26_3_roundtrip` и `chunk_26_3_native` — `0 failed`.
 
+## Отдельный 26.3 runtime path: BCC admission и live join — 23 декабря 2026
+
+Активный runtime по умолчанию всё ещё 26.2, но добавлен отдельный запускаемый
+26.3 путь (`--protocol 26.3`, отдельный мир по умолчанию `world-26.3`):
+
+- `ChunkStoreVersion::V26_3` / `ChunkStore::at_26_3` / `open_shared_server_26_3`:
+  BCC-файлы и `bcore-world.json` пишутся с 26.3 identity (`data 5023`,
+  `protocol 777`, fingerprint 26.3); palette block states и biomes, tick targets
+  и feature state ranges конвертируются через authenticated mapping. Существующий
+  26.2 мир отклоняется (`WorldVersionMismatch`), а 26.2 store отклоняет 26.3
+  chunks/world. Внутренний `ChunkColumn` worldgen пока остаётся в 26.2 IDs и
+  переводится на границе BCC/wire.
+- `World::version()` выбирает 26.3 `level_chunk_with_light` payload для 26.3
+  store; реально сгенерированный chunk сохраняется в 26.3 BCC, перечитывается
+  после restart и декодируется `chunk_26_3::decode_payload_26_3`.
+- `server::run_with_state_26_3` принимает только protocol 777, отдаёт status
+  26.3/777; `join_26_3` проходит handshake → login → native 26.3 configuration
+  replay → play login → spawn position → 26.3 chunk batches и обрабатывает
+  accept_teleportation/movement/ping/chunk-batch keepalive. Live TCP тест
+  `protocol_26_3_server_join` подтверждает join и реальный chunk stream на
+  свежем 26.3 мире.
+- Пока это отдельный staged path: общая gameplay/chat/entity логика и полная
+  26.3 worldgen-семантика (base_amplitude/density) не подключены; 26.2 путь
+  остаётся значением по умолчанию до завершения этих проверок.
+
 После проверок удалены `target/build` и побайтно проверенный expanded baseline:
 **8297830721 bytes (около 7,73 GiB)**. Сохранены и сверены 438 файлов выбранных
 artifact/runtime roots, включая сервер, оба benchmark binaries, исходные архивы,
