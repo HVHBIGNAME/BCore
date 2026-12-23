@@ -114,6 +114,9 @@ BCore из этого не следуют. Например, генерацио�
 - Инструменты: [scripts/migration-26.3](../scripts/migration-26.3/README.md).
 - [Машиночитаемый итог](metrics/migration-26_3-preparation-2026-11-09.json):
   идентичности JAR/registry/binaries, результаты и все десять timing ratios.
+- [Свежий matched audit](metrics/migration-26_3-audit-2026-12-23.json):
+  26.2/26.3 native captures, 137 packet-ID changes and concrete density schema
+  examples.
 
 Аудит таблиц packet ID выявил **137 изменений**; одинаковые ID не доказывают
 неизменность codecs. Изменён и density input: `firstOctave/amplitudes` заменены

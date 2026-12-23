@@ -1,0 +1,1951 @@
+{
+  "baseline_registry_verified": true,
+  "captures": {
+    "26.2": {
+      "jar_sha256": "183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8",
+      "registries": {
+        "ATTRIBUTE": 40,
+        "BIOME": 66,
+        "BLOCK": 1196,
+        "BLOCK_ENTITY_TYPE": 49,
+        "DATA_COMPONENT_TYPE": 111,
+        "ENTITY_TYPE": 158,
+        "FLUID": 5,
+        "ITEM": 1537,
+        "MOB_EFFECT": 40,
+        "POTION": 46
+      },
+      "result_sha256": "8669dee290b3f33049c75306870e9be5f9c9d573c6b682909837863d3f8bea3e",
+      "states": 32366,
+      "target": {
+        "build_time": "2026-06-16T12:01:27+00:00",
+        "id": "26.2",
+        "java_component": "java-runtime-epsilon",
+        "java_version": 25,
+        "name": "26.2",
+        "pack_version": {
+          "data_major": 107,
+          "data_minor": 1,
+          "resource_major": 88,
+          "resource_minor": 0
+        },
+        "protocol_version": 776,
+        "series_id": "main",
+        "stable": true,
+        "use_editor": false,
+        "world_version": 4903
+      }
+    },
+    "26.3": {
+      "jar_sha256": "a362163eec5d1612d520772bc16e5b39c09e3b234fdc045f56bf544284ee8ae6",
+      "registries": {
+        "ATTRIBUTE": 40,
+        "BIOME": 67,
+        "BLOCK": 1286,
+        "BLOCK_ENTITY_TYPE": 49,
+        "DATA_COMPONENT_TYPE": 122,
+        "ENTITY_TYPE": 161,
+        "FLUID": 5,
+        "ITEM": 1658,
+        "MOB_EFFECT": 40,
+        "POTION": 46
+      },
+      "result_sha256": "ba567aee1e1dcd72313ab1ba28b441da13be7337f6dd2a67dda792c6c9c6928c",
+      "states": 35723,
+      "target": {
+        "build_time": "2026-09-15T11:20:48+00:00",
+        "id": "26.3",
+        "java_component": "java-runtime-epsilon",
+        "java_version": 25,
+        "name": "26.3",
+        "pack_version": {
+          "data_major": 121,
+          "data_minor": 0,
+          "resource_major": 97,
+          "resource_minor": 1
+        },
+        "protocol_version": 777,
+        "series_id": "main",
+        "stable": true,
+        "use_editor": false,
+        "world_version": 5023
+      }
+    }
+  },
+  "kernel_resource_examples": {
+    "26.2": {
+      "density_function/overworld/continents.json": {
+        "argument": {
+          "noise": "minecraft:continentalness",
+          "shift_x": "minecraft:shift_x",
+          "shift_y": 0.0,
+          "shift_z": "minecraft:shift_z",
+          "type": "minecraft:shifted_noise",
+          "xz_scale": 0.25,
+          "y_scale": 0.0
+        },
+        "type": "minecraft:flat_cache"
+      },
+      "density_function/y.json": {
+        "from_value": -4064.0,
+        "from_y": -4064,
+        "to_value": 4062.0,
+        "to_y": 4062,
+        "type": "minecraft:y_clamped_gradient"
+      },
+      "noise/aquifer_barrier.json": {
+        "amplitudes": [
+          1.0
+        ],
+        "firstOctave": -3
+      },
+      "noise/temperature.json": {
+        "amplitudes": [
+          1.5,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "firstOctave": -10
+      }
+    },
+    "26.3": {
+      "density_function/overworld/continents.json": {
+        "input": {
+          "noise": "minecraft:continentalness",
+          "shift_x": "minecraft:shift_x",
+          "shift_z": "minecraft:shift_z",
+          "type": "minecraft:noise",
+          "xz_scale": 0.25,
+          "y_scale": 0.0
+        },
+        "type": "minecraft:cache"
+      },
+      "density_function/y.json": {
+        "axis": "y",
+        "from_coordinate": -4064,
+        "from_value": -4064.0,
+        "to_coordinate": 4062,
+        "to_value": 4062.0,
+        "type": "minecraft:gradient"
+      },
+      "noise/aquifer_barrier.json": {
+        "base_amplitude": 0.955388882960065,
+        "base_octave": -3
+      },
+      "noise/temperature.json": {
+        "amplitude_modifiers": [
+          1.5,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "base_amplitude": 1.2453007926713473,
+        "base_octave": -10,
+        "octave_count": 6
+      }
+    }
+  },
+  "packet_id_changes": [
+    {
+      "after": {
+        "protocol_id": 18
+      },
+      "before": {
+        "protocol_id": 17
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:clear_dialog",
+      "state": "configuration"
+    },
+    {
+      "after": {
+        "protocol_id": 20
+      },
+      "before": {
+        "protocol_id": 19
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:code_of_conduct",
+      "state": "configuration"
+    },
+    {
+      "after": {
+        "protocol_id": 16
+      },
+      "before": {
+        "protocol_id": 15
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:custom_report_details",
+      "state": "configuration"
+    },
+    {
+      "after": {
+        "protocol_id": 10
+      },
+      "before": null,
+      "direction": "clientbound",
+      "packet": "minecraft:post_effects",
+      "state": "configuration"
+    },
+    {
+      "after": {
+        "protocol_id": 15
+      },
+      "before": {
+        "protocol_id": 14
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:select_known_packs",
+      "state": "configuration"
+    },
+    {
+      "after": {
+        "protocol_id": 17
+      },
+      "before": {
+        "protocol_id": 16
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:server_links",
+      "state": "configuration"
+    },
+    {
+      "after": {
+        "protocol_id": 19
+      },
+      "before": {
+        "protocol_id": 18
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:show_dialog",
+      "state": "configuration"
+    },
+    {
+      "after": {
+        "protocol_id": 11
+      },
+      "before": {
+        "protocol_id": 10
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:store_cookie",
+      "state": "configuration"
+    },
+    {
+      "after": {
+        "protocol_id": 12
+      },
+      "before": {
+        "protocol_id": 11
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:transfer",
+      "state": "configuration"
+    },
+    {
+      "after": {
+        "protocol_id": 13
+      },
+      "before": {
+        "protocol_id": 12
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:update_enabled_features",
+      "state": "configuration"
+    },
+    {
+      "after": {
+        "protocol_id": 14
+      },
+      "before": {
+        "protocol_id": 13
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:update_tags",
+      "state": "configuration"
+    },
+    {
+      "after": {
+        "protocol_id": 37
+      },
+      "before": null,
+      "direction": "clientbound",
+      "packet": "minecraft:add_transient_block",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 142
+      },
+      "before": {
+        "protocol_id": 139
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:clear_dialog",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 139
+      },
+      "before": {
+        "protocol_id": 136
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:custom_report_details",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 38
+      },
+      "before": {
+        "protocol_id": 37
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:forget_level_chunk",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 39
+      },
+      "before": {
+        "protocol_id": 38
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:game_event",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 40
+      },
+      "before": {
+        "protocol_id": 39
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:game_rule_values",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 41
+      },
+      "before": {
+        "protocol_id": 40
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:game_test_highlight_pos",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 43
+      },
+      "before": {
+        "protocol_id": 42
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:hurt_animation",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 44
+      },
+      "before": {
+        "protocol_id": 43
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:initialize_border",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 45
+      },
+      "before": {
+        "protocol_id": 44
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:keep_alive",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 46
+      },
+      "before": {
+        "protocol_id": 45
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:level_chunk_with_light",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 47
+      },
+      "before": {
+        "protocol_id": 46
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:level_event",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 48
+      },
+      "before": {
+        "protocol_id": 47
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:level_particles",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 49
+      },
+      "before": {
+        "protocol_id": 48
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:light_update",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 50
+      },
+      "before": {
+        "protocol_id": 49
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:login",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 51
+      },
+      "before": {
+        "protocol_id": 50
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:low_disk_space_warning",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 52
+      },
+      "before": {
+        "protocol_id": 51
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:map_item_data",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 53
+      },
+      "before": {
+        "protocol_id": 52
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:merchant_offers",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 42
+      },
+      "before": {
+        "protocol_id": 41
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:mount_screen_open",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 54
+      },
+      "before": {
+        "protocol_id": 53
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:move_entity_pos",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 55
+      },
+      "before": {
+        "protocol_id": 54
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:move_entity_pos_rot",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 57
+      },
+      "before": {
+        "protocol_id": 56
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:move_entity_rot",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 56
+      },
+      "before": {
+        "protocol_id": 55
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:move_minecart_along_track",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 58
+      },
+      "before": {
+        "protocol_id": 57
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:move_vehicle",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 59
+      },
+      "before": {
+        "protocol_id": 58
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:open_book",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 60
+      },
+      "before": {
+        "protocol_id": 59
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:open_screen",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 61
+      },
+      "before": {
+        "protocol_id": 60
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:open_sign_editor",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 62
+      },
+      "before": {
+        "protocol_id": 61
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:ping",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 64
+      },
+      "before": {
+        "protocol_id": 63
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:place_ghost_recipe",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 65
+      },
+      "before": {
+        "protocol_id": 64
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:player_abilities",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 66
+      },
+      "before": {
+        "protocol_id": 65
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:player_chat",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 67
+      },
+      "before": {
+        "protocol_id": 66
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:player_combat_end",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 68
+      },
+      "before": {
+        "protocol_id": 67
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:player_combat_enter",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 69
+      },
+      "before": {
+        "protocol_id": 68
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:player_combat_kill",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 70
+      },
+      "before": {
+        "protocol_id": 69
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:player_info_remove",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 71
+      },
+      "before": {
+        "protocol_id": 70
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:player_info_update",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 72
+      },
+      "before": {
+        "protocol_id": 71
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:player_look_at",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 73
+      },
+      "before": {
+        "protocol_id": 72
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:player_position",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 74
+      },
+      "before": {
+        "protocol_id": 73
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:player_rotation",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 63
+      },
+      "before": {
+        "protocol_id": 62
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:pong_response",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 83
+      },
+      "before": null,
+      "direction": "clientbound",
+      "packet": "minecraft:post_effects",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 138
+      },
+      "before": {
+        "protocol_id": 135
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:projectile_power",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 75
+      },
+      "before": {
+        "protocol_id": 74
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:recipe_book_add",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 76
+      },
+      "before": {
+        "protocol_id": 75
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:recipe_book_remove",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 77
+      },
+      "before": {
+        "protocol_id": 76
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:recipe_book_settings",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 78
+      },
+      "before": {
+        "protocol_id": 77
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:remove_entities",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 79
+      },
+      "before": {
+        "protocol_id": 78
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:remove_mob_effect",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 80
+      },
+      "before": {
+        "protocol_id": 79
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:reset_score",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 81
+      },
+      "before": {
+        "protocol_id": 80
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:resource_pack_pop",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 82
+      },
+      "before": {
+        "protocol_id": 81
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:resource_pack_push",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 84
+      },
+      "before": {
+        "protocol_id": 82
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:respawn",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 85
+      },
+      "before": {
+        "protocol_id": 83
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:rotate_head",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 86
+      },
+      "before": {
+        "protocol_id": 84
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:section_blocks_update",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 87
+      },
+      "before": {
+        "protocol_id": 85
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:select_advancements_tab",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 88
+      },
+      "before": {
+        "protocol_id": 86
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:server_data",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 140
+      },
+      "before": {
+        "protocol_id": 137
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:server_links",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 89
+      },
+      "before": {
+        "protocol_id": 87
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_action_bar_text",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 90
+      },
+      "before": {
+        "protocol_id": 88
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_border_center",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 91
+      },
+      "before": {
+        "protocol_id": 89
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_border_lerp_size",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 92
+      },
+      "before": {
+        "protocol_id": 90
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_border_size",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 93
+      },
+      "before": {
+        "protocol_id": 91
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_border_warning_delay",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 94
+      },
+      "before": {
+        "protocol_id": 92
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_border_warning_distance",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 95
+      },
+      "before": {
+        "protocol_id": 93
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_camera",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 96
+      },
+      "before": {
+        "protocol_id": 94
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_chunk_cache_center",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 97
+      },
+      "before": {
+        "protocol_id": 95
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_chunk_cache_radius",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 98
+      },
+      "before": {
+        "protocol_id": 96
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_cursor_item",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 99
+      },
+      "before": {
+        "protocol_id": 97
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_default_spawn_position",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 100
+      },
+      "before": {
+        "protocol_id": 98
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_display_objective",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 101
+      },
+      "before": {
+        "protocol_id": 99
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_entity_data",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 102
+      },
+      "before": {
+        "protocol_id": 100
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_entity_link",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 103
+      },
+      "before": {
+        "protocol_id": 101
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_entity_motion",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 104
+      },
+      "before": {
+        "protocol_id": 102
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_equipment",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 105
+      },
+      "before": {
+        "protocol_id": 103
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_experience",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 106
+      },
+      "before": {
+        "protocol_id": 104
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_health",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 107
+      },
+      "before": {
+        "protocol_id": 105
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_held_slot",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 108
+      },
+      "before": {
+        "protocol_id": 106
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_objective",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 109
+      },
+      "before": {
+        "protocol_id": 107
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_passengers",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 110
+      },
+      "before": {
+        "protocol_id": 108
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_player_inventory",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 111
+      },
+      "before": {
+        "protocol_id": 109
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_player_team",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 112
+      },
+      "before": {
+        "protocol_id": 110
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_score",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 113
+      },
+      "before": {
+        "protocol_id": 111
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_simulation_distance",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 114
+      },
+      "before": {
+        "protocol_id": 112
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_subtitle_text",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 115
+      },
+      "before": {
+        "protocol_id": 113
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_time",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 116
+      },
+      "before": {
+        "protocol_id": 114
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_title_text",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 117
+      },
+      "before": {
+        "protocol_id": 115
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:set_titles_animation",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 143
+      },
+      "before": {
+        "protocol_id": 140
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:show_dialog",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 119
+      },
+      "before": {
+        "protocol_id": 117
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:sound",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 118
+      },
+      "before": {
+        "protocol_id": 116
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:sound_entity",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 120
+      },
+      "before": {
+        "protocol_id": 118
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:start_configuration",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 121
+      },
+      "before": {
+        "protocol_id": 119
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:stop_sound",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 122
+      },
+      "before": {
+        "protocol_id": 120
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:store_cookie",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 123
+      },
+      "before": null,
+      "direction": "clientbound",
+      "packet": "minecraft:swing_animation",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 124
+      },
+      "before": {
+        "protocol_id": 121
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:system_chat",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 125
+      },
+      "before": {
+        "protocol_id": 122
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:tab_list",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 126
+      },
+      "before": {
+        "protocol_id": 123
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:tag_query",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 127
+      },
+      "before": {
+        "protocol_id": 124
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:take_item_entity",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 128
+      },
+      "before": {
+        "protocol_id": 125
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:teleport_entity",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 129
+      },
+      "before": {
+        "protocol_id": 126
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:test_instance_block_status",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 130
+      },
+      "before": {
+        "protocol_id": 127
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:ticking_state",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 131
+      },
+      "before": {
+        "protocol_id": 128
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:ticking_step",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 132
+      },
+      "before": {
+        "protocol_id": 129
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:transfer",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 133
+      },
+      "before": {
+        "protocol_id": 130
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:update_advancements",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 134
+      },
+      "before": {
+        "protocol_id": 131
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:update_attributes",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 135
+      },
+      "before": {
+        "protocol_id": 132
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:update_mob_effect",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 136
+      },
+      "before": {
+        "protocol_id": 133
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:update_recipes",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 137
+      },
+      "before": {
+        "protocol_id": 134
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:update_tags",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 141
+      },
+      "before": {
+        "protocol_id": 138
+      },
+      "direction": "clientbound",
+      "packet": "minecraft:waypoint",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 46
+      },
+      "before": null,
+      "direction": "serverbound",
+      "packet": "minecraft:punch",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 47
+      },
+      "before": {
+        "protocol_id": 46
+      },
+      "direction": "serverbound",
+      "packet": "minecraft:recipe_book_change_settings",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 48
+      },
+      "before": {
+        "protocol_id": 47
+      },
+      "direction": "serverbound",
+      "packet": "minecraft:recipe_book_seen_recipe",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 49
+      },
+      "before": {
+        "protocol_id": 48
+      },
+      "direction": "serverbound",
+      "packet": "minecraft:rename_item",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 50
+      },
+      "before": {
+        "protocol_id": 49
+      },
+      "direction": "serverbound",
+      "packet": "minecraft:resource_pack",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 51
+      },
+      "before": {
+        "protocol_id": 50
+      },
+      "direction": "serverbound",
+      "packet": "minecraft:seen_advancements",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 52
+      },
+      "before": {
+        "protocol_id": 51
+      },
+      "direction": "serverbound",
+      "packet": "minecraft:select_trade",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 53
+      },
+      "before": {
+        "protocol_id": 52
+      },
+      "direction": "serverbound",
+      "packet": "minecraft:set_beacon",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 54
+      },
+      "before": {
+        "protocol_id": 53
+      },
+      "direction": "serverbound",
+      "packet": "minecraft:set_carried_item",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 55
+      },
+      "before": {
+        "protocol_id": 54
+      },
+      "direction": "serverbound",
+      "packet": "minecraft:set_command_block",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 56
+      },
+      "before": {
+        "protocol_id": 55
+      },
+      "direction": "serverbound",
+      "packet": "minecraft:set_command_minecart",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 57
+      },
+      "before": {
+        "protocol_id": 56
+      },
+      "direction": "serverbound",
+      "packet": "minecraft:set_creative_mode_slot",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 58
+      },
+      "before": {
+        "protocol_id": 57
+      },
+      "direction": "serverbound",
+      "packet": "minecraft:set_game_rule",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 59
+      },
+      "before": {
+        "protocol_id": 58
+      },
+      "direction": "serverbound",
+      "packet": "minecraft:set_jigsaw_block",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 60
+      },
+      "before": {
+        "protocol_id": 59
+      },
+      "direction": "serverbound",
+      "packet": "minecraft:set_structure_block",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 61
+      },
+      "before": {
+        "protocol_id": 60
+      },
+      "direction": "serverbound",
+      "packet": "minecraft:set_test_block",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 62
+      },
+      "before": {
+        "protocol_id": 61
+      },
+      "direction": "serverbound",
+      "packet": "minecraft:sign_update",
+      "state": "play"
+    },
+    {
+      "after": {
+        "protocol_id": 63
+      },
+      "before": {
+        "protocol_id": 62
+      },
+      "direction": "serverbound",
+      "packet": "minecraft:spectator_action",
+      "state": "play"
+    },
+    {
+      "after": null,
+      "before": {
+        "protocol_id": 63
+      },
+      "direction": "serverbound",
+      "packet": "minecraft:swing",
+      "state": "play"
+    }
+  ],
+  "projection_sha256": "0023e244dc1372820b77ec6283c3c92b9ab44bb499ead864f99574ec2ee86fa7",
+  "registry_changes": {
+    "ATTRIBUTE": {
+      "added": [],
+      "removed": [],
+      "renumbered": 0
+    },
+    "BIOME": {
+      "added": [
+        "minecraft:dappled_forest"
+      ],
+      "removed": [],
+      "renumbered": 58
+    },
+    "BLOCK": {
+      "added": [
+        "minecraft:black_concrete_slab",
+        "minecraft:black_concrete_stairs",
+        "minecraft:black_wool_slab",
+        "minecraft:black_wool_stairs",
+        "minecraft:blue_concrete_slab",
+        "minecraft:blue_concrete_stairs",
+        "minecraft:blue_wool_slab",
+        "minecraft:blue_wool_stairs",
+        "minecraft:brown_concrete_slab",
+        "minecraft:brown_concrete_stairs",
+        "minecraft:brown_wool_slab",
+        "minecraft:brown_wool_stairs",
+        "minecraft:cyan_concrete_slab",
+        "minecraft:cyan_concrete_stairs",
+        "minecraft:cyan_wool_slab",
+        "minecraft:cyan_wool_stairs",
+        "minecraft:gray_concrete_slab",
+        "minecraft:gray_concrete_stairs",
+        "minecraft:gray_wool_slab",
+        "minecraft:gray_wool_stairs",
+        "minecraft:green_concrete_slab",
+        "minecraft:green_concrete_stairs",
+        "minecraft:green_wool_slab",
+        "minecraft:green_wool_stairs",
+        "minecraft:light_blue_concrete_slab",
+        "minecraft:light_blue_concrete_stairs",
+        "minecraft:light_blue_wool_slab",
+        "minecraft:light_blue_wool_stairs",
+        "minecraft:light_gray_concrete_slab",
+        "minecraft:light_gray_concrete_stairs",
+        "minecraft:light_gray_wool_slab",
+        "minecraft:light_gray_wool_stairs",
+        "minecraft:lime_concrete_slab",
+        "minecraft:lime_concrete_stairs",
+        "minecraft:lime_wool_slab",
+        "minecraft:lime_wool_stairs",
+        "minecraft:magenta_concrete_slab",
+        "minecraft:magenta_concrete_stairs",
+        "minecraft:magenta_wool_slab",
+        "minecraft:magenta_wool_stairs",
+        "minecraft:orange_concrete_slab",
+        "minecraft:orange_concrete_stairs",
+        "minecraft:orange_poplar_leaves",
+        "minecraft:orange_wool_slab",
+        "minecraft:orange_wool_stairs",
+        "minecraft:pink_concrete_slab",
+        "minecraft:pink_concrete_stairs",
+        "minecraft:pink_wool_slab",
+        "minecraft:pink_wool_stairs",
+        "minecraft:poplar_button",
+        "minecraft:poplar_door",
+        "minecraft:poplar_fence",
+        "minecraft:poplar_fence_gate",
+        "minecraft:poplar_hanging_sign",
+        "minecraft:poplar_log",
+        "minecraft:poplar_planks",
+        "minecraft:poplar_pressure_plate",
+        "minecraft:poplar_sapling",
+        "minecraft:poplar_shelf",
+        "minecraft:poplar_sign",
+        "minecraft:poplar_slab",
+        "minecraft:poplar_stairs",
+        "minecraft:poplar_trapdoor",
+        "minecraft:poplar_wall_hanging_sign",
+        "minecraft:poplar_wall_sign",
+        "minecraft:poplar_wood",
+        "minecraft:potted_poplar_sapling",
+        "minecraft:purple_concrete_slab",
+        "minecraft:purple_concrete_stairs",
+        "minecraft:purple_wool_slab",
+        "minecraft:purple_wool_stairs",
+        "minecraft:red_concrete_slab",
+        "minecraft:red_concrete_stairs",
+        "minecraft:red_poplar_leaves",
+        "minecraft:red_shrub",
+        "minecraft:red_wool_slab",
+        "minecraft:red_wool_stairs",
+        "minecraft:shelf_mushroom",
+        "minecraft:straw_bed",
+        "minecraft:stripped_poplar_log",
+        "minecraft:stripped_poplar_wood",
+        "minecraft:white_concrete_slab",
+        "minecraft:white_concrete_stairs",
+        "minecraft:white_wool_slab",
+        "minecraft:white_wool_stairs",
+        "minecraft:yellow_concrete_slab",
+        "minecraft:yellow_concrete_stairs",
+        "minecraft:yellow_poplar_leaves",
+        "minecraft:yellow_wool_slab",
+        "minecraft:yellow_wool_stairs"
+      ],
+      "removed": [],
+      "renumbered": 1173
+    },
+    "BLOCK_ENTITY_TYPE": {
+      "added": [],
+      "removed": [],
+      "renumbered": 0
+    },
+    "DATA_COMPONENT_TYPE": {
+      "added": [
+        "minecraft:attack_animation",
+        "minecraft:block_transformer",
+        "minecraft:brewing_fuel",
+        "minecraft:compostable",
+        "minecraft:cooking_fuel",
+        "minecraft:cushion/color",
+        "minecraft:interact_animation",
+        "minecraft:mob_visibility",
+        "minecraft:provides_pottery_pattern",
+        "minecraft:sign_text_back",
+        "minecraft:sign_text_front",
+        "minecraft:villager_food",
+        "minecraft:waxed"
+      ],
+      "removed": [
+        "minecraft:map_color",
+        "minecraft:swing_animation"
+      ],
+      "renumbered": 69
+    },
+    "ENTITY_TYPE": {
+      "added": [
+        "minecraft:cushion",
+        "minecraft:poplar_boat",
+        "minecraft:poplar_chest_boat"
+      ],
+      "removed": [],
+      "renumbered": 125
+    },
+    "FLUID": {
+      "added": [],
+      "removed": [],
+      "renumbered": 0
+    },
+    "ITEM": {
+      "added": [
+        "minecraft:abandoned_camp_map",
+        "minecraft:black_concrete_slab",
+        "minecraft:black_concrete_stairs",
+        "minecraft:black_cushion",
+        "minecraft:black_wool_slab",
+        "minecraft:black_wool_stairs",
+        "minecraft:blue_concrete_slab",
+        "minecraft:blue_concrete_stairs",
+        "minecraft:blue_cushion",
+        "minecraft:blue_wool_slab",
+        "minecraft:blue_wool_stairs",
+        "minecraft:brown_concrete_slab",
+        "minecraft:brown_concrete_stairs",
+        "minecraft:brown_cushion",
+        "minecraft:brown_wool_slab",
+        "minecraft:brown_wool_stairs",
+        "minecraft:buried_ancient_city_map",
+        "minecraft:buried_mineshaft_map",
+        "minecraft:buried_treasure_map",
+        "minecraft:buried_trial_chambers_map",
+        "minecraft:cyan_concrete_slab",
+        "minecraft:cyan_concrete_stairs",
+        "minecraft:cyan_cushion",
+        "minecraft:cyan_wool_slab",
+        "minecraft:cyan_wool_stairs",
+        "minecraft:desert_pyramid_map",
+        "minecraft:desert_village_map",
+        "minecraft:gray_concrete_slab",
+        "minecraft:gray_concrete_stairs",
+        "minecraft:gray_cushion",
+        "minecraft:gray_wool_slab",
+        "minecraft:gray_wool_stairs",
+        "minecraft:green_concrete_slab",
+        "minecraft:green_concrete_stairs",
+        "minecraft:green_cushion",
+        "minecraft:green_wool_slab",
+        "minecraft:green_wool_stairs",
+        "minecraft:jungle_pyramid_map",
+        "minecraft:light_blue_concrete_slab",
+        "minecraft:light_blue_concrete_stairs",
+        "minecraft:light_blue_cushion",
+        "minecraft:light_blue_wool_slab",
+        "minecraft:light_blue_wool_stairs",
+        "minecraft:light_gray_concrete_slab",
+        "minecraft:light_gray_concrete_stairs",
+        "minecraft:light_gray_cushion",
+        "minecraft:light_gray_wool_slab",
+        "minecraft:light_gray_wool_stairs",
+        "minecraft:lime_concrete_slab",
+        "minecraft:lime_concrete_stairs",
+        "minecraft:lime_cushion",
+        "minecraft:lime_wool_slab",
+        "minecraft:lime_wool_stairs",
+        "minecraft:magenta_concrete_slab",
+        "minecraft:magenta_concrete_stairs",
+        "minecraft:magenta_cushion",
+        "minecraft:magenta_wool_slab",
+        "minecraft:magenta_wool_stairs",
+        "minecraft:ocean_monument_map",
+        "minecraft:orange_concrete_slab",
+        "minecraft:orange_concrete_stairs",
+        "minecraft:orange_cushion",
+        "minecraft:orange_poplar_leaves",
+        "minecraft:orange_wool_slab",
+        "minecraft:orange_wool_stairs",
+        "minecraft:pink_concrete_slab",
+        "minecraft:pink_concrete_stairs",
+        "minecraft:pink_cushion",
+        "minecraft:pink_wool_slab",
+        "minecraft:pink_wool_stairs",
+        "minecraft:plains_village_map",
+        "minecraft:poplar_boat",
+        "minecraft:poplar_button",
+        "minecraft:poplar_chest_boat",
+        "minecraft:poplar_door",
+        "minecraft:poplar_fence",
+        "minecraft:poplar_fence_gate",
+        "minecraft:poplar_hanging_sign",
+        "minecraft:poplar_log",
+        "minecraft:poplar_planks",
+        "minecraft:poplar_pressure_plate",
+        "minecraft:poplar_sapling",
+        "minecraft:poplar_shelf",
+        "minecraft:poplar_sign",
+        "minecraft:poplar_slab",
+        "minecraft:poplar_stairs",
+        "minecraft:poplar_trapdoor",
+        "minecraft:poplar_wood",
+        "minecraft:purple_concrete_slab",
+        "minecraft:purple_concrete_stairs",
+        "minecraft:purple_cushion",
+        "minecraft:purple_wool_slab",
+        "minecraft:purple_wool_stairs",
+        "minecraft:red_concrete_slab",
+        "minecraft:red_concrete_stairs",
+        "minecraft:red_cushion",
+        "minecraft:red_poplar_leaves",
+        "minecraft:red_shrub",
+        "minecraft:red_wool_slab",
+        "minecraft:red_wool_stairs",
+        "minecraft:savanna_village_map",
+        "minecraft:shelf_mushroom",
+        "minecraft:snowy_village_map",
+        "minecraft:straw_bed",
+        "minecraft:stripped_poplar_log",
+        "minecraft:stripped_poplar_wood",
+        "minecraft:swamp_hut_map",
+        "minecraft:taiga_village_map",
+        "minecraft:warm_ocean_ruins_map",
+        "minecraft:white_concrete_slab",
+        "minecraft:white_concrete_stairs",
+        "minecraft:white_cushion",
+        "minecraft:white_wool_slab",
+        "minecraft:white_wool_stairs",
+        "minecraft:woodland_mansion_map",
+        "minecraft:yellow_concrete_slab",
+        "minecraft:yellow_concrete_stairs",
+        "minecraft:yellow_cushion",
+        "minecraft:yellow_poplar_leaves",
+        "minecraft:yellow_wool_slab",
+        "minecraft:yellow_wool_stairs"
+      ],
+      "removed": [],
+      "renumbered": 1465
+    },
+    "MOB_EFFECT": {
+      "added": [],
+      "removed": [],
+      "renumbered": 0
+    },
+    "POTION": {
+      "added": [],
+      "removed": [],
+      "renumbered": 0
+    }
+  },
+  "registry_fingerprint": "f95be330c85bbd0c18675d19cd1ee51d7af43b52434d63c5d1b7ae15e30ee428",
+  "remaining": [
+    "Native 26.3 bootstrap and packet-codec round trips",
+    "26.3 catalog recapture, state bindings and worldgen semantics",
+    "BCC admission and gameplay tests against the new registry",
+    "Frozen executable connection/restart checks on a separate 26.3 world"
+  ],
+  "renumbered_states": 32339,
+  "runtime_26_3_ready": false,
+  "schema": "bcore.migration-audit.v1",
+  "status": "pass",
+  "unmapped_states": []
+}

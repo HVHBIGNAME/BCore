@@ -51,7 +51,16 @@ fn handle(mut stream: TcpStream, server: &SharedServer) {
     }) else {
         return;
     };
-    let (status, body) = if method != "GET" {
+    let (status, body) = response_for(method, path, server);
+    let response = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = stream.write_all(response.as_bytes());
+}
+
+fn response_for(method: &str, path: &str, server: &SharedServer) -> (&'static str, String) {
+    if method != "GET" {
         (
             "405 Method Not Allowed",
             r#"{"error":"GET required"}"#.into(),
@@ -84,12 +93,7 @@ fn handle(mut stream: TcpStream, server: &SharedServer) {
             }
             _ => ("404 Not Found", r#"{"error":"not found"}"#.into()),
         }
-    };
-    let response = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    );
-    let _ = stream.write_all(response.as_bytes());
+    }
 }
 
 fn json_escape(value: &str) -> String {
@@ -102,10 +106,28 @@ fn json_escape(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::json_escape;
+    use super::{json_escape, response_for};
+    use bcore_protocol::shared::new_shared_server;
 
     #[test]
     fn player_names_are_json_escaped() {
         assert_eq!(json_escape("a\\b\"c\n"), "a\\\\b\\\"c\\n");
+    }
+
+    #[test]
+    fn control_contract_is_read_only_and_explicit() {
+        let server = new_shared_server();
+        assert!(response_for("GET", "/health", &server).0.starts_with("200"));
+        assert!(response_for("GET", "/metrics", &server)
+            .0
+            .starts_with("200"));
+        assert!(response_for("GET", "/players", &server)
+            .0
+            .starts_with("200"));
+        assert_eq!(response_for("GET", "/unknown", &server).0, "404 Not Found");
+        assert_eq!(
+            response_for("POST", "/health", &server).0,
+            "405 Method Not Allowed"
+        );
     }
 }

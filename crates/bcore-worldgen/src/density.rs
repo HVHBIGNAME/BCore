@@ -990,12 +990,35 @@ fn parse_value(v: &J, parser: &mut FunctionParser<'_>) -> Result<DensityFunction
                     num(o, "min", 0.),
                     num(o, "max", 0.),
                 ),
-                "minecraft:y_clamped_gradient" => DensityFunction::YGradient {
-                    from: num(o, "from_y", 0.) as i32,
-                    to: num(o, "to_y", 0.) as i32,
-                    from_value: num(o, "from_value", 0.),
-                    to_value: num(o, "to_value", 0.),
-                },
+                "minecraft:y_clamped_gradient" | "minecraft:gradient" => {
+                    if typ == "minecraft:gradient"
+                        && !matches!(o.get("axis"), Some(J::S(axis)) if axis == "y")
+                    {
+                        return Err("BCore currently supports only the 26.3 y gradient axis".into());
+                    }
+                    DensityFunction::YGradient {
+                        from: num(
+                            o,
+                            if typ == "minecraft:gradient" {
+                                "from_coordinate"
+                            } else {
+                                "from_y"
+                            },
+                            0.,
+                        ) as i32,
+                        to: num(
+                            o,
+                            if typ == "minecraft:gradient" {
+                                "to_coordinate"
+                            } else {
+                                "to_y"
+                            },
+                            0.,
+                        ) as i32,
+                        from_value: num(o, "from_value", 0.),
+                        to_value: num(o, "to_value", 0.),
+                    }
+                }
                 "minecraft:y" => DensityFunction::Y,
                 "minecraft:cache_once" => {
                     DensityFunction::CacheOnce(Box::new(parser.boxed(o.get("argument"))?))
@@ -1063,9 +1086,9 @@ fn parse_value(v: &J, parser: &mut FunctionParser<'_>) -> Result<DensityFunction
                 "minecraft:cache_all_in_cell" => {
                     DensityFunction::CacheAllInCell(Box::new(parser.boxed(o.get("argument"))?))
                 }
-                "minecraft:flat_cache" => {
-                    DensityFunction::FlatCache(Box::new(parser.boxed(o.get("argument"))?))
-                }
+                "minecraft:flat_cache" | "minecraft:cache" => DensityFunction::FlatCache(Box::new(
+                    parser.boxed(o.get("input").or_else(|| o.get("argument")))?,
+                )),
                 "minecraft:blend_offset" => {
                     DensityFunction::BlendOffset(Box::new(parser.boxed(o.get("argument"))?))
                 }
@@ -1267,6 +1290,37 @@ mod tests {
         assert_eq!(alpha.evaluate(13., 37., -9., &ctx), 1.0);
         assert_eq!(offset.evaluate(13., 37., -9., &ctx), 0.0);
         assert_eq!(density.evaluate(13., 37., -9., &ctx), 2.5);
+    }
+
+    #[test]
+    fn parses_26_3_cache_and_y_gradient_names() {
+        let cache = parse_json(
+            r#"{"type":"minecraft:cache","input":{"type":"minecraft:constant","value":2}}"#,
+        )
+        .unwrap();
+        assert_eq!(cache.evaluate(0., 0., 0., &Default::default()), 2.);
+        let gradient = parse_json(
+            r#"{"type":"minecraft:gradient","axis":"y","from_coordinate":0,"to_coordinate":10,"from_value":-1,"to_value":1}"#,
+        )
+        .unwrap();
+        assert_eq!(gradient.evaluate(0., 5., 0., &Default::default()), 0.);
+        assert!(parse_json(
+            r#"{"type":"minecraft:gradient","axis":"x","from_coordinate":0,"to_coordinate":10,"from_value":0,"to_value":1}"#
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn parses_staged_26_3_gradient_documents() {
+        let assets: serde_json::Value =
+            serde_json::from_str(include_str!("../data/vanilla_worldgen_26_3.json")).unwrap();
+        for path in [
+            "density_function/y.json",
+            "density_function/overworld/caves/entrances.json",
+        ] {
+            let document = assets.get(path).unwrap().to_string();
+            parse_json(&document).unwrap_or_else(|error| panic!("{path}: {error}"));
+        }
     }
 
     #[test]

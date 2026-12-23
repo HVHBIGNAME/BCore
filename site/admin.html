@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>BCore Admin</title>
+  <style>
+    :root { color-scheme: dark; font: 16px system-ui, sans-serif; }
+    body { max-width: 760px; margin: auto; padding: 24px; background: #11151a; color: #e9eef2; }
+    input, button { box-sizing: border-box; padding: 10px; border: 1px solid #46515b; background: #1c242b; color: inherit; }
+    input { width: min(100%, 360px); } button { cursor: pointer; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 18px; }
+    .metric { border: 1px solid #303b44; padding: 16px; min-height: 76px; }
+    .value { display: block; margin-top: 8px; font-size: 1.5rem; font-weight: 700; }
+    pre { overflow: auto; white-space: pre-wrap; color: #a9bbc8; }
+  </style>
+</head>
+<body>
+  <h1>BCore Admin</h1>
+  <label>Control API <input id="endpoint" value="http://127.0.0.1:25575"></label>
+  <button id="refresh">Обновить</button>
+  <section class="grid" aria-live="polite">
+    <div class="metric">Статус<span id="status" class="value">—</span></div>
+    <div class="metric">Версия<span id="version" class="value">—</span></div>
+    <div class="metric">Игроки<span id="players" class="value">—</span></div>
+    <div class="metric">View distance<span id="distance" class="value">—</span></div>
+  </section>
+  <pre id="error" role="status"></pre>
+  <script>
+    const $ = id => document.getElementById(id);
+    async function refresh() {
+      const base = $('endpoint').value.replace(/\/$/, '');
+      $('error').textContent = '';
+      try {
+        const [health, metrics, players] = await Promise.all(['/health', '/metrics', '/players'].map(path => fetch(base + path).then(r => {
+          if (!r.ok) throw new Error(path + ': HTTP ' + r.status);
+          return r.json();
+        })));
+        $('status').textContent = health.status;
+        $('version').textContent = health.minecraft + ' / ' + health.protocol;
+        $('players').textContent = players.players.length;
+        $('distance').textContent = metrics.view_distance;
+      } catch (error) { $('error').textContent = String(error); }
+    }
+    $('refresh').addEventListener('click', refresh);
+    refresh();
+    setInterval(refresh, 5000);
+  </script>
+</body>
+</html>

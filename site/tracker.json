@@ -12,6 +12,14 @@
     "native_block_states": 35723,
     "renumbered_existing_states": 32339,
     "unmapped_existing_states": 0,
+    "packet_id_changes": 137,
+    "staged_registry_paths": [
+      "crates/bcore-registry/data/registries_26_3.json",
+      "crates/bcore-registry/data/generated_26_3.rs",
+      "crates/bcore-registry/data/state-mapping_26_2_to_26_3.json",
+      "crates/bcore-worldgen/data/vanilla_worldgen_26_3.json"
+    ],
+    "audit_data": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/migration-26_3-audit-2026-12-23.json",
     "report": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/migration-26.3-2026-11-09.md",
     "scope": "Official JAR and native registries/datagen verified; packet codecs, catalog migration and client/runtime activation are pending. Current supported version remains 26.2."
   },
