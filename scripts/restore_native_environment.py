@@ -17,6 +17,7 @@ import re
 import shutil
 import stat
 import subprocess
+import tarfile
 import sys
 from urllib.parse import urlsplit, urlunsplit
 from urllib.request import Request, urlopen
@@ -30,10 +31,11 @@ SERVER_SHA256 = "a7fed6f7d88379349e35ae0c6e9881d4484605132f6f620376a3868eea6cce5
 ASM_SHA256 = "876eab6a83daecad5ca67eb9fcabb063c97b5aeb8cf1fca7a989ecde17522051"
 PREFERRED_JAVA = "jdk-25.0.4.1+1"
 VERSION_MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
-ADOPTIUM_RELEASES = (
-    "https://api.adoptium.net/v3/assets/feature_releases/25/ga"
-    "?architecture=x64&image_type=jre&jvm_impl=hotspot&os=windows&vendor=eclipse&page_size=20"
-)
+def adoptium_releases_url(platform):
+    return (
+        "https://api.adoptium.net/v3/assets/feature_releases/25/ga"
+        f"?architecture=x64&image_type=jre&jvm_impl=hotspot&os={platform}&vendor=eclipse&page_size=20"
+    )
 ASM_URL = "https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.8/asm-9.8.jar"
 
 
@@ -205,14 +207,15 @@ def restore_java(output):
     directory = output / "java"
     directory.mkdir()
     metadata = directory / "adoptium-releases.json"
-    download(ADOPTIUM_RELEASES, metadata)
+    platform = "windows" if sys.platform == "win32" else "linux" if sys.platform.startswith("linux") else sys.platform
+    download(adoptium_releases_url(platform), metadata)
     releases = json.loads(metadata.read_bytes())
     eligible = [r for r in releases if r["version_data"]["major"] == 25 and r["release_type"] == "ga"
                 and r["vendor"] == "eclipse"]
     if not eligible:
         raise ValueError("Adoptium lists no compatible Java 25 GA JRE")
     release = next((r for r in eligible if r["release_name"] == PREFERRED_JAVA), eligible[0])
-    binary, = [b for b in release["binaries"] if b["architecture"] == "x64" and b["os"] == "windows"
+    binary, = [b for b in release["binaries"] if b["architecture"] == "x64" and b["os"] == platform
                and b["image_type"] == "jre" and b["jvm_impl"] == "hotspot"]
     package = binary["package"]
     checksum_file = directory / (package["name"] + ".sha256.txt")
@@ -225,23 +228,40 @@ def restore_java(output):
     java_root = TARGET / "jre25"
     top = release["release_name"] + "-jre"
     files = {}
-    with zipfile.ZipFile(archive_path) as archive:
-        for info in archive.infolist():
-            path = member_path(info.filename)
-            if path.parts[0] != top:
-                raise ValueError(f"JRE archive root differs from release identity: {path}")
-            if info.is_dir():
-                continue
-            destination = java_root / path
-            files[destination.relative_to(ROOT).as_posix()] = install_member(archive, info.filename, destination)
+    if archive_path.name.endswith((".tar.gz", ".tgz")):
+        with tarfile.open(archive_path, "r:gz") as archive:
+            for info in archive.getmembers():
+                path = member_path(info.name)
+                if path.parts[0] != top:
+                    raise ValueError(f"JRE archive root differs from release identity: {path}")
+                if not info.isfile():
+                    continue
+                source = archive.extractfile(info)
+                assert source is not None
+                destination = java_root / path
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                content = source.read()
+                destination.write_bytes(content)
+                files[destination.relative_to(ROOT).as_posix()] = hashlib.sha256(content).hexdigest()
+    else:
+        with zipfile.ZipFile(archive_path) as archive:
+            for info in archive.infolist():
+                path = member_path(info.filename)
+                if path.parts[0] != top:
+                    raise ValueError(f"JRE archive root differs from release identity: {path}")
+                if info.is_dir():
+                    continue
+                destination = java_root / path
+                files[destination.relative_to(ROOT).as_posix()] = install_member(archive, info.filename, destination)
     home = java_root / top
     properties = dict(line.split("=", 1) for line in (home / "release").read_text(encoding="utf-8").splitlines() if "=" in line)
     properties = {k: v.strip('"') for k, v in properties.items()}
     if properties["JAVA_RUNTIME_VERSION"] != release["version_data"]["openjdk_version"]:
         raise ValueError("installed JRE release file differs from official release metadata")
-    java = home / "bin/java.exe"
+    java = home / ("bin/java.exe" if platform == "windows" else "bin/java")
     if not java.is_file():
-        raise ValueError("installed JRE has no java.exe")
+        raise ValueError(f"installed JRE has no Java executable for {platform}")
+    java.chmod(java.stat().st_mode | 0o111)
     return {"preferred_release": PREFERRED_JAVA, "release_name": release["release_name"],
             "preferred_release_restored": release["release_name"] == PREFERRED_JAVA,
             "selection": "preferred release when listed, otherwise latest compatible official Java 25 GA",

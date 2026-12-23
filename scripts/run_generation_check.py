@@ -6,7 +6,6 @@ same queue. Use --workdir for an existing worktree inside the repository.
 """
 import argparse
 import json
-import msvcrt
 import os
 from pathlib import Path
 import subprocess
@@ -15,6 +14,24 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 QUEUE = ROOT / "target/generation-checks"
+if os.name != "nt":
+    import fcntl
+
+
+def lock_file(file):
+    if os.name == "nt":
+        import msvcrt
+        msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        fcntl.lockf(file, fcntl.LOCK_EX | fcntl.LOCK_NB, 1)
+
+
+def unlock_file(file):
+    if os.name == "nt":
+        import msvcrt
+        msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        fcntl.lockf(file, fcntl.LOCK_UN, 1)
 
 
 def write_status(status, record):
@@ -58,7 +75,8 @@ def main():
             child = subprocess.Popen([sys.executable, str(Path(__file__).resolve()),
                 "--job", job, "--workdir", str(workdir), args.label, "--", *command],
                 cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+                **({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else
+                   {"start_new_session": True}))
         print(json.dumps({"job": job, "pid": child.pid, "status": str(status),
                           "log": str(QUEUE / (job + ".log"))}), flush=True)
         return
@@ -72,7 +90,7 @@ def main():
         while True:
             try:
                 lock.seek(0)
-                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                lock_file(lock)
                 break
             except OSError:
                 time.sleep(2)
@@ -89,7 +107,7 @@ def main():
             record["finished"] = time.time()
             write_status(status, record)
             lock.seek(0)
-            msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+            unlock_file(lock)
     print(json.dumps(record, indent=2), flush=True)
     if record.get("exit_code", 1):
         raise SystemExit(1)
