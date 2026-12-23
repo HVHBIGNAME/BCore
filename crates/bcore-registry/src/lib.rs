@@ -185,6 +185,82 @@ pub fn remap_biome_26_3_to_26_2(id: u32) -> Option<u32> {
 /// Worldgen-internal biome IDs extend the legacy 26.2 table with one synthetic
 /// ID for `minecraft:dappled_forest` (the only 26.3 biome without a 26.2 ID).
 pub const WORLDGEN_BIOME_DAPPLED_FOREST: u32 = BIOME_COUNT as u32;
+pub const WORLDGEN_BIOME_COUNT: usize = BIOME_COUNT + 1;
+
+/// Worldgen-internal block-state IDs keep all 32,366 legacy 26.2 IDs and append
+/// the 3,357 new 26.3 states as a contiguous synthetic tail.
+pub const WORLDGEN_STATE_EXTENSION_BASE: u32 = BLOCK_STATE_COUNT as u32;
+pub const WORLDGEN_STATE_COUNT: usize = BLOCK_STATE_COUNT_26_3;
+
+fn worldgen_state_extension_pairs() -> &'static [(u32, u32)] {
+    static PAIRS: OnceLock<Vec<(u32, u32)>> = OnceLock::new();
+    PAIRS.get_or_init(|| {
+        #[derive(Deserialize)]
+        struct Mapping {
+            minecraft: String,
+            protocol: i32,
+            jar_sha256: String,
+            base: u32,
+            state_count: usize,
+            pairs: Vec<[u32; 2]>,
+        }
+        let mapping: Mapping =
+            serde_json::from_str(include_str!("../data/state-extension-26_3.json"))
+                .expect("valid 26.3 worldgen state extension mapping");
+        assert_eq!(mapping.minecraft, MC_VERSION_26_3);
+        assert_eq!(mapping.protocol, PROTOCOL_VERSION_26_3);
+        assert_eq!(mapping.jar_sha256, SERVER_JAR_SHA256_26_3);
+        assert_eq!(mapping.base, WORLDGEN_STATE_EXTENSION_BASE);
+        assert_eq!(mapping.state_count, WORLDGEN_STATE_COUNT);
+        assert_eq!(
+            mapping.pairs.len(),
+            WORLDGEN_STATE_COUNT - BLOCK_STATE_COUNT
+        );
+        let mut pairs = Vec::with_capacity(mapping.pairs.len());
+        for (index, pair) in mapping.pairs.iter().enumerate() {
+            let internal = WORLDGEN_STATE_EXTENSION_BASE + index as u32;
+            assert_eq!(pair[0], internal);
+            assert!((pair[1] as usize) < BLOCK_STATE_COUNT_26_3);
+            pairs.push((pair[0], pair[1]));
+        }
+        pairs
+    })
+}
+
+/// Map any worldgen-internal state ID (legacy or synthetic 26.3 extension) to
+/// its authenticated 26.3 block-state ID.
+pub fn remap_worldgen_state_to_26_3(id: u32) -> Option<u32> {
+    if (id as usize) < BLOCK_STATE_COUNT {
+        return remap_block_state_26_2_to_26_3(id);
+    }
+    let index = (id.checked_sub(WORLDGEN_STATE_EXTENSION_BASE)?) as usize;
+    worldgen_state_extension_pairs()
+        .get(index)
+        .map(|pair| pair.1)
+}
+
+/// Map any authenticated 26.3 block-state ID back to the worldgen-internal
+/// extended state space.
+pub fn remap_26_3_state_to_worldgen(id: u32) -> Option<u32> {
+    if let Some(legacy) = remap_block_state_26_3_to_26_2(id) {
+        return Some(legacy);
+    }
+    if (id as usize) >= BLOCK_STATE_COUNT_26_3 {
+        return None;
+    }
+    static INVERSE: OnceLock<Vec<u32>> = OnceLock::new();
+    INVERSE
+        .get_or_init(|| {
+            let mut inverse = vec![u32::MAX; BLOCK_STATE_COUNT_26_3];
+            for &(internal, native) in worldgen_state_extension_pairs() {
+                inverse[native as usize] = internal;
+            }
+            inverse
+        })
+        .get(id as usize)
+        .copied()
+        .filter(|internal| *internal != u32::MAX)
+}
 
 /// Translate an extended worldgen-internal biome ID to its 26.3 ID.
 pub fn remap_worldgen_biome_to_26_3(id: u32) -> Option<u32> {
@@ -445,5 +521,23 @@ mod tests {
             .expect("26.3 added items");
         assert_eq!(remap_item_26_3_to_26_2(new_only), None);
         assert_eq!(remap_item_26_2_to_26_3(9999), None);
+    }
+
+    #[test]
+    fn worldgen_state_extension_maps_every_new_26_3_state() {
+        assert_eq!(WORLDGEN_STATE_EXTENSION_BASE, 32366);
+        assert_eq!(WORLDGEN_STATE_COUNT, 35723);
+        assert_eq!(remap_block_state_26_2_to_26_3(32366), None);
+        for internal in WORLDGEN_STATE_EXTENSION_BASE..WORLDGEN_STATE_COUNT as u32 {
+            let native = remap_worldgen_state_to_26_3(internal).expect("new state mapped");
+            assert!(remap_block_state_26_3_to_26_2(native).is_none());
+            assert_eq!(remap_26_3_state_to_worldgen(native), Some(internal));
+        }
+        assert_eq!(
+            remap_worldgen_state_to_26_3(WORLDGEN_STATE_COUNT as u32),
+            None
+        );
+        assert_eq!(remap_26_3_state_to_worldgen(0), Some(0));
+        assert_eq!(remap_worldgen_state_to_26_3(32365), Some(35722));
     }
 }

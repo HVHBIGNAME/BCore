@@ -418,6 +418,7 @@ enum Modifier {
     Biome,
     Predicate(BlockPredicate),
     Offset(IntProvider, IntProvider),
+    PositionOffset(IntProvider, IntProvider, IntProvider),
     Scan(Direction, BlockPredicate, BlockPredicate, i32),
     Surface(FeatureHeightmap, i32, i32),
     WaterDepth(i32),
@@ -455,6 +456,11 @@ impl Modifier {
             "random_offset" => Self::Offset(
                 IntProvider::parse(&value["xz_spread"])?.require_range(-16, 16)?,
                 IntProvider::parse(&value["y_spread"])?.require_range(-16, 16)?,
+            ),
+            "offset" => Self::PositionOffset(
+                IntProvider::parse(&value["x"])?.require_range(-16, 16)?,
+                IntProvider::parse(&value["y"])?.require_range(-16, 16)?,
+                IntProvider::parse(&value["z"])?.require_range(-16, 16)?,
             ),
             "environment_scan" => {
                 let direction = Direction::parse(&value["direction_of_search"])?;
@@ -703,6 +709,12 @@ impl Execution<'_> {
                     xz.sample_with(random, self.dispatcher)?,
                 ),
             )),
+            Modifier::PositionOffset(x, y, z) => {
+                let dx = x.sample_with(random, self.dispatcher)?;
+                let dy = y.sample_with(random, self.dispatcher)?;
+                let dz = z.sample_with(random, self.dispatcher)?;
+                Some(offset(pos, (dx, dy, dz)))
+            }
             Modifier::Scan(direction, target, allowed, steps) => scan(
                 world,
                 pos,

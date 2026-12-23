@@ -11,8 +11,8 @@ use std::io::{Cursor, Read};
 
 use bcore_core::varint::encode_varint;
 use bcore_registry::{
-    registry_id, registry_id_26_3, registry_key, remap_block_state_26_2_to_26_3,
-    remap_worldgen_biome_to_26_3, BIOME_COUNT_26_3, BLOCK_STATE_COUNT_26_3,
+    registry_id, registry_id_26_3, registry_key, remap_worldgen_biome_to_26_3,
+    remap_worldgen_state_to_26_3, BIOME_COUNT_26_3, BLOCK_STATE_COUNT_26_3,
 };
 use bcore_worldgen::generation::FeatureBlockEntity;
 use bcore_worldgen::lighting::ChunkLight;
@@ -174,7 +174,7 @@ pub fn encode_payload_26_3(column: &ChunkColumn, x: i32, z: i32) -> Vec<u8> {
         let wire_states: Vec<u32> = source_states
             .iter()
             .map(|&state| {
-                remap_block_state_26_2_to_26_3(state).expect("26.2 state has a 26.3 mapping")
+                remap_worldgen_state_to_26_3(state).expect("worldgen state has a 26.3 mapping")
             })
             .collect();
 
@@ -687,10 +687,7 @@ mod tests {
         assert_eq!(first.block_states.len(), SECTION_VOLUME);
         for (index, &wire) in first.block_states.iter().enumerate() {
             let source = (index % 300) as u32;
-            assert_eq!(
-                wire,
-                remap_block_state_26_2_to_26_3(source).expect("mapped")
-            );
+            assert_eq!(wire, remap_worldgen_state_to_26_3(source).expect("mapped"));
         }
         for (index, &wire) in first.biomes.iter().enumerate() {
             assert_eq!(

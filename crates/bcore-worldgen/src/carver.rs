@@ -133,7 +133,7 @@ fn replaceable(s: u32) -> bool {
         .get_or_init(|| {
             let catalog = crate::block_predicate::catalog();
             let members = &catalog.block_tags["minecraft:overworld_carver_replaceables"];
-            let mut flags = vec![false; bcore_registry::BLOCK_STATE_COUNT];
+            let mut flags = vec![false; bcore_registry::WORLDGEN_STATE_COUNT];
             for definition in catalog.blocks.values() {
                 if members.contains(&definition.first) {
                     flags

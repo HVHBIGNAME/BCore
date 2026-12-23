@@ -66,6 +66,17 @@
     }
   },
   "configured_feature": {
+    "minecraft:red_shrub": {
+      "config": {
+        "to_place": {
+          "state": {
+            "Name": "minecraft:red_shrub"
+          },
+          "type": "minecraft:simple_state_provider"
+        }
+      },
+      "type": "minecraft:simple_block"
+    },
     "minecraft:sculk_patch_deep_dark": {
       "config": {
         "features": [
@@ -123,9 +134,111 @@
   },
   "jar_sha256": "a362163eec5d1612d520772bc16e5b39c09e3b234fdc045f56bf544284ee8ae6",
   "minecraft": "26.3",
-  "placed_feature": {},
+  "placed_feature": {
+    "minecraft:brown_mushroom_dappled_forest": {
+      "feature": "minecraft:brown_mushroom",
+      "placement": [
+        {
+          "chance": 2,
+          "type": "minecraft:rarity_filter"
+        },
+        {
+          "type": "minecraft:in_square"
+        },
+        {
+          "heightmap": "MOTION_BLOCKING",
+          "type": "minecraft:heightmap"
+        },
+        {
+          "type": "minecraft:biome"
+        },
+        {
+          "count": 96,
+          "type": "minecraft:count"
+        },
+        {
+          "type": "minecraft:offset",
+          "x": {
+            "max": 7,
+            "min": -7,
+            "plateau": 0,
+            "type": "minecraft:trapezoid"
+          },
+          "y": {
+            "max": 3,
+            "min": -3,
+            "plateau": 0,
+            "type": "minecraft:trapezoid"
+          },
+          "z": {
+            "max": 7,
+            "min": -7,
+            "plateau": 0,
+            "type": "minecraft:trapezoid"
+          }
+        },
+        {
+          "predicate": {
+            "tag": "minecraft:air",
+            "type": "minecraft:matching_block_tag"
+          },
+          "type": "minecraft:block_predicate_filter"
+        }
+      ]
+    },
+    "minecraft:patch_red_shrub": {
+      "feature": "minecraft:red_shrub",
+      "placement": [
+        {
+          "type": "minecraft:in_square"
+        },
+        {
+          "heightmap": "WORLD_SURFACE_WG",
+          "type": "minecraft:heightmap"
+        },
+        {
+          "type": "minecraft:biome"
+        },
+        {
+          "count": 8,
+          "type": "minecraft:count"
+        },
+        {
+          "type": "minecraft:offset",
+          "x": {
+            "max": 7,
+            "min": -7,
+            "plateau": 0,
+            "type": "minecraft:trapezoid"
+          },
+          "y": {
+            "max": 3,
+            "min": -3,
+            "plateau": 0,
+            "type": "minecraft:trapezoid"
+          },
+          "z": {
+            "max": 7,
+            "min": -7,
+            "plateau": 0,
+            "type": "minecraft:trapezoid"
+          }
+        },
+        {
+          "predicate": {
+            "tag": "minecraft:air",
+            "type": "minecraft:matching_block_tag"
+          },
+          "type": "minecraft:block_predicate_filter"
+        }
+      ]
+    }
+  },
   "source": {
     "biome/minecraft:dappled_forest": "data/minecraft/worldgen/biome/dappled_forest.json",
-    "configured_feature/minecraft:sculk_patch_deep_dark": "data/minecraft/worldgen/feature/sculk_patch_deep_dark.json"
+    "configured_feature/minecraft:red_shrub": "data/minecraft/worldgen/feature/red_shrub.json",
+    "configured_feature/minecraft:sculk_patch_deep_dark": "data/minecraft/worldgen/feature/sculk_patch_deep_dark.json",
+    "placed_feature/minecraft:brown_mushroom_dappled_forest": "data/minecraft/worldgen/placed_feature/brown_mushroom_dappled_forest.json",
+    "placed_feature/minecraft:patch_red_shrub": "data/minecraft/worldgen/placed_feature/patch_red_shrub.json"
   }
 }

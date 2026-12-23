@@ -411,9 +411,11 @@ impl World {
                     .chunk_access(pos, ChunkStatus::Full)?
                     .is_none()
                 {
-                    self.inner
-                        .generation
-                        .admit_saved_chunks(vec![column.into_saved_data(pos)])?;
+                    self.inner.generation.admit_saved_chunks(vec![column
+                        .into_saved_data_with_worldgen(
+                            pos,
+                            self.inner.version == crate::chunk_store::ChunkStoreVersion::V26_3,
+                        )])?;
                 }
                 let chunk = self
                     .inner
@@ -464,7 +466,10 @@ impl World {
                 continue;
             }
             if let Some(column) = store.load(source.x, source.z)? {
-                saved.push(column.into_saved_data(source));
+                saved.push(column.into_saved_data_with_worldgen(
+                    source,
+                    self.inner.version == crate::chunk_store::ChunkStoreVersion::V26_3,
+                ));
             }
         }
         self.inner.generation.admit_saved_chunks(saved)?;

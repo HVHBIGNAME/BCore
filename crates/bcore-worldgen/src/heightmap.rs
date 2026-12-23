@@ -15,7 +15,33 @@ fn state_flags() -> &'static [u8] {
     FLAGS.get_or_init(|| {
         let data: serde_json::Value =
             crate::block_predicate::parse_catalog(DATA).expect("authenticated block predicates");
-        decode_state_flags(&data)
+        let mut flags = decode_state_flags(&data);
+        flags.resize(bcore_registry::WORLDGEN_STATE_COUNT, 0);
+        let catalog = crate::block_predicate::catalog();
+        for definition in catalog.blocks.values() {
+            if definition.first < bcore_registry::BLOCK_STATE_COUNT as u32 {
+                continue;
+            }
+            for state in definition.first..definition.first + definition.count {
+                let info = catalog.info(state).expect("extended heightmap state");
+                let mut value = 0u8;
+                if !info.is_air() {
+                    value |= NOT_AIR;
+                }
+                if info.blocks_motion() {
+                    value |= BLOCKS_MOTION;
+                }
+                if catalog
+                    .in_block_tag(state, "minecraft:supports_vegetation")
+                    .unwrap_or(false)
+                {
+                    value |= SUPPORTS_VEGETATION;
+                }
+                flags[state as usize] = value;
+            }
+        }
+        assert_eq!(flags.len(), bcore_registry::WORLDGEN_STATE_COUNT);
+        flags
     })
 }
 

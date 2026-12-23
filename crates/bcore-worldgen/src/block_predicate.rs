@@ -315,6 +315,7 @@ pub struct FeatureCatalog {
     pub documents: Value,
     pub blocks: BTreeMap<String, BlockDefinition>,
     pub block_tags: BTreeMap<String, BTreeSet<u32>>,
+    block_tags_26_3: BTreeMap<String, BTreeSet<u32>>,
     pub fluid_tags: BTreeMap<String, BTreeSet<u32>>,
     pub fluids: BTreeMap<String, u32>,
     state_info: Vec<StateInfo>,
@@ -326,7 +327,7 @@ pub struct FeatureCatalog {
 pub fn catalog() -> &'static FeatureCatalog {
     static CATALOG: OnceLock<FeatureCatalog> = OnceLock::new();
     CATALOG.get_or_init(|| {
-        FeatureCatalog::from_value(
+        let mut catalog = FeatureCatalog::from_value(
             parse_catalog(include_str!("../data/base_feature_catalog_26_2.json"))
                 .expect("authenticated feature catalog"),
         )
@@ -347,7 +348,11 @@ pub fn catalog() -> &'static FeatureCatalog {
             }
             Ok(catalog)
         })
-        .expect("consistent shared feature registries")
+        .expect("consistent shared feature registries");
+        catalog
+            .attach_extension_26_3()
+            .expect("consistent 26.3 state extension catalog");
+        catalog
     })
 }
 
@@ -412,6 +417,110 @@ impl FeatureCatalog {
         {
             return Err(invalid("feature state references an unknown fluid"));
         }
+        Ok(())
+    }
+
+    fn attach_extension_26_3(&mut self) -> FeatureResult<()> {
+        #[derive(Deserialize)]
+        struct Extension {
+            minecraft: String,
+            protocol: i32,
+            jar_sha256: String,
+            base: u32,
+            state_count: usize,
+            blocks: BTreeMap<String, BlockDefinition>,
+            state_info: Vec<[u32; 9]>,
+            block_tags: BTreeMap<String, Vec<u32>>,
+        }
+        let extension: Extension =
+            serde_json::from_str(include_str!("../data/feature_catalog_extension_26_3.json"))
+                .map_err(|e| invalid(format!("26.3 feature catalog extension: {e}")))?;
+        if extension.minecraft != bcore_registry::MC_VERSION_26_3
+            || extension.protocol != bcore_registry::PROTOCOL_VERSION_26_3
+            || extension.jar_sha256 != bcore_registry::SERVER_JAR_SHA256_26_3
+            || extension.base != bcore_registry::WORLDGEN_STATE_EXTENSION_BASE
+            || extension.state_count != bcore_registry::WORLDGEN_STATE_COUNT
+        {
+            return Err(invalid("26.3 feature catalog extension identity differs"));
+        }
+        if self.state_info.len() != bcore_registry::BLOCK_STATE_COUNT {
+            return Err(invalid("base feature state table length differs"));
+        }
+        for row in extension.state_info {
+            let [start, end, flags, fluid, fluid_amount, sturdy, attach, center, burn] = row;
+            if start as usize != self.state_info.len()
+                || end <= start
+                || end as usize > bcore_registry::WORLDGEN_STATE_COUNT
+            {
+                return Err(invalid("non-contiguous 26.3 state info extension"));
+            }
+            self.state_info.resize(
+                end as usize,
+                StateInfo {
+                    flags: flags as u8,
+                    fluid,
+                    fluid_amount: fluid_amount as u8,
+                    sturdy_faces: sturdy as u8,
+                    attachment_faces: attach as u8,
+                    center_faces: center as u8,
+                    flammable: burn != 0,
+                },
+            );
+        }
+        if self.state_info.len() != bcore_registry::WORLDGEN_STATE_COUNT {
+            return Err(invalid("incomplete 26.3 state info extension"));
+        }
+        let mut expected_first = bcore_registry::WORLDGEN_STATE_EXTENSION_BASE;
+        for (name, block) in &extension.blocks {
+            if block.first != expected_first
+                || block.count == 0
+                || block.first.checked_add(block.count) != Some(expected_first + block.count)
+                || !(block.first..block.first + block.count).contains(&block.default_state)
+                || block.first as usize >= bcore_registry::WORLDGEN_STATE_COUNT
+                || (block.first + block.count) as usize > bcore_registry::WORLDGEN_STATE_COUNT
+            {
+                return Err(invalid(format!("invalid 26.3 extension block {name}")));
+            }
+            let cardinality = block
+                .properties
+                .iter()
+                .try_fold(1u32, |count, (_, values)| {
+                    count.checked_mul(u32::try_from(values.len()).ok()?)
+                })
+                .ok_or_else(|| invalid(format!("extension block property overflow {name}")))?;
+            if cardinality != block.count {
+                return Err(invalid(format!("extension block property count {name}")));
+            }
+            expected_first += block.count;
+            if self.blocks.contains_key(name) {
+                return Err(invalid(format!("duplicate extension block {name}")));
+            }
+            self.block_ids.insert(name.clone(), block.first);
+        }
+        if expected_first as usize != bcore_registry::WORLDGEN_STATE_COUNT {
+            return Err(invalid(
+                "extension block ranges do not cover 26.3 state tail",
+            ));
+        }
+        self.blocks.extend(extension.blocks);
+        self.block_starts = self
+            .blocks
+            .iter()
+            .map(|(name, block)| (block.first, name.clone()))
+            .collect();
+        self.block_starts.sort_unstable();
+        self.block_tags_26_3 = extension
+            .block_tags
+            .into_iter()
+            .map(|(tag, ids)| {
+                let len = ids.len();
+                let set: BTreeSet<u32> = ids.into_iter().collect();
+                if set.len() != len {
+                    panic!("duplicate block tag entry in 26.3 extension: {tag}");
+                }
+                (tag, set)
+            })
+            .collect();
         Ok(())
     }
 
@@ -501,6 +610,7 @@ impl FeatureCatalog {
             blocks,
             fluids,
             block_tags,
+            block_tags_26_3: BTreeMap::new(),
             fluid_tags,
             state_info,
             block_starts,
@@ -600,8 +710,12 @@ impl FeatureCatalog {
     }
 
     pub fn in_block_tag(&self, state: u32, tag: &str) -> FeatureResult<bool> {
-        let members = self
-            .block_tags
+        let tags = if feature_version_26_3() {
+            &self.block_tags_26_3
+        } else {
+            &self.block_tags
+        };
+        let members = tags
             .get(qualified(tag).as_ref())
             .ok_or_else(|| missing(format!("block tag {tag}")))?;
         Ok(members.contains(&self.block(state)?.1.first))
@@ -662,7 +776,12 @@ impl FeatureCatalog {
     }
 
     pub fn block_holder_set(&self, value: &Value) -> FeatureResult<BTreeSet<u32>> {
-        holder_set(value, &self.block_ids, &self.block_tags)
+        let tags = if feature_version_26_3() {
+            &self.block_tags_26_3
+        } else {
+            &self.block_tags
+        };
+        holder_set(value, &self.block_ids, tags)
     }
 
     pub fn fluid_holder_set(&self, value: &Value) -> FeatureResult<BTreeSet<u32>> {
@@ -1256,6 +1375,7 @@ pub(crate) fn missing(message: impl Into<String>) -> FeatureError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::block;
 
     #[test]
     fn staged_26_3_dappled_forest_biome_features_activate_only_in_26_3_context() {
@@ -1275,6 +1395,76 @@ mod tests {
         assert!(catalog()
             .biome_has_feature(biome, "minecraft:ore_copper")
             .is_err());
+    }
+
+    #[test]
+    fn staged_26_3_state_extension_resolves_new_blocks_and_tags() {
+        let log = catalog()
+            .state(&serde_json::json!({
+                "Name": "minecraft:poplar_log",
+                "Properties": { "axis": "z" }
+            }))
+            .unwrap();
+        assert!(log >= bcore_registry::WORLDGEN_STATE_EXTENSION_BASE);
+        let (name, definition) = catalog().block(log).unwrap();
+        assert_eq!(name, "minecraft:poplar_log");
+        assert_eq!(definition.property(log, "axis"), Some("z"));
+        assert_eq!(definition.class, "RotatedPillarBlock");
+        let leaves = catalog()
+            .state(&serde_json::json!({
+                "Name": "minecraft:orange_poplar_leaves",
+                "Properties": {
+                    "distance": "7",
+                    "persistent": "false",
+                    "waterlogged": "false"
+                }
+            }))
+            .unwrap();
+        assert!(leaves >= bcore_registry::WORLDGEN_STATE_EXTENSION_BASE);
+        assert!(catalog().info(leaves).unwrap().blocks_motion());
+        assert!(with_feature_version_26_3(true, || catalog()
+            .in_block_tag(leaves, "minecraft:leaves")
+            .unwrap()));
+        assert!(!catalog().in_block_tag(leaves, "minecraft:leaves").unwrap());
+        let shrub = catalog()
+            .state(&serde_json::json!({ "Name": "minecraft:red_shrub" }))
+            .unwrap();
+        let (name, shrub_def) = catalog().block(shrub).unwrap();
+        assert_eq!(name, "minecraft:red_shrub");
+        assert_eq!(shrub_def.support.len(), 7);
+        assert!(shrub_def.supports(block::GRASS_BLOCK));
+        assert!(catalog()
+            .state(&serde_json::json!({ "Name": "minecraft:shelf_mushroom" }))
+            .is_ok());
+    }
+
+    #[test]
+    fn staged_26_3_red_shrub_and_dappled_mushroom_programs_parse() {
+        let (shrub, mushroom) = with_feature_version_26_3(true, || {
+            (
+                crate::placement::PlacementProgram::parse(
+                    catalog().placed("patch_red_shrub").unwrap(),
+                ),
+                crate::placement::PlacementProgram::parse(
+                    catalog().placed("brown_mushroom_dappled_forest").unwrap(),
+                ),
+            )
+        });
+        let shrub = shrub.expect("26.3 red shrub program");
+        assert!(shrub
+            .configured_name
+            .as_deref()
+            .is_some_and(|name| name.ends_with("red_shrub")));
+        let state = catalog()
+            .state(&shrub.configured["config"]["to_place"]["state"])
+            .unwrap();
+        assert!(state >= bcore_registry::WORLDGEN_STATE_EXTENSION_BASE);
+        assert_eq!(catalog().block(state).unwrap().0, "minecraft:red_shrub");
+        let mushroom = mushroom.expect("26.3 dappled mushroom program");
+        assert!(mushroom
+            .configured_name
+            .as_deref()
+            .is_some_and(|name| name.ends_with("brown_mushroom")));
     }
 
     #[test]

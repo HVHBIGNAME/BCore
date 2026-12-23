@@ -82,8 +82,8 @@ pub(crate) fn postprocess_on_write(
     (x, y, z): (i32, i32, i32),
 ) -> Option<(i32, i32, i32)> {
     assert!(
-        (state as usize) < bcore_registry::BLOCK_STATE_COUNT,
-        "block state outside the shared target registry"
+        (state as usize) < bcore_registry::WORLDGEN_STATE_COUNT,
+        "block state outside the extended target registry"
     );
     match state {
         block::BROWN_MUSHROOM | block::RED_MUSHROOM => Some((x, y, z)),

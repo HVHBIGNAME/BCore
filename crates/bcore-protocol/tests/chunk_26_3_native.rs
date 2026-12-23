@@ -55,6 +55,64 @@ fn native_26_3_captured_chunks_decode_with_the_staged_wire_codec() {
 }
 
 #[test]
+fn staged_26_3_extension_states_round_trip_wire_and_bcc() {
+    use bcore_protocol::chunk::ChunkColumn;
+    use bcore_protocol::chunk_26_3::encode_payload_26_3;
+
+    let catalog = bcore_worldgen::block_predicate::catalog();
+    let log = catalog
+        .state(&serde_json::json!({
+            "Name": "minecraft:poplar_log",
+            "Properties": { "axis": "y" }
+        }))
+        .unwrap();
+    let leaves = catalog
+        .state(&serde_json::json!({
+            "Name": "minecraft:red_poplar_leaves",
+            "Properties": {
+                "distance": "7",
+                "persistent": "false",
+                "waterlogged": "false"
+            }
+        }))
+        .unwrap();
+    assert!(log >= bcore_registry::WORLDGEN_STATE_EXTENSION_BASE);
+    assert!(leaves >= bcore_registry::WORLDGEN_STATE_EXTENSION_BASE);
+    let mut states = vec![0u32; 16 * 16 * 384];
+    states[0] = log;
+    states[1] = leaves;
+    let dappled = bcore_worldgen::biome::id("dappled_forest").unwrap();
+    let mut biomes = vec![bcore_registry::biome::PLAINS; 24 * 64];
+    biomes[0] = dappled;
+    let column = ChunkColumn::from_parts(states, biomes);
+    let payload = encode_payload_26_3(&column, 0, 0);
+    let decoded = decode_payload_26_3(&payload).expect("26.3 extension payload");
+    assert_eq!(
+        decoded.sections[0].block_states[0],
+        bcore_registry::remap_worldgen_state_to_26_3(log).unwrap()
+    );
+    assert_eq!(
+        decoded.sections[0].block_states[1],
+        bcore_registry::remap_worldgen_state_to_26_3(leaves).unwrap()
+    );
+    assert_eq!(
+        decoded.sections[0].biomes[0],
+        bcore_registry::remap_worldgen_biome_to_26_3(dappled).unwrap()
+    );
+
+    let dir = temp_dir("extension");
+    let store = ChunkStore::at_26_3(&dir);
+    store.prepare_world(SEED).expect("fresh extension world");
+    store.save(0, 0, &column).expect("save extension states");
+    let loaded = store.load(0, 0).expect("load extension").unwrap();
+    assert_eq!(loaded.states(), column.states());
+    assert_eq!(loaded.biomes()[0], dappled);
+    assert_eq!(loaded.states()[0], log);
+    assert_eq!(loaded.states()[1], leaves);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn native_26_3_captured_chunk_biomes_match_staged_worldgen() {
     use bcore_registry::remap_worldgen_biome_to_26_3;
 

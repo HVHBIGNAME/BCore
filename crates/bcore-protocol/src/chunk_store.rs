@@ -72,11 +72,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use bcore_registry::{
-    remap_biome_26_3_to_worldgen, remap_block_state_26_2_to_26_3, remap_block_state_26_3_to_26_2,
+    remap_26_3_state_to_worldgen, remap_biome_26_3_to_worldgen, remap_block_state_26_2_to_26_3,
     remap_state_range_26_2_to_26_3, remap_state_range_26_3_to_26_2, remap_worldgen_biome_to_26_3,
-    BIOME_COUNT, BIOME_COUNT_26_3, BLOCK_STATE_COUNT, BLOCK_STATE_COUNT_26_3, DATA_VERSION,
-    DATA_VERSION_26_3, MC_VERSION, MC_VERSION_26_3, PROTOCOL_VERSION, PROTOCOL_VERSION_26_3,
-    REGISTRY_FINGERPRINT, REGISTRY_FINGERPRINT_26_3,
+    remap_worldgen_state_to_26_3, BIOME_COUNT, BIOME_COUNT_26_3, BLOCK_STATE_COUNT,
+    BLOCK_STATE_COUNT_26_3, DATA_VERSION, DATA_VERSION_26_3, MC_VERSION, MC_VERSION_26_3,
+    PROTOCOL_VERSION, PROTOCOL_VERSION_26_3, REGISTRY_FINGERPRINT, REGISTRY_FINGERPRINT_26_3,
+    WORLDGEN_BIOME_COUNT, WORLDGEN_STATE_COUNT,
 };
 use serde::{Deserialize, Serialize};
 
@@ -519,8 +520,22 @@ impl ChunkStore {
         // A direct save must not replace an unreadable or foreign existing file.
         self.load(x, z)?;
         for (registry, ids, count) in [
-            ("block_state", column.states(), BLOCK_STATE_COUNT as usize),
-            ("biome", column.biomes(), BIOME_COUNT as usize),
+            (
+                "block_state",
+                column.states(),
+                match self.version {
+                    ChunkStoreVersion::V26_2 => BLOCK_STATE_COUNT,
+                    ChunkStoreVersion::V26_3 => WORLDGEN_STATE_COUNT,
+                },
+            ),
+            (
+                "biome",
+                column.biomes(),
+                match self.version {
+                    ChunkStoreVersion::V26_2 => BIOME_COUNT,
+                    ChunkStoreVersion::V26_3 => WORLDGEN_BIOME_COUNT,
+                },
+            ),
         ] {
             if let Some(&id) = ids.iter().find(|&&id| id as usize >= count) {
                 return Err(ChunkStoreError::InvalidRegistryId { registry, id });
@@ -646,12 +661,10 @@ pub fn encode_chunk_version(
                 .states()
                 .iter()
                 .map(|&state| {
-                    remap_block_state_26_2_to_26_3(state).ok_or(
-                        ChunkStoreError::UnmappedRegistryId {
-                            registry: "block_state",
-                            id: state,
-                        },
-                    )
+                    remap_worldgen_state_to_26_3(state).ok_or(ChunkStoreError::UnmappedRegistryId {
+                        registry: "block_state",
+                        id: state,
+                    })
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             mapped_biomes = column
@@ -893,7 +906,7 @@ pub fn encode_chunk_version(
         let (kind, target) = match request.target {
             TickTarget::Block(state) => {
                 let stored = if version == ChunkStoreVersion::V26_3 {
-                    remap_block_state_26_2_to_26_3(state).ok_or(
+                    remap_worldgen_state_to_26_3(state).ok_or(
                         ChunkStoreError::UnmappedRegistryId {
                             registry: "block_state",
                             id: state,
@@ -1116,7 +1129,7 @@ pub fn decode_chunk_at_version(
             });
         }
         let internal = if version == ChunkStoreVersion::V26_3 {
-            remap_block_state_26_3_to_26_2(id).ok_or(ChunkStoreError::UnmappedRegistryId {
+            remap_26_3_state_to_worldgen(id).ok_or(ChunkStoreError::UnmappedRegistryId {
                 registry: "block_state",
                 id,
             })?
@@ -1354,7 +1367,7 @@ pub fn decode_chunk_at_version(
             let target = match (kind, cur.u32()?) {
                 (1, state) => {
                     let internal = if version == ChunkStoreVersion::V26_3 {
-                        remap_block_state_26_3_to_26_2(state).ok_or(
+                        remap_26_3_state_to_worldgen(state).ok_or(
                             ChunkStoreError::UnmappedRegistryId {
                                 registry: "block_state",
                                 id: state,
@@ -1473,6 +1486,7 @@ pub fn decode_chunk_at_version(
 mod tests {
     use super::*;
     use crate::chunk::block_state;
+    use bcore_registry::remap_block_state_26_2_to_26_3;
 
     fn temp_dir(tag: &str) -> PathBuf {
         let mut dir = std::env::temp_dir();

@@ -20,6 +20,8 @@ type LocalPos = (usize, i32, usize);
 /// snapshot. It carries no generation claims, WG maps or world registration.
 pub struct SavedChunkData {
     pub pos: ChunkPos,
+    /// Admit the extended 26.3 worldgen state/biome space (new 26.3 blocks).
+    pub worldgen_26_3: bool,
     pub states: Vec<u32>,
     pub biomes: Vec<u32>,
     pub block_entities: BTreeMap<LocalPos, BlockEntity>,
@@ -40,16 +42,21 @@ impl SavedChunkData {
             pos: self.pos,
             detail: detail.to_owned(),
         };
+        let (state_count, biome_count) = if self.worldgen_26_3 {
+            (
+                bcore_registry::WORLDGEN_STATE_COUNT,
+                bcore_registry::WORLDGEN_BIOME_COUNT,
+            )
+        } else {
+            (
+                bcore_registry::BLOCK_STATE_COUNT,
+                bcore_registry::BIOME_COUNT,
+            )
+        };
         if self.states.len() != WORLD_HEIGHT as usize * 256
             || self.biomes.len() != WORLD_HEIGHT as usize * 4
-            || self
-                .states
-                .iter()
-                .any(|&id| id as usize >= bcore_registry::BLOCK_STATE_COUNT)
-            || self
-                .biomes
-                .iter()
-                .any(|&id| id as usize >= bcore_registry::BIOME_COUNT)
+            || self.states.iter().any(|&id| id as usize >= state_count)
+            || self.biomes.iter().any(|&id| id as usize >= biome_count)
         {
             return Err(invalid("column geometry or registry IDs"));
         }

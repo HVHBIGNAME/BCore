@@ -339,3 +339,36 @@ the new 26.3 block states are admitted into the internal worldgen state space;
 the 26.3 sorter now reports them as missing feature streams instead of silently
 omitting the biome. Native 26.3 biome cells and all existing `chunk_26_3_native`
 checks still pass.
+
+
+### 26.3 extended state space and dappled forest content
+
+- Captured the native 26.3 state/block/tag catalog with a reflection probe
+  (`scripts/migration-26.3/FeatureCatalogReference.java` +
+  `run_feature_catalog_reference.py`): 35,723 states, 1,286 blocks, 300 block
+  tags, 67 biome IDs. The probe output is retained in `target/feature-catalog-26_3.json`
+  on the InstaBox workspace.
+- Added the extended worldgen-internal state space:
+  `WORLDGEN_STATE_EXTENSION_BASE = 32366`, `WORLDGEN_STATE_COUNT = 35723`,
+  `WORLDGEN_BIOME_COUNT = 67`. New 26.3 states are assigned a synthetic internal
+  tail and mapped one-to-one to authenticated 26.3 IDs
+  (`state-extension-26_3.json`, `remap_worldgen_state_to_26_3` /
+  `remap_26_3_state_to_worldgen`). The historical 26.2 state/biome tables remain
+  unchanged and the legacy boundary functions still reject 26.3-only IDs.
+- Added the 26.3 feature catalog extension: all 90 new blocks, state flags/fluid/
+  shape metadata, block tags and synthetic block IDs are attached to the shared
+  feature catalog (`feature_catalog_extension_26_3.json`). Heightmap/runtime
+  predicates and the 26.3 wire/BCC paths now handle the extended state space.
+- Normalized and enabled the first new 26.3 feature contracts:
+  `red_shrub` + `patch_red_shrub` and `brown_mushroom_dappled_forest`, with the
+  new 26.3 `offset` (x/y/z) placement modifier. These bind to synthetic
+  `minecraft:red_shrub` states and are available only inside the 26.3 context.
+- Tests now cover extension state resolution/tags/support (`poplar_log`,
+  `poplar_leaves`, `red_shrub`, `shelf_mushroom`), wire round-trip of extension
+  states and `dappled_forest` biome through the 26.3 chunk codec, and BCC
+  save/load round-trip. `bcore-worldgen` full release suite, `chunk_26_3_native`
+  (4 tests) and `saved_admission` (13 tests) all pass.
+- Poplar tree placement (`poplar_trunk_placer`, `poplar_foliage_placer`,
+  `shelf_mushroom` decorator) and the 26.3 cave carver are still staged work;
+  their block states are now representable end-to-end, but the new tree/carver
+  algorithms are not yet implemented.

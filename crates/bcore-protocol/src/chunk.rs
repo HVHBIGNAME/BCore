@@ -74,6 +74,7 @@ pub const WATER_SURFACE_Y: i32 = SEA_LEVEL - 1;
 
 pub use bcore_registry::block_state;
 pub use bcore_registry::{biome, BIOME_COUNT, BLOCK_STATE_COUNT};
+use bcore_registry::{WORLDGEN_BIOME_COUNT, WORLDGEN_STATE_COUNT};
 
 /// `minecraft:plains` — kept for compatibility with the flat-world path.
 pub const BIOME_PLAINS: u32 = biome::PLAINS;
@@ -238,7 +239,7 @@ pub(crate) fn state_flags() -> &'static [u8] {
     FLAGS.get_or_init(|| {
         let catalog = bcore_worldgen::block_predicate::catalog();
         let empty_fluid = catalog.fluids["minecraft:empty"];
-        bcore_registry::vanilla()
+        let mut flags: Vec<u8> = bcore_registry::vanilla()
             .states
             .iter()
             .map(|state| {
@@ -255,7 +256,22 @@ pub(crate) fn state_flags() -> &'static [u8] {
                     | (u8::from(info.blocks_motion() || fluid) * STATE_MOTION_BLOCKING)
                     | (u8::from(definition.class.ends_with("LeavesBlock")) * STATE_LEAVES)
             })
-            .collect()
+            .collect();
+        for state in BLOCK_STATE_COUNT as u32..WORLDGEN_STATE_COUNT as u32 {
+            let (_, definition) = catalog.block(state).expect("26.3 extension block identity");
+            let info = catalog
+                .info(state)
+                .expect("26.3 extension block predicates");
+            let fluid = info.fluid != empty_fluid;
+            flags.push(
+                (u8::from(!info.is_air()) * STATE_NOT_AIR)
+                    | (u8::from(!info.is_air() && fluid) * STATE_FLUID)
+                    | (u8::from(info.blocks_motion() || fluid) * STATE_MOTION_BLOCKING)
+                    | (u8::from(definition.class.ends_with("LeavesBlock")) * STATE_LEAVES),
+            );
+        }
+        assert_eq!(flags.len(), WORLDGEN_STATE_COUNT);
+        flags
     })
 }
 
@@ -372,8 +388,18 @@ impl ChunkColumn {
         self,
         pos: bcore_core::ChunkPos,
     ) -> bcore_worldgen::generation::SavedChunkData {
+        self.into_saved_data_with_worldgen(pos, false)
+    }
+
+    /// Transfer a decoded 26.3 storage snapshot with the extended state/biome space.
+    pub fn into_saved_data_with_worldgen(
+        self,
+        pos: bcore_core::ChunkPos,
+        worldgen_26_3: bool,
+    ) -> bcore_worldgen::generation::SavedChunkData {
         bcore_worldgen::generation::SavedChunkData {
             pos,
+            worldgen_26_3,
             states: self.states,
             biomes: self.biomes,
             block_entities: self.block_entities,
@@ -437,11 +463,15 @@ impl ChunkColumn {
             "biome count must be one full column"
         );
         assert!(
-            states.iter().all(|&id| (id as usize) < BLOCK_STATE_COUNT),
+            states
+                .iter()
+                .all(|&id| (id as usize) < WORLDGEN_STATE_COUNT),
             "registered column block states"
         );
         assert!(
-            biomes.iter().all(|&id| (id as usize) < BIOME_COUNT),
+            biomes
+                .iter()
+                .all(|&id| (id as usize) < WORLDGEN_BIOME_COUNT),
             "registered column biomes"
         );
         Self {

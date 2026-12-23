@@ -245,6 +245,7 @@ fn saved_admission_resolves_retained_full_accessibility_and_cancels_queued_conve
         .iter()
         .map(|&pos| crate::generation::SavedChunkData {
             pos,
+            worldgen_26_3: false,
             states: vec![block::AIR; crate::WORLD_HEIGHT as usize * 256],
             biomes: vec![0; crate::WORLD_HEIGHT as usize * 4],
             block_entities: Default::default(),
