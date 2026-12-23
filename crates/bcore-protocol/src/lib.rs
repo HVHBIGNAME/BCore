@@ -18,6 +18,7 @@ pub mod nbt;
 pub mod packet;
 pub mod protocol;
 pub mod protocol_26_3;
+pub mod protocol_stream;
 pub mod scoreboard;
 pub mod selector;
 pub mod server;

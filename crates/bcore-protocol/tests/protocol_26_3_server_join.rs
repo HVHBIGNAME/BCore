@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use bcore_protocol::chunk_26_3::decode_payload_26_3;
 use bcore_protocol::chunk_store::{ChunkStore, ChunkStoreVersion};
-use bcore_protocol::packet::{read_frame, read_varint, write_packet};
+use bcore_protocol::packet::{read_frame, read_varint, write_packet, write_string};
 use bcore_protocol::protocol::{Packet, ProtocolVersion};
 use bcore_protocol::protocol_26_3 as p;
 use bcore_protocol::server;
@@ -33,6 +33,21 @@ fn send(stream: &mut TcpStream, id: i32, payload: &[u8]) {
     let mut frame = Vec::new();
     write_packet(&mut frame, id, payload);
     stream.write_all(&frame).unwrap();
+}
+
+fn drain_for(stream: &mut TcpStream, duration: Duration) {
+    stream
+        .set_read_timeout(Some(Duration::from_millis(50)))
+        .unwrap();
+    let deadline = Instant::now() + duration;
+    while Instant::now() < deadline {
+        if read_frame(stream).is_err() {
+            break;
+        }
+    }
+    stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
 }
 
 #[test]
@@ -135,6 +150,8 @@ fn live_26_3_server_accepts_777_and_streams_26_3_chunks() {
                 saw_batch_finished = true;
             }
             x if x == Packet::PlaySetChunkCacheCenter.id(ProtocolVersion::V26_3)
+                || x == Packet::PlaySystemChat.id(ProtocolVersion::V26_3)
+                || x == Packet::PlayPlayerChat.id(ProtocolVersion::V26_3)
                 || x == Packet::PlaySetTime.id(ProtocolVersion::V26_3)
                 || x == Packet::PlaySetHealth.id(ProtocolVersion::V26_3)
                 || x == Packet::PlayCommands.id(ProtocolVersion::V26_3)
@@ -146,6 +163,53 @@ fn live_26_3_server_accepts_777_and_streams_26_3_chunks() {
     }
     assert!(saw_batch_start);
     assert!(chunks > 0);
+    assert_eq!(state.player_count(), 1);
+    assert!(state
+        .player_names()
+        .iter()
+        .any(|name| name == "NativeServer"));
+
+    // Drain the initial join/welcome traffic before exercising shared chat/commands.
+    drain_for(&mut stream, Duration::from_millis(250));
+
+    let mut chat_payload = Vec::new();
+    write_string("hello 26.3", &mut chat_payload);
+    send(
+        &mut stream,
+        Packet::PlayChat.id(ProtocolVersion::V26_3),
+        &chat_payload,
+    );
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        assert!(Instant::now() < deadline, "player_chat reply timeout");
+        let (id, _) = read_frame(&mut stream).unwrap();
+        if id == Packet::PlayPlayerChat.id(ProtocolVersion::V26_3) {
+            break;
+        }
+    }
+
+    drain_for(&mut stream, Duration::from_millis(250));
+    let mut command_payload = Vec::new();
+    write_string("list", &mut command_payload);
+    send(
+        &mut stream,
+        Packet::PlayChatCommand.id(ProtocolVersion::V26_3),
+        &command_payload,
+    );
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut list_reply = false;
+    while !list_reply {
+        assert!(Instant::now() < deadline, "command reply timeout");
+        let (id, data) = read_frame(&mut stream).unwrap();
+        if id == Packet::PlaySystemChat.id(ProtocolVersion::V26_3)
+            && data
+                .windows(b"NativeServer".len())
+                .any(|w| w == b"NativeServer")
+        {
+            list_reply = true;
+        }
+    }
+
     drop(stream);
     state.request_shutdown();
     worker.join().unwrap();

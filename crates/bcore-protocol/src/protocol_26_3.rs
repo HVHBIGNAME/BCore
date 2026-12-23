@@ -674,6 +674,93 @@ pub fn encode_chunk_batch_finished(batch_size: i32) -> Vec<u8> {
     frame
 }
 
+fn packet_for_id(version: ProtocolVersion, direction: Direction, id: i32) -> Option<Packet> {
+    Packet::ALL.iter().copied().find(|packet| {
+        packet.state() == PacketState::Play
+            && packet.direction() == direction
+            && packet.optional_id(version) == Some(id)
+    })
+}
+
+fn map_play_id(
+    from: ProtocolVersion,
+    to: ProtocolVersion,
+    direction: Direction,
+    id: i32,
+) -> Option<(Option<Packet>, i32)> {
+    let packet = packet_for_id(from, direction, id);
+    let target = packet
+        .and_then(|packet| packet.optional_id(to))
+        .or_else(|| {
+            let name = from.catalog().name(PacketState::Play, direction, id)?;
+            to.catalog().id(PacketState::Play, direction, name)
+        })?;
+    Some((packet, target))
+}
+
+fn remap_block_update_payload_26_3(payload: &[u8]) -> Option<Vec<u8>> {
+    if payload.len() < 9 {
+        return None;
+    }
+    let mut cur = Cursor::new(payload);
+    let mut position = [0u8; 8];
+    cur.read_exact(&mut position).ok()?;
+    let state = read_varint(&mut cur).ok()?;
+    if state < 0 || cur.position() as usize != payload.len() {
+        return None;
+    }
+    let mapped = bcore_registry::remap_block_state_26_2_to_26_3(state as u32)?;
+    let mut out = Vec::with_capacity(payload.len());
+    out.extend_from_slice(&position);
+    encode_varint(mapped as i32, &mut out);
+    Some(out)
+}
+
+/// Translate one outbound play packet encoded with 26.2 IDs/payloads into its
+/// 26.3 form. Payload layouts are identical except block state IDs in
+/// `block_update`, which are remapped through the authenticated state table.
+pub fn translate_outbound_play_packet_26_2_to_26_3(
+    id_26_2: i32,
+    payload: &[u8],
+) -> Option<(i32, Vec<u8>)> {
+    let (packet, target) = map_play_id(
+        ProtocolVersion::V26_2,
+        PROTOCOL_26_3,
+        Direction::Clientbound,
+        id_26_2,
+    )?;
+    let payload = if packet == Some(Packet::PlayBlockUpdate) {
+        remap_block_update_payload_26_3(payload)?
+    } else {
+        payload.to_vec()
+    };
+    Some((target, payload))
+}
+
+/// Translate one inbound 26.3 play packet into the 26.2 internal handler form.
+/// The 26.3 `accept_teleportation` carries position and rotation; the internal
+/// 26.2 handler accepts only the leading teleport id.
+pub fn translate_inbound_play_packet_26_3_to_26_2(
+    id_26_3: i32,
+    payload: &[u8],
+) -> Option<(i32, Vec<u8>)> {
+    let (packet, target) = map_play_id(
+        PROTOCOL_26_3,
+        ProtocolVersion::V26_2,
+        Direction::Serverbound,
+        id_26_3,
+    )?;
+    let payload = if packet == Some(Packet::PlayAcceptTeleportation) {
+        let accept = decode_accept_teleportation(payload).ok()?;
+        let mut out = Vec::new();
+        encode_varint(accept.teleport_id, &mut out);
+        out
+    } else {
+        payload.to_vec()
+    };
+    Some((target, payload))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -771,6 +858,57 @@ mod tests {
         assert_eq!(decoded_payload, payload);
         // The legacy 26.2 form carried only the teleport id and must fail closed.
         assert!(decode_accept_teleportation(&[0x01]).is_err());
+    }
+
+    #[test]
+    fn shared_play_translation_maps_ids_and_schema_edge_cases() {
+        let chunk = &play_frames()[28].1;
+        let (id, payload) = translate_outbound_play_packet_26_2_to_26_3(45, chunk).unwrap();
+        assert_eq!(id, 46);
+        assert_eq!(payload, *chunk);
+        for (old_id, new_id) in [
+            (121, 124),
+            (65, 66),
+            (33, 33),
+            (104, 106),
+            (113, 115),
+            (64, 65),
+            (70, 71),
+            (16, 16),
+            (1, 1),
+            (99, 101),
+            (102, 104),
+            (125, 128),
+        ] {
+            let (id, payload) =
+                translate_outbound_play_packet_26_2_to_26_3(old_id, &[0xaa]).unwrap();
+            assert_eq!(id, new_id, "26.2 packet {old_id}");
+            assert_eq!(payload, vec![0xaa]);
+        }
+        assert_eq!(translate_outbound_play_packet_26_2_to_26_3(9999, &[]), None);
+
+        let state = bcore_registry::block_state::STONE;
+        let mut block_update = vec![0u8; 8];
+        encode_varint(state as i32, &mut block_update);
+        let (id, remapped) = translate_outbound_play_packet_26_2_to_26_3(8, &block_update).unwrap();
+        assert_eq!(id, 8);
+        let mapped = bcore_registry::remap_block_state_26_2_to_26_3(state).unwrap();
+        let mut expected = vec![0u8; 8];
+        encode_varint(mapped as i32, &mut expected);
+        assert_eq!(remapped, expected);
+
+        let position = decode_player_position(&play_frames()[9].1).unwrap();
+        let accept = encode_accept_teleportation_payload(&position.accept_teleportation());
+        let (id, legacy) = translate_inbound_play_packet_26_3_to_26_2(0, &accept).unwrap();
+        assert_eq!(id, 0);
+        let mut cur = Cursor::new(legacy.as_slice());
+        assert_eq!(read_varint(&mut cur).unwrap(), 1);
+        assert_eq!(cur.position() as usize, legacy.len());
+
+        let (id, payload) = translate_inbound_play_packet_26_3_to_26_2(30, &[1, 2, 3]).unwrap();
+        assert_eq!(id, 30);
+        assert_eq!(payload, vec![1, 2, 3]);
+        assert_eq!(translate_inbound_play_packet_26_3_to_26_2(9999, &[]), None);
     }
 
     #[test]

@@ -56,7 +56,7 @@
     "player_position_native_byte_parity": true,
     "accept_teleportation_26_3_six_field_schema": true,
     "native_tcp_roundtrip_test": "crates/bcore-protocol/tests/protocol_26_3_roundtrip.rs",
-    "bcore_protocol_tests": "217 lib passed + native 26.3 TCP join + 9 native 26.3 chunk decode + fresh 26.3 world streaming passed (InstaBox bcore-tests, release locked)",
+    "bcore_protocol_tests": "218 lib passed + native 26.3 TCP join + 9 native 26.3 chunk decode + fresh 26.3 world streaming + live shared chat/commands passed (full workspace 0 failed)",
     "chunk_wire_codec": "crates/bcore-protocol/src/chunk_26_3.rs",
     "chunk_direct_block_bits": 16,
     "chunk_direct_biome_bits": 7,
@@ -66,9 +66,9 @@
   },
   "active_runtime": "26.2 / protocol 776 / data 4903",
   "remaining_gates": [
-    "Port shared 26.3 gameplay/chat/entities and remaining packet schema changes; keep 26.2 as default until parity",
-    "Complete 26.3 worldgen density/base_amplitude normalization parity on the separate 26.3 world path",
-    "Expand live 26.3 integration beyond staged join/chunk streaming to shared presence/chat/commands and restart checks",
+    "Complete 26.3 worldgen density/base_amplitude normalization parity and switch default protocol/world to 26.3",
+    "Remap remaining item/component/entity state codecs used by creative inventory and gameplay to 26.3",
+    "Expand live 26.3 integration across all shared gameplay paths and restart checks",
     "Re-run full workspace, native reference and Python/migration suites after each activation slice"
   ],
   "runtime_path": {
@@ -84,6 +84,7 @@
     "bcc_identity": "26.3 data 5023 / protocol 777 / 26.3 registry fingerprint",
     "rejects_26_2_worlds": true,
     "world_wire_encoding": "generated 26.2 ChunkColumn mapped to 26.3 via authenticated state/biome mapping; 26.3 chunk payload cached",
-    "scope": "staged separate path; shared gameplay/chat/entities and full 26.3 worldgen parity remain pending"
+    "scope": "staged separate path; 26.3 worldgen parity and some state/item codec mappings remain pending",
+    "shared_logic": "join_26_3 registers in SharedServer and uses shared send_join_state/stream_initial_chunks/play_loop through protocol_stream::Stream26_3; presence, chat, commands, broadcasts and block_update state remap validated"
   }
 }

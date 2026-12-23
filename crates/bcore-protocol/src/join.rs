@@ -32,6 +32,7 @@ use crate::nbt::Component;
 use crate::packet::{
     read_frame, read_string, read_varint, write_packet, write_string, PacketError,
 };
+use crate::protocol_stream::GameStream;
 use crate::shared::{PlayerHandle, SharedServer};
 use crate::world::{
     PlayerView, CB_CHUNK_BATCH_FINISHED, CB_CHUNK_BATCH_START, CB_MAP_CHUNK, CB_PING_RESPONSE,
@@ -216,8 +217,8 @@ pub fn run_login_and_join(
 /// Send the chat/command/gameplay state a joining player needs: the command
 /// tree, full health, the time of day, the abilities for its gamemode, and the
 /// tab list (a `player_info` add-player entry for every online player).
-fn send_join_state(
-    stream: &mut TcpStream,
+pub(crate) fn send_join_state<S: GameStream>(
+    stream: &mut S,
     view: &PlayerView,
     server: &SharedServer,
     handle: &PlayerHandle,
@@ -247,7 +248,7 @@ fn send_join_state(
 }
 
 /// Tell everyone a player joined, and greet the player itself.
-fn announce_join(server: &SharedServer, handle: &PlayerHandle) {
+pub(crate) fn announce_join(server: &SharedServer, handle: &PlayerHandle) {
     let notice = encode_system_chat(
         &Component::colored(format!("{} joined the game", handle.name), "yellow"),
         false,
@@ -273,7 +274,7 @@ fn announce_join(server: &SharedServer, handle: &PlayerHandle) {
 }
 
 /// Tell everyone still connected that a player left.
-fn announce_leave(server: &SharedServer, handle: &PlayerHandle) {
+pub(crate) fn announce_leave(server: &SharedServer, handle: &PlayerHandle) {
     let notice = encode_system_chat(
         &Component::colored(format!("{} left the game", handle.name), "yellow"),
         false,
@@ -410,8 +411,8 @@ fn parse_spawn_position(data: &[u8]) -> Option<(f64, f64, f64)> {
 /// (y = -60). Real terrain sits far above that, so the player is teleported to
 /// the generated surface *before* the chunks go out — otherwise they would spawn
 /// buried in stone and suffocate.
-fn stream_initial_chunks(
-    stream: &mut TcpStream,
+pub(crate) fn stream_initial_chunks<S: GameStream>(
+    stream: &mut S,
     view: &mut PlayerView,
     server: &SharedServer,
     handle: &PlayerHandle,
@@ -442,8 +443,8 @@ fn stream_initial_chunks(
     Ok(sent)
 }
 
-fn stream_world_chunks(
-    stream: &mut TcpStream,
+fn stream_world_chunks<S: GameStream>(
+    stream: &mut S,
     view: &mut PlayerView,
     server: &SharedServer,
     handle: &PlayerHandle,
@@ -469,8 +470,8 @@ fn stream_world_chunks(
 /// Also drains the player's shared outbox on every pass, which is how messages
 /// other players' threads produced reach this socket. Only this thread ever
 /// writes to `stream`.
-fn play_loop(
-    stream: &mut TcpStream,
+pub(crate) fn play_loop<S: GameStream>(
+    stream: &mut S,
     view: &mut PlayerView,
     server: &SharedServer,
     handle: &PlayerHandle,
@@ -609,8 +610,8 @@ fn play_loop(
 }
 
 /// Handle one chat message or command from this player.
-fn handle_chat_input(
-    stream: &mut TcpStream,
+fn handle_chat_input<S: GameStream>(
+    stream: &mut S,
     view: &mut PlayerView,
     server: &SharedServer,
     handle: &PlayerHandle,
@@ -645,8 +646,8 @@ fn handle_chat_input(
 }
 
 /// Execute a command and apply its packets and effects.
-fn run_command(
-    stream: &mut TcpStream,
+fn run_command<S: GameStream>(
+    stream: &mut S,
     view: &mut PlayerView,
     server: &SharedServer,
     handle: &PlayerHandle,
@@ -681,8 +682,8 @@ fn run_command(
 }
 
 /// Apply one command effect: state change plus the packets it implies.
-fn apply_effect(
-    stream: &mut TcpStream,
+fn apply_effect<S: GameStream>(
+    stream: &mut S,
     view: &mut PlayerView,
     server: &SharedServer,
     handle: &PlayerHandle,

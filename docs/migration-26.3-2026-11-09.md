@@ -186,9 +186,20 @@ BCore из этого не следуют. Например, генерацио�
   accept_teleportation/movement/ping/chunk-batch keepalive. Live TCP тест
   `protocol_26_3_server_join` подтверждает join и реальный chunk stream на
   свежем 26.3 мире.
-- Пока это отдельный staged path: общая gameplay/chat/entity логика и полная
-  26.3 worldgen-семантика (base_amplitude/density) не подключены; 26.2 путь
-  остаётся значением по умолчанию до завершения этих проверок.
+- Общая логика подключена через `protocol_stream::Stream26_3` и
+  `GameStream`: `join_26_3` теперь регистрирует игрока в `SharedServer` и
+  использует общие `send_join_state`/`announce_join`/`stream_initial_chunks`/
+  `play_loop`. Исходящие 26.2 frames переводятся в 26.3 по packet ID, включая
+  remap block-state ID в `block_update`; входящие 26.3 frames переводятся
+  обратно, а 33-байтовый `accept_teleportation` редуцируется к teleport id для
+  общего handler. Live тест проверяет player presence (`player_count`,
+  `player_names`), исходящий `player_chat` после сообщения и ответ
+  `system_chat` на `/list`.
+- Пока это отдельный staged path: полная 26.3 worldgen-семантика
+  (base_amplitude/density) не завершена, а часть 26.2-state/item codecs
+  (creative inventory/item components) требует отдельного 26.3 remap; 26.2
+  путь остаётся значением по умолчанию до завершения этих проверок. В
+  InstaBox: **218 lib tests**, полный workspace `0 failed`.
 
 После проверок удалены `target/build` и побайтно проверенный expanded baseline:
 **8297830721 bytes (около 7,73 GiB)**. Сохранены и сверены 438 файлов выбранных
