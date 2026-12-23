@@ -199,3 +199,65 @@ fn fresh_26_3_world_admission_persists_26_3_bcc_and_streams_26_3_chunks() {
     let _ = std::fs::remove_dir_all(&old_dir);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+#[ignore = "full 26.3 chunk-state parity diagnostic"]
+fn native_26_3_captured_chunk_state_mismatch_diagnostic() {
+    use bcore_registry::remap_26_3_state_to_worldgen;
+    use std::collections::BTreeMap;
+
+    let frames = play_frames();
+    let chunk_id = Packet::PlayLevelChunkWithLight.id(PROTOCOL_26_3);
+    let chunks: Vec<_> = frames.iter().filter(|(id, _)| *id == chunk_id).collect();
+    assert_eq!(chunks.len(), 9);
+    let world = bcore_worldgen::GenerationWorld::new_26_3(SEED);
+    let catalog = bcore_worldgen::block_predicate::catalog();
+    let mut total = 0usize;
+    let mut mismatches = 0usize;
+    let mut by_pair: BTreeMap<(String, String), usize> = BTreeMap::new();
+    let mut by_y: BTreeMap<i32, usize> = BTreeMap::new();
+    let mut per_chunk = Vec::new();
+    for (_, payload) in chunks {
+        let decoded = decode_payload_26_3(payload).expect("native 26.3 chunk payload");
+        let pos = bcore_core::ChunkPos::new(decoded.x, decoded.z);
+        let generated = world
+            .generate_to_status(pos, bcore_worldgen::generation::ChunkStatus::Full)
+            .unwrap_or_else(|error| panic!("generate 26.3 full at {pos:?}: {error}"));
+        let states = generated.chunk.states();
+        let mut chunk_mismatch = 0usize;
+        for (section_index, section) in decoded.sections.iter().enumerate() {
+            for (index, &native) in section.block_states.iter().enumerate() {
+                let internal_native = remap_26_3_state_to_worldgen(native)
+                    .unwrap_or_else(|| panic!("unmapped native state {native}"));
+                let generated_state = states[section_index * 4096 + index];
+                total += 1;
+                if generated_state != internal_native {
+                    mismatches += 1;
+                    chunk_mismatch += 1;
+                    let local_y =
+                        (index / 256) as i32 + bcore_worldgen::MIN_Y + section_index as i32 * 16;
+                    *by_y.entry(local_y).or_default() += 1;
+                    let actual = catalog
+                        .block(generated_state)
+                        .map(|(name, _)| name.to_owned())
+                        .unwrap_or_else(|_| format!("state {generated_state}"));
+                    let expected = catalog
+                        .block(internal_native)
+                        .map(|(name, _)| name.to_owned())
+                        .unwrap_or_else(|_| format!("state {internal_native}"));
+                    *by_pair.entry((actual, expected)).or_default() += 1;
+                }
+            }
+        }
+        per_chunk.push((pos.x, pos.z, chunk_mismatch));
+    }
+    let mut top: Vec<_> = by_pair.into_iter().collect();
+    top.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    let mut ys: Vec<_> = by_y.into_iter().collect();
+    ys.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    println!("26.3 FULL state mismatches: {mismatches}/{total}; per_chunk={per_chunk:?}");
+    for ((actual, expected), count) in top.into_iter().take(12) {
+        println!("  {count:6} actual={actual} native={expected}");
+    }
+    println!("mismatch top y: {:?}", &ys[..ys.len().min(12)]);
+}

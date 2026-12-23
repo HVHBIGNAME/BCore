@@ -148,6 +148,35 @@ fn replaceable(s: u32) -> bool {
         .unwrap_or(false)
 }
 
+/// 26.3 `BlockTags.UNCARVABLE` (bedrock): carving skips only these states.
+fn uncarvable_26_3(state: u32) -> bool {
+    static FLAGS: std::sync::OnceLock<Vec<bool>> = std::sync::OnceLock::new();
+    FLAGS
+        .get_or_init(|| {
+            let catalog = crate::block_predicate::catalog();
+            let mut flags = vec![false; bcore_registry::WORLDGEN_STATE_COUNT];
+            for definition in catalog.blocks.values() {
+                if catalog
+                    .in_block_tag_26_3(definition.first, "minecraft:uncarvable")
+                    .expect("native 26.3 uncarvable tag")
+                {
+                    flags
+                        [definition.first as usize..(definition.first + definition.count) as usize]
+                        .fill(true);
+                }
+            }
+            flags
+        })
+        .get(state as usize)
+        .copied()
+        .unwrap_or(false)
+}
+
+fn is_surface_carver_block(state: u32) -> bool {
+    (block::GRASS_BLOCK - 1..=block::GRASS_BLOCK).contains(&state)
+        || (block::MYCELIUM - 1..=block::MYCELIUM).contains(&state)
+}
+
 #[derive(Clone, Copy)]
 struct CarveState {
     id: u32,
@@ -363,6 +392,34 @@ fn carve_ellipsoid(
     );
 }
 
+/// 26.3 carvers only mark the carving mask; material/aquifer application is a
+/// separate column-ordered pass (`applyCarvingMask`).
+#[allow(clippy::too_many_arguments)]
+fn carve_ellipsoid_deferred(
+    pos: ChunkPos,
+    mask: &mut Mask,
+    cx: f64,
+    cy: f64,
+    cz: f64,
+    hr: f64,
+    vr: f64,
+    floor: f64,
+    canyon_width: Option<&[f32]>,
+) {
+    rasterize_ellipsoid(
+        pos,
+        mask,
+        Ellipsoid {
+            center: [cx, cy, cz],
+            horizontal_radius: hr,
+            vertical_radius: vr,
+            floor,
+            canyon_width,
+        },
+        |_, _| false,
+    );
+}
+
 /// Native ellipsoid visitation and mask ownership; the block callback is invoked
 /// for every unmasked candidate, even after a previous callback succeeded.
 fn rasterize_ellipsoid(
@@ -448,8 +505,52 @@ fn can_reach(pos: ChunkPos, x: f64, z: f64, step: i32, dist: i32, thickness: f32
 }
 
 /// `CaveWorldCarver.createTunnel` recursion (tunnels + branch splits).
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 fn carve_cave(
+    pos: ChunkPos,
+    chunk: &mut GeneratedChunk,
+    mask: &mut Mask,
+    aquifer: &mut Aquifer,
+    tunnel_seed: i64,
+    cx: f64,
+    cy: f64,
+    cz: f64,
+    hm: f64,
+    vm: f64,
+    thickness: f32,
+    hrot: f32,
+    vrot: f32,
+    step: i32,
+    dist: i32,
+    floor: f64,
+) {
+    carve_cave_inner(
+        false,
+        1.0,
+        pos,
+        chunk,
+        mask,
+        aquifer,
+        tunnel_seed,
+        cx,
+        cy,
+        cz,
+        hm,
+        vm,
+        thickness,
+        hrot,
+        vrot,
+        step,
+        dist,
+        floor,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn carve_cave_inner(
+    mask_only: bool,
+    start_vm: f64,
     pos: ChunkPos,
     chunk: &mut GeneratedChunk,
     mask: &mut Mask,
@@ -499,7 +600,9 @@ fn carve_cave(
             let s2 = r.next_long();
             let t2 = r.next_float() * 0.5 + 0.5;
             let v3 = vrot / 3.0;
-            carve_cave(
+            carve_cave_inner(
+                mask_only,
+                1.0,
                 pos,
                 chunk,
                 mask,
@@ -517,7 +620,9 @@ fn carve_cave(
                 dist,
                 floor,
             );
-            carve_cave(
+            carve_cave_inner(
+                mask_only,
+                1.0,
                 pos,
                 chunk,
                 mask,
@@ -541,19 +646,15 @@ fn carve_cave(
             if !can_reach(pos, cx, cz, current_step, dist, thickness) {
                 return;
             }
-            carve_ellipsoid(
-                pos,
-                chunk,
-                mask,
-                aquifer,
-                cx,
-                cy,
-                cz,
-                hr * hm,
-                vr * vm,
-                floor,
-                None,
-            );
+            let horizontal = hr * hm;
+            let vertical = vr * start_vm * vm;
+            if mask_only {
+                carve_ellipsoid_deferred(pos, mask, cx, cy, cz, horizontal, vertical, floor, None);
+            } else {
+                carve_ellipsoid(
+                    pos, chunk, mask, aquifer, cx, cy, cz, horizontal, vertical, floor, None,
+                );
+            }
         }
     }
 }
@@ -561,6 +662,21 @@ fn carve_cave(
 /// `CaveWorldCarver.carve` for one source chunk (one cave run).
 #[allow(clippy::too_many_arguments)]
 fn carve_cave_chunk(
+    pos: ChunkPos,
+    chunk: &mut GeneratedChunk,
+    mask: &mut Mask,
+    aquifer: &mut Aquifer,
+    r: &mut JavaRandom,
+    sx: i32,
+    sz: i32,
+    y_max: i32,
+) {
+    carve_cave_chunk_inner(false, pos, chunk, mask, aquifer, r, sx, sz, y_max);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn carve_cave_chunk_inner(
+    mask_only: bool,
     pos: ChunkPos,
     chunk: &mut GeneratedChunk,
     mask: &mut Mask,
@@ -593,19 +709,23 @@ fn carve_cave_chunk(
             let sin_val = mth_sin(std::f32::consts::FRAC_PI_2 as f64);
             let hr = 1.5 + (sin_val * thickness) as f64;
             let vr = hr * y_scale;
-            carve_ellipsoid(
-                pos,
-                chunk,
-                mask,
-                aquifer,
-                cx + 1.0,
-                cy,
-                cz,
-                hr,
-                vr,
-                floor,
-                None,
-            );
+            if mask_only {
+                carve_ellipsoid_deferred(pos, mask, cx + 1.0, cy, cz, hr, vr, floor, None);
+            } else {
+                carve_ellipsoid(
+                    pos,
+                    chunk,
+                    mask,
+                    aquifer,
+                    cx + 1.0,
+                    cy,
+                    cz,
+                    hr,
+                    vr,
+                    floor,
+                    None,
+                );
+            }
             tunnels += r.next_int(4);
         }
         for _ in 0..tunnels {
@@ -613,7 +733,9 @@ fn carve_cave_chunk(
             let vrot = (r.next_float() - 0.5) / 4.0;
             let thickness = cave_thickness(r);
             let dist = MAX_DISTANCE - r.next_int((MAX_DISTANCE / 4) as usize) as i32;
-            carve_cave(
+            carve_cave_inner(
+                mask_only,
+                1.0,
                 pos,
                 chunk,
                 mask,
@@ -638,6 +760,20 @@ fn carve_cave_chunk(
 /// `CanyonWorldCarver.carve` + `doCarve` for one source chunk.
 #[allow(clippy::too_many_arguments)]
 fn carve_canyon_chunk(
+    pos: ChunkPos,
+    chunk: &mut GeneratedChunk,
+    mask: &mut Mask,
+    aquifer: &mut Aquifer,
+    r: &mut JavaRandom,
+    sx: i32,
+    sz: i32,
+) {
+    carve_canyon_chunk_inner(false, pos, chunk, mask, aquifer, r, sx, sz);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn carve_canyon_chunk_inner(
+    mask_only: bool,
     pos: ChunkPos,
     chunk: &mut GeneratedChunk,
     mask: &mut Mask,
@@ -687,24 +823,89 @@ fn carve_canyon_chunk(
             if !can_reach(pos, x, z, current_step, distance, thickness) {
                 return;
             }
-            carve_ellipsoid(
-                pos,
-                chunk,
-                mask,
-                aquifer,
-                x,
-                y,
-                z,
-                hr,
-                vr,
-                0.0,
-                Some(&width),
-            );
+            if mask_only {
+                carve_ellipsoid_deferred(pos, mask, x, y, z, hr, vr, 0.0, Some(&width));
+            } else {
+                carve_ellipsoid(
+                    pos,
+                    chunk,
+                    mask,
+                    aquifer,
+                    x,
+                    y,
+                    z,
+                    hr,
+                    vr,
+                    0.0,
+                    Some(&width),
+                );
+            }
         }
     }
 }
 
-/// `NoiseBasedChunkGenerator.applyCarvers` — the 17×17 source neighborhood.
+/// 26.3 `NoiseBasedChunkGenerator.applyCarvingMask`: visit the mask in
+/// `CarvingMask` bitset column order, descending one contiguous y run at a time.
+fn apply_carving_mask_26_3(
+    pos: ChunkPos,
+    chunk: &mut GeneratedChunk,
+    mask: &mut Mask,
+    aquifer: &mut Aquifer,
+) {
+    let bx = pos.x * 16;
+    let bz = pos.z * 16;
+    let min_mask_y = MIN_Y + 1;
+    let max_mask_y = MAX_Y - 7;
+    let mut world = ChunkCarvingWorld { chunk, aquifer };
+    for lx in 0..16_usize {
+        for lz in 0..16_usize {
+            let mut y = min_mask_y;
+            while y <= max_mask_y {
+                if !mask.get(lx, y, lz) {
+                    y += 1;
+                    continue;
+                }
+                let start = y;
+                while y < max_mask_y && mask.get(lx, y + 1, lz) {
+                    y += 1;
+                }
+                let end = y;
+                let mut found_surface = false;
+                for wy in (start..=end).rev() {
+                    let target = [bx + lx as i32, wy, bz + lz as i32];
+                    let old = world.block(target);
+                    if uncarvable_26_3(old) {
+                        continue;
+                    }
+                    if is_surface_carver_block(old) {
+                        found_surface = true;
+                    }
+                    let Some(state) = world.substance(target, 0.0) else {
+                        continue;
+                    };
+                    world.set_block(target, state.id);
+                    if world.should_schedule_fluid_update() && state.has_fluid {
+                        world.mark_for_postprocessing(target);
+                    }
+                    if found_surface {
+                        let below = [target[0], target[1] - 1, target[2]];
+                        if world.block(below) == block::DIRT {
+                            if let Some(top) = world.top_material(below, state.has_fluid) {
+                                world.set_block(below, top.id);
+                                if top.has_fluid {
+                                    world.mark_for_postprocessing(below);
+                                }
+                            }
+                        }
+                    }
+                }
+                y += 1;
+            }
+        }
+    }
+}
+
+/// `NoiseBasedChunkGenerator.applyCarvers` ? the 17x17 source neighborhood.
 pub(crate) fn apply(
     seed: i64,
     pos: ChunkPos,
@@ -721,6 +922,45 @@ pub(crate) fn apply(
     let mut mask = Mask::new();
     let mut aquifer = Aquifer::new(seed, graph, ctx);
     let mut r = JavaRandom::new(0);
+    if graph.v26_3 {
+        for dx in -RANGE * 2..=RANGE * 2 {
+            for dz in -RANGE * 2..=RANGE * 2 {
+                let sx = pos.x + dx;
+                let sz = pos.z + dz;
+                for (index, (prob, y_max)) in CAVE_CARVERS.iter().enumerate() {
+                    set_carver_seed(&mut r, seed, index, sx, sz);
+                    if is_start_chunk(&mut r, *prob) {
+                        carve_cave_chunk_inner(
+                            true,
+                            pos,
+                            chunk,
+                            &mut mask,
+                            &mut aquifer,
+                            &mut r,
+                            sx,
+                            sz,
+                            *y_max,
+                        );
+                    }
+                }
+                set_carver_seed(&mut r, seed, 2, sx, sz);
+                if is_start_chunk(&mut r, CANYON_PROB) {
+                    carve_canyon_chunk_inner(
+                        true,
+                        pos,
+                        chunk,
+                        &mut mask,
+                        &mut aquifer,
+                        &mut r,
+                        sx,
+                        sz,
+                    );
+                }
+            }
+        }
+        apply_carving_mask_26_3(pos, chunk, &mut mask, &mut aquifer);
+        return;
+    }
     for dx in -RANGE * 2..=RANGE * 2 {
         for dz in -RANGE * 2..=RANGE * 2 {
             let sx = pos.x + dx;

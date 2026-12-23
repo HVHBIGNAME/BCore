@@ -721,6 +721,15 @@ impl FeatureCatalog {
         Ok(members.contains(&self.block(state)?.1.first))
     }
 
+    /// Query the authenticated 26.3 tag table regardless of thread-local mode.
+    pub fn in_block_tag_26_3(&self, state: u32, tag: &str) -> FeatureResult<bool> {
+        let members = self
+            .block_tags_26_3
+            .get(qualified(tag).as_ref())
+            .ok_or_else(|| missing(format!("block tag {tag}")))?;
+        Ok(members.contains(&self.block(state)?.1.first))
+    }
+
     pub fn in_fluid_tag(&self, state: u32, tag: &str) -> FeatureResult<bool> {
         let members = self
             .fluid_tags

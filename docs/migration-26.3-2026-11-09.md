@@ -408,3 +408,30 @@ checks still pass.
   slice makes the dappled-forest poplar content representable and executable,
   but the 26.3 cave carver and remaining feature/parity differences still need
   to be ported before claiming exact chunk parity.
+
+
+### 26.3 cave carver mask pipeline (24 December 2026)
+
+- Ported the 26.3 carver output pipeline: `WorldCarver.carveEllipsoid` now
+  records positions into a mask without touching blocks, and a separate
+  column-ordered `applyCarvingMask` pass applies aquifer substances, post
+  processing marks, surface top-material replacement and the 26.3
+  `minecraft:uncarvable` rule (bedrock only; `overworld_carver_replaceables`
+  no longer exists in 26.3).
+- Added 26.3 versions of the cave/canyon entry points while preserving the
+  historical 26.1/26.2 immediate-carving path for legacy tests. The 26.3 path
+  threads `start_vertical_radius_multiplier` through tunnel creation
+  (default 1.0 for overworld caves) and uses the 26.3 mask bit layout/visit
+  ordering (column `z + (x << 4)`, descending contiguous y runs).
+- Added an ignored full-chunk diagnostic in
+  `crates/bcore-protocol/tests/chunk_26_3_native.rs` that compares generated
+  26.3 FULL chunks against the 9 captured native chunks by native block state.
+- Measurement on InstaBox `bcore-tests`: FULL state mismatches dropped from
+  **33,738/884,736** to **30,573/884,736** after the 26.3 carver pipeline.
+  The diagnostic also showed that the remaining dominant pair
+  (`air` vs native `deepslate`, 14,869 cells) is already present at the NOISE
+  stage (`ChunkStatus::Noise` generates air at e.g. `(-8,-51,0)` while the
+  native chunk is deepslate); it is a 26.3 `final_density`/interpolation
+  noise-terrain mismatch rather than a carver-mask mismatch. Further work must
+  reconcile the 26.3 noise-cave density evaluation before the remaining
+  feature/sculk/leaf-litter deltas can be closed to exact chunk parity.
