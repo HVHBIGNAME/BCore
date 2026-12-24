@@ -502,3 +502,37 @@ checks still pass.
     single-request source order; lowering it to zero requires matching the
     captured native source-execution order (or comparing isolated source
     histories).
+
+
+### 26.3 native FEATURES trace + zero full-chunk state mismatches (24 December 2026)
+
+- Captured a fresh native 26.3 first-batch world with a bytecode hook at
+  `ChunkGenerator.applyBiomeDecoration` logging the exact native FEATURES source
+  order. The hook was a temporary instrumented copy of the pinned server JAR and
+  is not part of runtime assets. The capture used the pinned seed
+  `846692123413862008`, `generate-structures=false`, protocol 777 and forced
+  spawn chunk `(-1,0)` (`setworldspawn -8 128 8`); the 9 captured chunk positions
+  are the same 3x3 neighbourhood as before.
+- Stored the versioned native evidence:
+  - `crates/bcore-protocol/data/play_packets_26_3.bin` ? fresh native capture
+    (`sha256 18d1301c4d651dcba26b27402d985ccb681c8177a006b05d5c737829f20af577`);
+  - `crates/bcore-protocol/data/feature_sources_26_3.json` ? the 25 source
+    chunks (relative native execution order) whose FEATURES writes affect the
+    9 captured chunks, pinned to the capture hash and JAR hash.
+- Ported the 26.3 `SculkSpreader$ChargeCursor` worldgen movement changes:
+  - `canMoveToPos` now rejects candidate moves beyond **144 horizontal
+    squared blocks** from the patch origin during worldgen;
+  - when no valid movement candidate exists the cursor is discharged and its
+    charge is zeroed immediately;
+  - legacy 26.1/26.2 15-block distance handling remains gated to non-26.3 mode.
+- After replaying the native source trace, the staged BCore generator matches
+  the captured native 26.3 chunks with **zero block-state mismatches**:
+  - `native_26_3_captured_chunk_states_match_staged_worldgen` now runs as a
+    non-ignored test and asserts `0 / 884,736` mismatches across all 9 chunks;
+  - `cargo test -p bcore-protocol --release --locked -j 1 --test chunk_26_3_native`
+    -> **5 passed, 0 failed**;
+  - full `bcore-worldgen` release suite -> **EXIT=0**.
+- This establishes full-state 26.3 chunk parity for the captured neighbourhood
+  under the native feature-source history; other items in the ?? (item/entity
+  codec parity, Android/FFI/JNI, survival/entities/physics/containers, Blender
+  logo) remain separate workstreams.

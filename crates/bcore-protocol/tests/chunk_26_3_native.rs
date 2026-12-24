@@ -8,7 +8,7 @@ use bcore_protocol::chunk_26_3::{
 };
 use bcore_protocol::chunk_store::{ChunkStore, ChunkStoreVersion};
 use bcore_protocol::protocol::Packet;
-use bcore_protocol::protocol_26_3::{play_frames, PROTOCOL_26_3};
+use bcore_protocol::protocol_26_3::{play_frames, PROTOCOL_26_3, PROTOCOL_ID_26_3};
 use bcore_protocol::shared::{open_shared_server, open_shared_server_26_3};
 use bcore_protocol::world_state::World;
 
@@ -201,8 +201,7 @@ fn fresh_26_3_world_admission_persists_26_3_bcc_and_streams_26_3_chunks() {
 }
 
 #[test]
-#[ignore = "full 26.3 chunk-state parity diagnostic"]
-fn native_26_3_captured_chunk_state_mismatch_diagnostic() {
+fn native_26_3_captured_chunk_states_match_staged_worldgen() {
     use bcore_registry::remap_26_3_state_to_worldgen;
     use std::collections::BTreeMap;
 
@@ -212,6 +211,27 @@ fn native_26_3_captured_chunk_state_mismatch_diagnostic() {
     assert_eq!(chunks.len(), 9);
     // capture_bootstrap.py wrote generate-structures=false for this native capture.
     let world = bcore_worldgen::GenerationWorld::new_26_3_without_structures(SEED);
+    // Native capture was taken from a live server; replay the captured
+    // cross-source FEATURES execution order before measuring chunk states.
+    let trace: serde_json::Value =
+        serde_json::from_str(include_str!("../data/feature_sources_26_3.json"))
+            .expect("native 26.3 source trace");
+    assert_eq!(trace["schema"], "bcore.native-feature-sources.v1");
+    assert_eq!(trace["protocol"], PROTOCOL_ID_26_3);
+    assert_eq!(
+        trace["play_capture_sha256"],
+        bcore_protocol::protocol_26_3::PLAY_CAPTURE_SHA256
+    );
+    for source in trace["sources"].as_array().expect("trace sources") {
+        let x = source[0].as_i64().expect("source x") as i32;
+        let z = source[1].as_i64().expect("source z") as i32;
+        let _ = world
+            .generate_to_status(
+                bcore_core::ChunkPos::new(x, z),
+                bcore_worldgen::generation::ChunkStatus::Features,
+            )
+            .expect("replay native feature source");
+    }
     let catalog = bcore_worldgen::block_predicate::catalog();
     let mut total = 0usize;
     let mut mismatches = 0usize;
@@ -261,4 +281,9 @@ fn native_26_3_captured_chunk_state_mismatch_diagnostic() {
         println!("  {count:6} actual={actual} native={expected}");
     }
     println!("mismatch top y: {:?}", &ys[..ys.len().min(12)]);
+    assert_eq!(
+        mismatches, 0,
+        "26.3 FULL state mismatches: {mismatches}/{total}; per_chunk={per_chunk:?}"
+    );
+    assert_eq!(total, 9 * 24 * 4096);
 }

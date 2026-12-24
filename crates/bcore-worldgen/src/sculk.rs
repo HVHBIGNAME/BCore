@@ -907,12 +907,19 @@ impl<W: FeatureWorld + ?Sized> Engine<'_, W> {
         Ok(self.shape(relative(pos, dir))?.sturdy & (1 << (dir ^ 1)) == 0)
     }
 
-    fn movement(&mut self, pos: Pos) -> Result<Option<Pos>, FeatureError> {
+    fn movement(&mut self, pos: Pos, origin: Option<Pos>) -> Result<Option<Pos>, FeatureError> {
         let mut offsets = self.data.neighbours;
         shuffle(&mut offsets, self.random);
         let mut candidate = None;
         for delta in offsets {
             let to = offset(pos, delta);
+            if let Some(origin) = origin {
+                let dx = origin.0.wrapping_sub(to.0);
+                let dz = origin.2.wrapping_sub(to.2);
+                if dx.wrapping_mul(dx).wrapping_add(dz.wrapping_mul(dz)) > 144 {
+                    continue;
+                }
+            }
             let info = self.info(to)?;
             if !info.has(BEHAVIOUR) {
                 continue;
@@ -977,14 +984,25 @@ impl<W: FeatureWorld + ?Sized> Engine<'_, W> {
         if cursor.charge <= 0 {
             return self.discharge(cursor.pos, state);
         }
-        if let Some(to) = self.movement(cursor.pos)? {
+        let next = if crate::block_predicate::feature_version_26_3() {
+            self.movement(cursor.pos, Some(origin))?
+        } else {
+            self.movement(cursor.pos, None)?
+        };
+        if let Some(to) = next {
             self.discharge(cursor.pos, state)?;
             cursor.pos = to;
-            if distance_squared(to, (origin.0, to.1, origin.2)) >= 225.0 {
+            if !crate::block_predicate::feature_version_26_3()
+                && distance_squared(to, (origin.0, to.1, origin.2)) >= 225.0
+            {
                 cursor.charge = 0;
                 return Ok(());
             }
             state = self.block(to)?;
+        } else if crate::block_predicate::feature_version_26_3() {
+            self.discharge(cursor.pos, state)?;
+            cursor.charge = 0;
+            return Ok(());
         }
         let current = self.data.state(state)?;
         if current.has(BEHAVIOUR) {
