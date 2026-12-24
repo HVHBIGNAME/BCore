@@ -460,3 +460,45 @@ checks still pass.
   before the 26.3 carver/context work was 33,738 / 884,736). Remaining pairs
   are now feature-level: sculk/vein placement, oak/birch leaves and leaf
   litter, and coal-ore/stone feature ordering.
+
+
+### Feature residual root cause: cross-source scheduling history + 26.3 placed features (24 December 2026)
+
+- Investigation of the remaining 9,423 FULL-state mismatches proved that the
+  26.3 tree, decorator and RNG implementations themselves are exact:
+  - a native 26.3 probe (`FeatureCatalogReference` + `TreeFeature.place`)
+    produced identical RNG draws/next-state to BCore's Rust tree
+    implementation for `oak`, `oak_bees_0002_leaf_litter`,
+    `birch_bees_0002_leaf_litter` and `fancy_oak_bees_0002_leaf_litter`
+    (e.g. `oak` seed 0 next state `-4228798400909351319`, seed 17
+    `-5612153055124658280`);
+  - replaying the native `trees_birch_and_oak_leaf_litter` selector/tree feature
+    over BCore's pre-tree `FeatureRegion` snapshot for chunk `(-1,0)` gave the
+    same RNG draw counts per tree (785 and 779) and the same leaf-litter write
+    sets as BCore.
+- The residual mismatch is caused by **which neighbouring source chunks had
+  already executed FEATURES** when a given source ran. Example: BCore's x/z
+  layer order had source `(-1,-1)` write leaf litter at `(-4,127,1)` before
+  source `(-1,0)` ran, so the 26.3 `surface_water_depth_filter` (max depth 0)
+  rejected `(-4,1)`; the native capture has a tree there. This confirms the
+  `docs/feature-scheduling.md` warning that native multi-task source execution
+  order is required evidence: full-chunk parity against the live-server capture
+  must compare under the same source-execution trace, not only a single fresh
+  request order.
+- Staged the complete native 26.3 `placed_feature` catalog:
+  `feature_overrides_26_3.json` now normalises and overrides all 262 existing
+  placed features (plus the 10 already-staged dappled-forest features), so
+  26.3 mode uses native `offset` (3-coordinate) placement and the 26.3
+  placements added to crimson/warped vegetation, seagrass, desert well,
+  basalt pillar, etc. while 26.2 keeps its base catalog.
+- Added `minecraft:volume_match` predicate support (`min`/`max` inclusive
+  volume plus nested `match` predicate) needed by the 26.3 `desert_well`
+  placed feature.
+- Validation on InstaBox `bcore-tests` after the staged placed-feature catalog:
+  - `cargo test -p bcore-worldgen --release --locked -j 2 -- --test-threads=2`
+    -> `EXIT=0`;
+  - `chunk_26_3_native` staged override/parser tests passed;
+  - full-state diagnostic remains 9,423/884,736 under BCore's default fresh
+    single-request source order; lowering it to zero requires matching the
+    captured native source-execution order (or comparing isolated source
+    histories).

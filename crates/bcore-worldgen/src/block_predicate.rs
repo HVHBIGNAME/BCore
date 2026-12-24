@@ -980,6 +980,7 @@ pub enum BlockPredicate {
     Sturdy(Direction, Pos),
     Bounds(Pos),
     Survives(u32, Pos),
+    Volume(Pos, Pos, Box<Self>),
 }
 
 impl BlockPredicate {
@@ -1025,6 +1026,26 @@ impl BlockPredicate {
             "has_sturdy_face" => Self::Sturdy(Direction::parse(&value["direction"])?, displacement),
             "inside_world_bounds" => Self::Bounds(displacement),
             "would_survive" => Self::Survives(catalog().state(&value["state"])?, displacement),
+            "volume_match" => {
+                let min = position(&value["min"])?;
+                let max = position(&value["max"])?;
+                if min.0 > max.0 || min.1 > max.1 || min.2 > max.2 {
+                    return Err(invalid("volume_match min cannot exceed max"));
+                }
+                Self::Volume(
+                    (
+                        min.0.wrapping_add(displacement.0),
+                        min.1.wrapping_add(displacement.1),
+                        min.2.wrapping_add(displacement.2),
+                    ),
+                    (
+                        max.0.wrapping_add(displacement.0),
+                        max.1.wrapping_add(displacement.1),
+                        max.2.wrapping_add(displacement.2),
+                    ),
+                    Box::new(Self::parse(&value["match"])?),
+                )
+            }
             other => {
                 return Err(FeatureError::Unsupported(format!(
                     "block predicate {other}"
@@ -1088,6 +1109,18 @@ impl BlockPredicate {
             Self::Bounds(delta) => Ok((MIN_Y..=MAX_Y).contains(&offset(pos, *delta).1)),
             Self::Survives(state, delta) => {
                 would_survive(world, *state, offset(pos, *delta), environment)
+            }
+            Self::Volume(min, max, predicate) => {
+                for x in min.0..=max.0 {
+                    for z in min.2..=max.2 {
+                        for y in min.1..=max.1 {
+                            if !predicate.test(world, offset(pos, (x, y, z)), environment)? {
+                                return Ok(false);
+                            }
+                        }
+                    }
+                }
+                Ok(true)
             }
         }
     }
