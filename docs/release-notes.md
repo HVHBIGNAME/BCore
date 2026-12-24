@@ -42,8 +42,10 @@ cells in the 9 captured chunks) match the Rust staged worldgen exactly, and the
 9 captured 26.3 chunks reach 0/884,736 full block-state mismatches when the
 captured native FEATURES source order is replayed. Item-stack component patch
 translation and entity metadata remapping are now validated against fresh
-native 26.2/26.3 captures (19 component samples + 7 metadata samples); complex
-component payloads that are not yet transcoded fail closed. Remaining open
+native 26.2/26.3 captures (38 component samples + 7 metadata samples), covering
+every 26.2 data-component type in the 26.2 -> 26.3 direction (including the
+pinned native sound-event ID map); 26.3-only component types and non-empty
+entity particle serializers still fail closed. Remaining open
 items include complete 26.3 configured-feature parity beyond the captured
 history, client gameplay validation, Android/FFI/JNI and full
 survival/entities/physics/containers. Do not use a 26.2 world as a 26.3 world.

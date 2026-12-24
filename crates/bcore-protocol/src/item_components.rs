@@ -46,6 +46,61 @@ impl CodecDirection {
     }
 }
 
+#[derive(serde::Deserialize)]
+struct SoundMapFile {
+    schema: String,
+    protocol: i32,
+    jar_sha256: String,
+    baseline_26_2_jar_sha256: String,
+    sound_event_count_26_2: usize,
+    sound_event_count_26_3: usize,
+    target_ids: Vec<i32>,
+}
+
+struct SoundMap {
+    forward: Vec<u32>,
+    reverse: Vec<u32>,
+}
+
+fn sound_map() -> &'static SoundMap {
+    static MAP: std::sync::OnceLock<SoundMap> = std::sync::OnceLock::new();
+    MAP.get_or_init(|| {
+        let file: SoundMapFile =
+            serde_json::from_str(include_str!("../data/sound_events_26_3.json"))
+                .expect("native 26.3 sound-event mapping");
+        assert_eq!(file.schema, "bcore.sound-event-map.v1");
+        assert_eq!(file.protocol, crate::protocol_26_3::PROTOCOL_ID_26_3);
+        assert_eq!(file.jar_sha256, bcore_registry::SERVER_JAR_SHA256_26_3);
+        assert_eq!(
+            file.baseline_26_2_jar_sha256,
+            bcore_registry::SERVER_JAR_SHA256
+        );
+        assert_eq!(file.target_ids.len(), file.sound_event_count_26_2);
+        let mut forward = Vec::with_capacity(file.sound_event_count_26_2);
+        let mut reverse = vec![u32::MAX; file.sound_event_count_26_3];
+        for (source, target) in file.target_ids.into_iter().enumerate() {
+            if target < 0 {
+                forward.push(u32::MAX);
+            } else {
+                let target = target as u32;
+                assert!((target as usize) < reverse.len());
+                forward.push(target);
+                reverse[target as usize] = source as u32;
+            }
+        }
+        SoundMap { forward, reverse }
+    })
+}
+
+fn remap_sound_id(direction: CodecDirection, id: u32) -> Option<u32> {
+    let map = sound_map();
+    let mapped = match direction {
+        CodecDirection::To26_3 => *map.forward.get(id as usize)?,
+        CodecDirection::To26_2 => *map.reverse.get(id as usize)?,
+    };
+    (mapped != u32::MAX).then_some(mapped)
+}
+
 struct Reader<'a> {
     data: &'a [u8],
     at: usize,
@@ -510,6 +565,377 @@ fn copy_profile(reader: &mut Reader<'_>, out: &mut Vec<u8>) -> Option<()> {
     Some(())
 }
 
+fn copy_optional_string(reader: &mut Reader<'_>, out: &mut Vec<u8>) -> Option<()> {
+    if copy_bool(reader, out)? {
+        copy_string(reader, out)?;
+    }
+    Some(())
+}
+
+fn copy_optional_int32(reader: &mut Reader<'_>, out: &mut Vec<u8>) -> Option<()> {
+    if copy_bool(reader, out)? {
+        copy_bytes(reader, out, 4)?;
+    }
+    Some(())
+}
+
+fn copy_holder_set_unchanged(reader: &mut Reader<'_>, out: &mut Vec<u8>) -> Option<()> {
+    let count = reader.varint()?;
+    write_varint(count, out);
+    if count == 0 {
+        copy_string(reader, out)?;
+        return Some(());
+    }
+    if count < 0 || count > 4096 {
+        return None;
+    }
+    for _ in 1..count {
+        reader.copy_varint(out)?;
+    }
+    Some(())
+}
+
+/// `ByteBufCodecs.holder(registry, directCodec)`: 0 means a direct value,
+/// otherwise the registry id is encoded +1. SoundEvent registry order changed
+/// in 26.3; its ids are mapped through the pinned native registry dump.
+fn copy_sound_holder(
+    reader: &mut Reader<'_>,
+    out: &mut Vec<u8>,
+    direction: CodecDirection,
+) -> Option<()> {
+    let encoded = reader.varint()?;
+    if encoded < 0 {
+        return None;
+    }
+    if encoded == 0 {
+        write_varint(0, out);
+        copy_string(reader, out)?;
+        if copy_bool(reader, out)? {
+            copy_bytes(reader, out, 4)?;
+        }
+    } else {
+        let mapped = remap_sound_id(direction, (encoded - 1) as u32)?;
+        write_varint(mapped as i32 + 1, out);
+    }
+    Some(())
+}
+
+fn copy_mob_effect_instance(
+    reader: &mut Reader<'_>,
+    out: &mut Vec<u8>,
+    depth: usize,
+) -> Option<()> {
+    if depth > 32 {
+        return None;
+    }
+    reader.copy_varint(out)?; // MobEffect holder id (registry unchanged)
+    reader.copy_varint(out)?; // amplifier
+    reader.copy_varint(out)?; // duration
+    copy_bool(reader, out)?; // ambient
+    copy_bool(reader, out)?; // show particles
+    copy_bool(reader, out)?; // show icon
+    if copy_bool(reader, out)? {
+        copy_mob_effect_instance(reader, out, depth + 1)?;
+    }
+    Some(())
+}
+
+fn copy_attribute_modifiers(
+    reader: &mut Reader<'_>,
+    out: &mut Vec<u8>,
+    direction: CodecDirection,
+) -> Option<()> {
+    let count = reader.varint()?;
+    if !(0..=4096).contains(&count) {
+        return None;
+    }
+    write_varint(count, out);
+    for _ in 0..count {
+        copy_registry_id(reader, out, direction, "ATTRIBUTE")?;
+        copy_string(reader, out)?; // AttributeModifier id
+        copy_bytes(reader, out, 8)?; // amount f64
+        reader.copy_varint(out)?; // Operation id
+        reader.copy_varint(out)?; // EquipmentSlotGroup id
+        let display = reader.varint()?;
+        write_varint(display, out);
+        match display {
+            0 | 1 => {}
+            2 => copy_nbt(reader, out)?, // Display.OverrideText component
+            _ => return None,
+        }
+    }
+    Some(())
+}
+
+fn copy_equippable(
+    reader: &mut Reader<'_>,
+    out: &mut Vec<u8>,
+    direction: CodecDirection,
+) -> Option<()> {
+    reader.copy_varint(out)?; // EquipmentSlot id
+    copy_sound_holder(reader, out, direction)?;
+    copy_optional_string(reader, out)?; // asset_id ResourceKey
+    copy_optional_string(reader, out)?; // camera_overlay Identifier
+    if copy_bool(reader, out)? {
+        copy_holder_set(reader, out, direction, "ENTITY_TYPE")?;
+    }
+    for _ in 0..5 {
+        copy_bool(reader, out)?;
+    }
+    copy_sound_holder(reader, out, direction)?;
+    Some(())
+}
+
+fn copy_blocks_attacks(
+    reader: &mut Reader<'_>,
+    out: &mut Vec<u8>,
+    direction: CodecDirection,
+) -> Option<()> {
+    copy_bytes(reader, out, 4)?; // block delay seconds
+    copy_bytes(reader, out, 4)?; // disable cooldown scale
+    let count = reader.varint()?;
+    if !(0..=4096).contains(&count) {
+        return None;
+    }
+    write_varint(count, out);
+    for _ in 0..count {
+        copy_bytes(reader, out, 4)?; // horizontal blocking angle
+        if copy_bool(reader, out)? {
+            copy_holder_set_unchanged(reader, out)?; // DAMAGE_TYPE registry unchanged
+        }
+        copy_bytes(reader, out, 4)?; // base
+        copy_bytes(reader, out, 4)?; // factor
+    }
+    copy_bytes(reader, out, 12)?; // ItemDamageFunction: threshold, base, factor
+    if copy_bool(reader, out)? {
+        copy_holder_set_unchanged(reader, out)?; // bypassed_by DAMAGE_TYPE
+    }
+    if copy_bool(reader, out)? {
+        copy_sound_holder(reader, out, direction)?;
+    }
+    if copy_bool(reader, out)? {
+        copy_sound_holder(reader, out, direction)?;
+    }
+    Some(())
+}
+
+fn copy_piercing_weapon(
+    reader: &mut Reader<'_>,
+    out: &mut Vec<u8>,
+    direction: CodecDirection,
+) -> Option<()> {
+    copy_bool(reader, out)?;
+    copy_bool(reader, out)?;
+    if copy_bool(reader, out)? {
+        copy_sound_holder(reader, out, direction)?;
+    }
+    if copy_bool(reader, out)? {
+        copy_sound_holder(reader, out, direction)?;
+    }
+    Some(())
+}
+
+fn copy_kinetic_weapon(
+    reader: &mut Reader<'_>,
+    out: &mut Vec<u8>,
+    direction: CodecDirection,
+) -> Option<()> {
+    reader.copy_varint(out)?; // contact cooldown ticks
+    reader.copy_varint(out)?; // delay ticks
+    for _ in 0..3 {
+        if copy_bool(reader, out)? {
+            reader.copy_varint(out)?; // max duration ticks
+            copy_bytes(reader, out, 4)?; // min speed
+            copy_bytes(reader, out, 4)?; // min relative speed
+        }
+    }
+    copy_bytes(reader, out, 4)?; // forward movement
+    copy_bytes(reader, out, 4)?; // damage multiplier
+    if copy_bool(reader, out)? {
+        copy_sound_holder(reader, out, direction)?;
+    }
+    if copy_bool(reader, out)? {
+        copy_sound_holder(reader, out, direction)?;
+    }
+    Some(())
+}
+
+fn copy_potion_contents(reader: &mut Reader<'_>, out: &mut Vec<u8>) -> Option<()> {
+    if copy_bool(reader, out)? {
+        reader.copy_varint(out)?; // Potion holder id (registry unchanged)
+    }
+    copy_optional_int32(reader, out)?;
+    let count = reader.varint()?;
+    if !(0..=1024).contains(&count) {
+        return None;
+    }
+    write_varint(count, out);
+    for _ in 0..count {
+        copy_mob_effect_instance(reader, out, 0)?;
+    }
+    copy_optional_string(reader, out)?;
+    Some(())
+}
+
+fn copy_banner_patterns(reader: &mut Reader<'_>, out: &mut Vec<u8>) -> Option<()> {
+    let count = reader.varint()?;
+    if !(0..=1024).contains(&count) {
+        return None;
+    }
+    write_varint(count, out);
+    for _ in 0..count {
+        reader.copy_varint(out)?; // BannerPattern holder id (registry unchanged)
+        reader.copy_varint(out)?; // DyeColor
+    }
+    Some(())
+}
+
+fn copy_pot_decorations(
+    reader: &mut Reader<'_>,
+    out: &mut Vec<u8>,
+    direction: CodecDirection,
+) -> Option<()> {
+    match direction {
+        CodecDirection::To26_3 => {
+            // 26.2: list of Item ids (ordered back, left, right, front).
+            let count = reader.varint()?;
+            if !(0..=4).contains(&count) {
+                return None;
+            }
+            let mut items = [0i32; 4];
+            let mut present = [false; 4];
+            for index in 0..count as usize {
+                let id = reader.varint()?;
+                let mapped = direction.registry_id("ITEM", u32::try_from(id).ok()?)?;
+                items[index] = mapped as i32;
+                present[index] = true;
+            }
+            for index in 0..4 {
+                if present[index] {
+                    out.push(1);
+                    write_varint(items[index], out);
+                    write_varint(1, out); // template count
+                    write_varint(0, out); // added components
+                    write_varint(0, out); // removed components
+                } else {
+                    out.push(0);
+                }
+            }
+        }
+        CodecDirection::To26_2 => {
+            // 26.2 ordered() defaults absent slots to minecraft:brick and
+            // encodes four registry Item ids with no count/components.
+            let brick = bcore_registry::registry_id_26_3("ITEM", "minecraft:brick")?;
+            let mut items = [0i32; 4];
+            for index in 0..4 {
+                if copy_bool(reader, out)? {
+                    // Undo the boolean write above; 26.2 will write the list at end.
+                    out.pop();
+                    let id = reader.varint()?;
+                    let mapped = direction.registry_id("ITEM", u32::try_from(id).ok()?)?;
+                    items[index] = mapped as i32;
+                    let count = reader.varint()?;
+                    if count < 0 {
+                        return None;
+                    }
+                    let mut scratch = Vec::new();
+                    copy_component_patch(reader, &mut scratch, direction)?;
+                } else {
+                    out.pop();
+                    items[index] = brick as i32;
+                }
+            }
+            write_varint(4, out);
+            for item in items {
+                write_varint(item, out);
+            }
+        }
+    }
+    Some(())
+}
+
+fn copy_bees(reader: &mut Reader<'_>, out: &mut Vec<u8>, direction: CodecDirection) -> Option<()> {
+    let count = reader.varint()?;
+    if !(0..=1024).contains(&count) {
+        return None;
+    }
+    write_varint(count, out);
+    for _ in 0..count {
+        copy_registry_id(reader, out, direction, "ENTITY_TYPE")?;
+        copy_nbt(reader, out)?;
+        reader.copy_varint(out)?; // ticks in hive
+        reader.copy_varint(out)?; // min ticks in hive
+    }
+    Some(())
+}
+
+fn copy_consume_effect(
+    reader: &mut Reader<'_>,
+    out: &mut Vec<u8>,
+    direction: CodecDirection,
+) -> Option<()> {
+    let kind = reader.varint()?;
+    write_varint(kind, out);
+    match kind {
+        0 => {
+            let count = reader.varint()?;
+            if !(0..=1024).contains(&count) {
+                return None;
+            }
+            write_varint(count, out);
+            for _ in 0..count {
+                copy_mob_effect_instance(reader, out, 0)?;
+            }
+            copy_bytes(reader, out, 4)?; // probability
+        }
+        1 => copy_holder_set_unchanged(reader, out)?, // MOB_EFFECT registry unchanged
+        2 => {}
+        3 => {
+            copy_bytes(reader, out, 4)?; // diameter
+            copy_bool(reader, out)?; // directional particles
+        }
+        4 => copy_sound_holder(reader, out, direction)?,
+        _ => return None,
+    }
+    Some(())
+}
+
+fn copy_consumable(
+    reader: &mut Reader<'_>,
+    out: &mut Vec<u8>,
+    direction: CodecDirection,
+) -> Option<()> {
+    copy_bytes(reader, out, 4)?; // consume seconds
+    reader.copy_varint(out)?; // ItemUseAnimation id
+    copy_sound_holder(reader, out, direction)?;
+    copy_bool(reader, out)?; // has consume particles
+    let count = reader.varint()?;
+    if !(0..=1024).contains(&count) {
+        return None;
+    }
+    write_varint(count, out);
+    for _ in 0..count {
+        copy_consume_effect(reader, out, direction)?;
+    }
+    Some(())
+}
+
+fn copy_death_protection(
+    reader: &mut Reader<'_>,
+    out: &mut Vec<u8>,
+    direction: CodecDirection,
+) -> Option<()> {
+    let count = reader.varint()?;
+    if !(0..=1024).contains(&count) {
+        return None;
+    }
+    write_varint(count, out);
+    for _ in 0..count {
+        copy_consume_effect(reader, out, direction)?;
+    }
+    Some(())
+}
+
 fn copy_component_value(
     key: &str,
     reader: &mut Reader<'_>,
@@ -533,27 +959,42 @@ fn copy_component_value(
         | "map_id"
         | "dye"
         | "base_color"
-        | "wolf_collar"
-        | "cat_collar"
-        | "sheep_color"
-        | "shulker_color"
-        | "tropical_fish_base_color"
-        | "tropical_fish_pattern_color"
         | "rarity"
         | "map_post_processing"
-        | "fox_variant"
-        | "salmon_size"
-        | "parrot_variant"
-        | "tropical_fish_pattern"
-        | "mooshroom_variant"
-        | "rabbit_variant"
-        | "horse_variant"
-        | "llama_variant"
-        | "axolotl_variant"
+        | "damage_type"
         | "enchantable"
         | "instrument"
         | "jukebox_playable"
-        | "provides_trim_material" => {
+        | "provides_trim_material"
+        | "villager/variant"
+        | "wolf/variant"
+        | "wolf/sound_variant"
+        | "wolf/collar"
+        | "fox/variant"
+        | "salmon/size"
+        | "parrot/variant"
+        | "tropical_fish/pattern"
+        | "tropical_fish/base_color"
+        | "tropical_fish/pattern_color"
+        | "mooshroom/variant"
+        | "rabbit/variant"
+        | "pig/variant"
+        | "pig/sound_variant"
+        | "cow/variant"
+        | "cow/sound_variant"
+        | "chicken/variant"
+        | "chicken/sound_variant"
+        | "zombie_nautilus/variant"
+        | "frog/variant"
+        | "horse/variant"
+        | "painting/variant"
+        | "llama/variant"
+        | "axolotl/variant"
+        | "cat/variant"
+        | "cat/sound_variant"
+        | "cat/collar"
+        | "sheep/color"
+        | "shulker/color" => {
             reader.copy_varint(out)?;
         }
         "minimum_attack_charge" | "potion_duration_scale" => {
@@ -754,6 +1195,43 @@ fn copy_component_value(
                 copy_string(reader, out)?;
             }
         }
+        "use_effects" => {
+            copy_bool(reader, out)?;
+            copy_bool(reader, out)?;
+            copy_bytes(reader, out, 4)?;
+        }
+        "food" => {
+            reader.copy_varint(out)?;
+            copy_bytes(reader, out, 4)?;
+            copy_bool(reader, out)?;
+        }
+        "use_cooldown" => {
+            copy_bytes(reader, out, 4)?;
+            copy_optional_string(reader, out)?;
+        }
+        "weapon" => {
+            reader.copy_varint(out)?;
+            copy_bytes(reader, out, 4)?;
+        }
+        "attack_range" => copy_bytes(reader, out, 24)?,
+        "swing_animation" | "attack_animation" | "interact_animation" => {
+            reader.copy_varint(out)?;
+            reader.copy_varint(out)?;
+        }
+        "attribute_modifiers" => copy_attribute_modifiers(reader, out, direction)?,
+        "equippable" => copy_equippable(reader, out, direction)?,
+        "blocks_attacks" => copy_blocks_attacks(reader, out, direction)?,
+        "piercing_weapon" => copy_piercing_weapon(reader, out, direction)?,
+        "kinetic_weapon" => copy_kinetic_weapon(reader, out, direction)?,
+        "potion_contents" => copy_potion_contents(reader, out)?,
+        "banner_patterns" => copy_banner_patterns(reader, out)?,
+        "pot_decorations" => copy_pot_decorations(reader, out, direction)?,
+        "bees" => copy_bees(reader, out, direction)?,
+        "break_sound" => copy_sound_holder(reader, out, direction)?,
+        "consumable" => copy_consumable(reader, out, direction)?,
+        "death_protection" => copy_death_protection(reader, out, direction)?,
+        "map_decorations" | "recipes" | "container_loot" => copy_nbt(reader, out)?,
+        "map_color" => copy_bytes(reader, out, 4)?,
         "profile" => copy_profile(reader, out)?,
         // Components with complex payloads that are not yet transcoded fail
         // closed instead of emitting corrupt bytes.
@@ -815,7 +1293,7 @@ pub(crate) fn remap_entity_metadata_payload(
             }
             13 => {
                 if copy_bool(&mut reader, &mut out)? {
-                    return None;
+                    copy_bytes(&mut reader, &mut out, 16)?; // EntityReference UUID
                 }
             }
             14 => copy_block_state(&mut reader, &mut out, direction)?,
@@ -855,7 +1333,8 @@ pub(crate) fn remap_entity_metadata_payload(
             }
             33 => {
                 if copy_bool(&mut reader, &mut out)? {
-                    return None;
+                    copy_string(&mut reader, &mut out)?; // dimension ResourceKey
+                    copy_bytes(&mut reader, &mut out, 8)?; // BlockPos
                 }
             }
             34..=36 => {
@@ -870,7 +1349,7 @@ pub(crate) fn remap_entity_metadata_payload(
     Some(out)
 }
 
-pub(crate) struct PacketReader<'a>(pub(crate) Reader<'a>);
+pub(crate) struct PacketReader<'a>(Reader<'a>);
 
 impl<'a> PacketReader<'a> {
     pub(crate) fn new(data: &'a [u8]) -> Self {

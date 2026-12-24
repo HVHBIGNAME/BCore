@@ -1193,7 +1193,7 @@ mod tests {
             bcore_registry::SERVER_JAR_SHA256_26_3
         );
         let items = fixture["item_samples"].as_array().expect("item samples");
-        assert_eq!(items.len(), 19);
+        assert_eq!(items.len(), 38);
         for sample in items {
             let name = sample["name"].as_str().unwrap();
             let old_id = sample["packet_id_26_2"].as_i64().unwrap() as i32;

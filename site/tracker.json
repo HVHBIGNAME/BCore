@@ -28,7 +28,9 @@
       "crates/bcore-protocol/data/login_success_26_3.bin",
       "crates/bcore-protocol/src/protocol.rs",
       "crates/bcore-protocol/src/protocol_26_3.rs",
-      "crates/bcore-protocol/src/chunk_26_3.rs"
+      "crates/bcore-protocol/src/chunk_26_3.rs",
+      "crates/bcore-protocol/data/item_entity_codecs_26_3.json",
+      "crates/bcore-protocol/data/sound_events_26_3.json"
     ],
     "native_capture_protocol": "handshake/login/configuration/play 26.3 captured from verified vanilla server; 260 packet catalog; native TCP round-trip and 9 native chunks decoded; biome cells match staged 26.3 worldgen",
     "chunk_codec_progress": "26.3 level_chunk_with_light encoder/decoder: 16-bit block/7-bit biome direct palettes, BitSet light masks, extended biome remap (including dappled_forest); 9 native chunks decoded",
@@ -36,13 +38,13 @@
     "audit_data": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/migration-26_3-audit-2026-12-23.json",
     "capture_data": "https://github.com/HVHBIGNAME/BCore/blob/main/crates/bcore-protocol/data/protocol_26_3.json",
     "report": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/migration-26.3-2026-11-09.md",
-    "scope": "Official JAR, native registries/datagen, packet 777 catalog, native configuration/play and chunk wire codecs verified; 26.3 default terrain/biome path, staged material rules and full-state feature history verified against native references; item component patch and entity metadata translation verified against fresh 26.2/26.3 native captures. Complex component payloads not yet transcoded fail closed; client gameplay validation, Android/FFI and full survival/entities remain open."
+    "scope": "Official JAR, native registries/datagen, packet 777 catalog, native configuration/play and chunk wire codecs verified; 26.3 default terrain/biome path, staged material rules and full-state feature history verified against native references; all 26.2 data-component payload types and entity metadata remapping verified against fresh 26.2/26.3 native captures (38 component + 7 metadata samples), including pinned sound-event ID remap. 26.3-only component types and non-empty entity particles fail closed; client gameplay validation, Android/FFI and full survival/entities remain open."
   },
   "current_status": {
     "label": "default runtime is 26.3; legacy 26.2 is opt-in",
     "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, 26.3 BCC admission, 26.3 worldgen noise/density/material-rule/biome path and item/entity/biome remaps; legacy --protocol 26.2 opt-in",
-    "latest_code_slice": "26.3 default worldgen full-state parity (0/884,736 mismatches for the 9 captured chunks under the native FEATURES source trace) plus stream-exact item component patch/entity metadata translation (19 component + 7 metadata native 26.2/26.3 samples); full protocol suite passes",
-    "latest_tests": "bcore-protocol release suite EXIT=0 and full workspace release suite EXIT=0 after the native item/entity codec parity tests (19 component + 7 metadata byte-for-byte samples)",
+    "latest_code_slice": "26.3 default worldgen full-state parity (0/884,736 mismatches for the 9 captured chunks under the native FEATURES source trace) plus complete 26.2->26.3 item component payload transcoders (all 111 26.2 component types, 38 native byte-for-byte samples) and sound-event/entity metadata remapping; full protocol suite passes",
+    "latest_tests": "bcore-protocol release tests 10/10 protocol_26_3 tests and full workspace release suite EXIT=0 after the 38-sample native item/component/entity codec fixture; earlier workspace checkpoint 985 passed / 0 failed / 4 ignored",
     "full_vanilla_parity": false,
     "android_server": "not packaged; no FFI or mobile release target",
     "admin_ui": "static GitHub Pages tracker only"

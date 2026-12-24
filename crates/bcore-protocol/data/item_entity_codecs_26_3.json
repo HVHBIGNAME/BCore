@@ -161,6 +161,158 @@
       "packet_id_26_3": 20,
       "payload_26_2": "00150012019e0702000608000548656c6c6f0b0208000c7b2274657874223a2261227d08000c7b2274657874223a2262227d",
       "payload_26_3": "0015001201f40702000608000548656c6c6f0b0208000c7b2274657874223a2261227d08000c7b2274657874223a2262227d"
+    },
+    {
+      "name": "attribute_modifiers",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0002002401c4070100100103126d696e6563726166743a746573745f6d6f644000000000000000000100",
+      "payload_26_3": "00020024019a080100100103126d696e6563726166743a746573745f6d6f644000000000000000000100"
+    },
+    {
+      "name": "damage_type",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0003002501a10801000815",
+      "payload_26_3": "0003002501f90801000815"
+    },
+    {
+      "name": "use_effects",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0004002601a10801000501003f000000",
+      "payload_26_3": "0004002601f90801000501003f000000"
+    },
+    {
+      "name": "food",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "00050027019907010017023f00000001",
+      "payload_26_3": "0005002701ef07010017023f00000001"
+    },
+    {
+      "name": "use_cooldown",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0006002801f80801001a3fc00000010e6d696e6563726166743a74657374",
+      "payload_26_3": "0006002801f10901001a3fc00000010e6d696e6563726166743a74657374"
+    },
+    {
+      "name": "attack_range",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0008002a01bf0701001e3f800000404000003f80000040a000003dcccccd3f800000",
+      "payload_26_3": "0008002a01950801001e3f800000404000003f80000040a000003dcccccd3f800000"
+    },
+    {
+      "name": "map_decorations",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0009002b01ed0801002f0a0a000474657374050008726f746174696f6e42b40000060001783ff00000000000000600017a400000000000000008000474797065000f6d696e6563726166743a7265645f780000",
+      "payload_26_3": "0009002b01d6090100310a0a000474657374050008726f746174696f6e42b40000060001783ff00000000000000600017a400000000000000008000474797065000f6d696e6563726166743a7265645f780000"
+    },
+    {
+      "name": "recipes",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "000a002c01b90a01004209080000000100186d696e6563726166743a6372616674696e675f7461626c65",
+      "payload_26_3": "000a002c01b20b01004409080000000100186d696e6563726166743a6372616674696e675f7461626c65"
+    },
+    {
+      "name": "potion_contents",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "000b000901fe0801003301180100003039010001c80100010100010150",
+      "payload_26_3": "000b000901f70901003501180100003039010001c80100010100010150"
+    },
+    {
+      "name": "banner_patterns",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "000c000a01900a01004801270e",
+      "payload_26_3": "000c000a01890b01004a01270e"
+    },
+    {
+      "name": "bees",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "000d000b01820b01004d010b0a000101",
+      "payload_26_3": "000d000b01fb0b01004f010b0a000101"
+    },
+    {
+      "name": "equippable",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "000e000c01d607010020044a01116d696e6563726166743a6c65617468657201166d696e6563726166743a6d6973632f6c65617468657201029c010101010000a40b",
+      "payload_26_3": "000e000c01ac08010020044a01116d696e6563726166743a6c65617468657201166d696e6563726166743a6d6973632f6c65617468657201029f010101010000a80b"
+    },
+    {
+      "name": "blocks_attacks",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "000f000d01ad0a0100253f0000003f8000000142b400000100176d696e6563726166743a69735f70726f6a656374696c653f8000003f8000003f800000000000003f8000000100196d696e6563726166743a62797061737365735f736869656c6401b00b00",
+      "payload_26_3": "000f000d01a60b0100253f0000003f8000000142b400000100176d696e6563726166743a69735f70726f6a656374696c653f8000003f8000003f800000000000003f8000000100196d696e6563726166743a62797061737365735f736869656c6401b40b00"
+    },
+    {
+      "name": "piercing_weapon",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0010000e01d20a010026010001e00c01da0c",
+      "payload_26_3": "0010000e01cb0b010026010001e40c01de0c"
+    },
+    {
+      "name": "break_sound",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0011000f0101010051bd0c",
+      "payload_26_3": "0011000f0101010053c10c"
+    },
+    {
+      "name": "consumable",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0012001001010100183fcccccd01bb0501010001000164000101003f800000",
+      "payload_26_3": "0012001001010100183fcccccd01bf0501010001000164000101003f800000"
+    },
+    {
+      "name": "death_protection",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0013001101010100240102",
+      "payload_26_3": "0013001101010100240102"
+    },
+    {
+      "name": "weapon",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0002002401c20701001d0340e00000",
+      "payload_26_3": "0002002401980801001d0340e00000"
+    },
+    {
+      "name": "pot_decorations",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0003002501db0201004a049e089b079e089e08",
+      "payload_26_3": "0003002501880301004c01f60801000001f10701000001f60801000001f608010000"
     }
   ],
   "entity_metadata_samples": [

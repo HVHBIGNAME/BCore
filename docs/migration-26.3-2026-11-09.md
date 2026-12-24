@@ -583,3 +583,41 @@ checks still pass.
   - full `cargo test --workspace --release --locked -j 2` -> **EXIT=0**
     (all workspace crates and integration suites passed with the new codec
     fixture and tests).
+
+
+### Complete 26.2 item-component payload coverage and sound-event mapping (24 December 2026)
+
+- Extended `crates/bcore-protocol/src/item_components.rs` so every data component
+  type present in the 26.2 registry has a stream-exact payload decoder/encoder in
+  the 26.2 -> 26.3 direction; 26.3-only component types still fail closed when
+  translated back to 26.2.
+- Newly supported payloads include slash-named variant/color components
+  (`cow/variant`, `wolf/collar`, `sheep/color`, ...), `damage_type`,
+  `use_effects`, `food`, `use_cooldown`, `weapon`, `attack_range`,
+  `attribute_modifiers`, `equippable`, `blocks_attacks`, `piercing_weapon`,
+  `kinetic_weapon`, `swing_animation`/animation components, `potion_contents`
+  (including recursive `MobEffectInstance` details), `banner_patterns`,
+  `pot_decorations` (direction-specific 26.2 item list <-> 26.3 optional
+  templates), `bees`, `break_sound`, `consumable`, `death_protection`
+  (`ConsumeEffect` types), and NBT-backed `map_decorations` / `recipes` /
+  `container_loot`.
+- Added the pinned native sound-event map
+  `crates/bcore-protocol/data/sound_events_26_3.json` (1,968 -> 1,991 events,
+  23 added, 1,476 renumbered) captured from the verified 26.2/26.3 JARs.
+  `SoundEvent.STREAM_CODEC` holders in components and consume effects remap
+  through it (verified by `equippable`, `break_sound`, and `consumable`).
+- Extended the native fixture
+  `crates/bcore-protocol/data/item_entity_codecs_26_3.json` from 19 to **38**
+  `container_set_slot` component samples (adding attribute modifiers, damage
+  type, use effects, food, cooldown, weapon, attack range, map decorations,
+  recipes, potion contents, banner patterns, bees, equippable, blocks attacks,
+  piercing weapon, break sound, consumable, death protection and pot
+  decorations). Every sample is asserted byte-for-byte in both directions
+  (26.2 -> 26.3 outbound and 26.3 -> 26.2 creative-slot reverse). Entity
+  metadata translation also now handles optional living-entity references
+  (UUID) and optional global positions (dimension key + BlockPos); non-empty
+  particle serializers remain fail-closed.
+- Checks on InstaBox `bcore-tests`:
+  - `cargo test -p bcore-protocol --release --locked -j 1 --lib protocol_26_3::tests`
+    -> **10 passed / 0 failed**;
+  - `cargo test --workspace --release --locked -j 2` -> **EXIT=0**.

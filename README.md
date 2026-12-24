@@ -25,14 +25,15 @@ multi-noise biomes), 26.3 BCC admission and protocol 777 streaming; the legacy
 and full vanilla parity are still in progress. The report also records the
 pinned SteelMC, Horizon and Tuff implementation references.
 
-**Текущий статус / Current status:** runtime всё ещё **26.2 / protocol 776**.
-Последний проверенный срез добавляет ограниченную очередь исходящих данных,
-лимит 64 connection workers и callback-и плагинов без удержания lock. Это не
-означает полной vanilla-паритетности, Android-пакета или готового Java-моста.
-The 26.3 default path has live join/config/play, chunk streaming, BCC persistence,
-staged worldgen terrain/biome parity and a full workspace release run with
-**985 passed / 0 failed / 4 ignored** (75 suites). Full 26.3 feature/content
-parity and client gameplay validation remain open.
+**Текущий статус / Current status:** runtime по умолчанию — **26.3 / protocol 777 / data 5023**
+(`--protocol 26.2 --world world-26.2` по-прежнему доступен как legacy-ветка).
+Последний проверенный срез: 26.3 worldgen full-state parity для 9 захваченных
+чанков (0/884 736 отличий при native FEATURES trace), полный 26.2→26.3
+транскодер payload'ов item component'ов (все 111 типов 26.2, 38 native
+byte-for-byte образцов), entity metadata и sound-event ID mapping. Это не
+означает полной vanilla-паритетности, Android-пакета/FFI или готового
+Java-моста. Full 26.3 client gameplay validation, Android/FFI/JNI,
+survival/entities/physics/containers и Blender-логотип остаются открытыми.
 
 ### Read-only control API
 
@@ -239,18 +240,20 @@ cargo test --workspace --release --locked --no-fail-fast -j 1 -- --test-threads=
 Run the server:
 
 ```bash
-cargo run -p bcore --release --locked -- --world world-26.2 --seed 846692123413862008 --host 127.0.0.1 --port 25565
+cargo run -p bcore --release --locked -- --seed 846692123413862008 --host 127.0.0.1 --port 25565
 ```
 
-Use a **Java 26.2** client and connect to **127.0.0.1:25565**. The server uses offline
-login. The default fresh world is `world-26.2`; `--world` and `--seed` select an
-explicit world identity. Operators and bans are stored inside that world root.
+Use a **Java 26.3** client and connect to **127.0.0.1:25565**. The server uses offline
+login. The default fresh world is `world-26.3`; `--world` and `--seed` select an
+explicit world identity. Legacy 26.2 requires `--protocol 26.2 --world world-26.2`
+with a Java 26.2 client. Operators and bans are stored inside that world root.
 
 BCC v6 checks the seed, data/protocol version and registry fingerprint before
 loading. Older or foreign saves require a separate compatible build; this migration
 does not convert them. The worldgen data ships inside the executable.
 `BCORE_DATAPACK` optionally selects an external extracted datapack for development.
-See [validation scope and frozen-executable instructions](docs/migration-26.2.md).
+See [26.3 migration notes](docs/migration-26.3-2026-11-09.md) and
+[legacy 26.2 validation scope](docs/migration-26.2.md).
 
 ### Generate with explicit coverage
 
