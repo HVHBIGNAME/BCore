@@ -13,6 +13,7 @@ pub mod entity;
 pub mod gameplay;
 pub mod join;
 pub mod join_26_3;
+mod item_components;
 pub mod login;
 pub mod nbt;
 pub mod packet;

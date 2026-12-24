@@ -536,3 +536,47 @@ checks still pass.
   under the native feature-source history; other items in the ?? (item/entity
   codec parity, Android/FFI/JNI, survival/entities/physics/containers, Blender
   logo) remain separate workstreams.
+
+
+### 26.3 item component patch and entity metadata codec parity (24 December 2026)
+
+- Added `crates/bcore-protocol/src/item_components.rs` with stream-exact
+  26.2 <-> 26.3 translation for item stacks, `ItemStackTemplate` nested values
+  and `DataComponentPatch` added/removed component lists. Component type IDs
+  are remapped by authenticated registry key (69 existing types moved; 2 removed
+  and 13 new types are rejected fail-closed when they cross versions). Supported
+  payload transcoders cover unit/bool/varint/float/string/NBT scalars, lore,
+  written books, enchantments, block predicates (`can_place_on`/`can_break`
+  including block HolderSet IDs), tools, containers/bundles/charged projectiles
+  (nested item stacks/templates), fireworks, lodestone trackers, profiles,
+  `tooltip_display` component lists, `entity_data`/`block_entity_data`,
+  `debug_stick_state`, trim/instrument/jukebox holders and related components.
+  Complex payloads that are not yet transcoded fail closed instead of emitting
+  corrupt bytes.
+- Added entity metadata payload translation in the same module: existing
+  serializer IDs 0..36 are preserved, `ITEM_STACK` values recursively remap
+  their item IDs/component patch, `BLOCK_STATE`/`OPTIONAL_BLOCK_STATE` values
+  remap block-state IDs through the authenticated state table, and optional
+  fields are skipped/remapped with exact boundaries. Outbound translation now
+  covers `set_player_inventory`, `set_equipment`, `set_entity_data`,
+  `container_set_slot`, `container_set_content` and `set_cursor_item`; inbound
+  creative-slot stacks use the reverse path.
+- Added versioned native evidence
+  `crates/bcore-protocol/data/item_entity_codecs_26_3.json` captured from fresh
+  26.2 (`sha256 183c...23e8`) and 26.3 (`sha256 a362...8ae6`) servers: 19
+  clientbound `container_set_slot` component samples (dyed_color, dye, map_id,
+  note_block_sound, can_place_on/can_break, writable/written book, container,
+  charged_projectiles, bundle_contents, enchantments, instrument,
+  firework_explosion, fireworks, lodestone_tracker, tool, profile,
+  custom_name+lore) and 7 `set_entity_data` samples (cow/sheep/armadillo data
+  and item-entity stacks with custom_name/damage/max_stack_size/unbreakable).
+  The new unit test translates every 26.2 payload to the expected 26.3 payload
+  byte-for-byte and reverses every item stack through the 26.3 -> 26.2
+  creative-slot path; a second test covers shifted block IDs inside
+  `can_place_on` holder sets and block-state metadata.
+- Updated stale assertions in the shared wire test to the current native 26.3
+  capture (time payload values/clock order and spawn position), discovered
+  because the new capture fixture replaced the old one.
+- Checks on InstaBox `bcore-tests`:
+  - `cargo test -p bcore-protocol --release --locked -j 2` -> **EXIT=0**
+    (all protocol lib, unit, integration and doc tests passed; no failures).

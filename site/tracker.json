@@ -1,7 +1,7 @@
 {
   "project": "BCore",
   "version": "0.7.0-alpha.1",
-  "updated": "2026-12-23",
+  "updated": "2026-12-24",
   "minecraft": "26.3",
   "protocol": 777,
   "next_migration": {
@@ -36,13 +36,13 @@
     "audit_data": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/migration-26_3-audit-2026-12-23.json",
     "capture_data": "https://github.com/HVHBIGNAME/BCore/blob/main/crates/bcore-protocol/data/protocol_26_3.json",
     "report": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/migration-26.3-2026-11-09.md",
-    "scope": "Official JAR, native registries/datagen, packet 777 catalog, native configuration/play and chunk wire codecs verified; 26.3 default terrain/biome path and staged material rules verified against native references. Full 26.3 configured-feature parity, component/metadata codec parity, client gameplay validation, Android/FFI and survival/entities remain open."
+    "scope": "Official JAR, native registries/datagen, packet 777 catalog, native configuration/play and chunk wire codecs verified; 26.3 default terrain/biome path, staged material rules and full-state feature history verified against native references; item component patch and entity metadata translation verified against fresh 26.2/26.3 native captures. Complex component payloads not yet transcoded fail closed; client gameplay validation, Android/FFI and full survival/entities remain open."
   },
   "current_status": {
     "label": "default runtime is 26.3; legacy 26.2 is opt-in",
     "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, 26.3 BCC admission, 26.3 worldgen noise/density/material-rule/biome path and item/entity/biome remaps; legacy --protocol 26.2 opt-in",
-    "latest_code_slice": "26.3 worldgen: normal-noise schema, 55 density docs + 7 routers, 42 material rules, 20 native biome samples, 13,824 native captured chunk biome cells; full workspace 985 passed / 0 failed / 4 ignored, 75 suites",
-    "latest_tests": "full workspace release 985 passed / 0 failed / 4 ignored; bcore-worldgen tests pass; 3 chunk_26_3_native tests pass; live 26.3 join/chat/command and native chunk decode",
+    "latest_code_slice": "26.3 default worldgen full-state parity (0/884,736 mismatches for the 9 captured chunks under the native FEATURES source trace) plus stream-exact item component patch/entity metadata translation (19 component + 7 metadata native 26.2/26.3 samples); full protocol suite passes",
+    "latest_tests": "bcore-protocol release suite EXIT=0 (all lib/integration/doc tests, including native item/entity codec byte-for-byte translation); earlier full workspace release run 985 passed / 0 failed / 4 ignored",
     "full_vanilla_parity": false,
     "android_server": "not packaged; no FFI or mobile release target",
     "admin_ui": "static GitHub Pages tracker only"

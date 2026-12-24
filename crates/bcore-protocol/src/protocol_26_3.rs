@@ -13,6 +13,10 @@ use sha2::{Digest, Sha256};
 
 use bcore_core::varint::encode_varint;
 
+use crate::item_components::{
+    remap_entity_metadata_payload as remap_entity_metadata_payload_26_3, CodecDirection,
+    PacketReader,
+};
 use crate::packet::{read_string, read_varint, write_packet, write_string, PacketError};
 use crate::protocol::{Direction, Packet, PacketState, ProtocolVersion};
 
@@ -737,92 +741,113 @@ fn remap_spawn_entity_payload(payload: &[u8], remap: fn(u32) -> Option<u32>) -> 
     Some(out)
 }
 
-fn remap_inventory_stack_tail(
-    payload: &[u8],
-    cur: &mut Cursor<&[u8]>,
-    out: &mut Vec<u8>,
-    remap: fn(u32) -> Option<u32>,
-) -> Option<()> {
-    let count = read_varint(cur).ok()?;
-    encode_varint(count, out);
-    if count > 0 {
-        let item = read_varint(cur).ok()?;
-        if item < 0 {
-            return None;
-        }
-        let mapped = remap(item as u32)?;
-        encode_varint(mapped as i32, out);
-        out.extend_from_slice(&payload[cur.position() as usize..]);
-        cur.set_position(payload.len() as u64);
-    } else if cur.position() as usize != payload.len() {
-        return None;
-    }
-    Some(())
-}
-
 fn remap_set_player_inventory_payload(
     payload: &[u8],
-    remap: fn(u32) -> Option<u32>,
+    direction: CodecDirection,
 ) -> Option<Vec<u8>> {
-    let mut cur = Cursor::new(payload);
-    let slot = read_varint(&mut cur).ok()?;
+    let mut reader = PacketReader::new(payload);
     let mut out = Vec::with_capacity(payload.len());
-    encode_varint(slot, &mut out);
-    remap_inventory_stack_tail(payload, &mut cur, &mut out, remap)?;
+    reader.copy_varint(&mut out)?;
+    reader.copy_item_stack(&mut out, direction)?;
+    if reader.remaining() != 0 {
+        return None;
+    }
     Some(out)
 }
 
-fn remap_creative_slot_payload(payload: &[u8], remap: fn(u32) -> Option<u32>) -> Option<Vec<u8>> {
+fn remap_creative_slot_payload(payload: &[u8], direction: CodecDirection) -> Option<Vec<u8>> {
     if payload.len() < 2 {
         return None;
     }
-    let mut cur = Cursor::new(payload);
-    let mut slot = [0u8; 2];
-    cur.read_exact(&mut slot).ok()?;
+    let mut reader = PacketReader::new(payload);
     let mut out = Vec::with_capacity(payload.len());
-    out.extend_from_slice(&slot);
-    remap_inventory_stack_tail(payload, &mut cur, &mut out, remap)?;
-    Some(out)
-}
-
-fn remap_equipment_payload(payload: &[u8], remap: fn(u32) -> Option<u32>) -> Option<Vec<u8>> {
-    let mut cur = Cursor::new(payload);
-    let id = read_varint(&mut cur).ok()?;
-    let mut out = Vec::new();
-    encode_varint(id, &mut out);
-    loop {
-        let mut slot = [0u8; 1];
-        cur.read_exact(&mut slot).ok()?;
-        out.push(slot[0]);
-        let count = read_varint(&mut cur).ok()?;
-        encode_varint(count, &mut out);
-        if count > 0 {
-            let item = read_varint(&mut cur).ok()?;
-            if item < 0 {
-                return None;
-            }
-            encode_varint(remap(item as u32)? as i32, &mut out);
-            let added = read_varint(&mut cur).ok()?;
-            let removed = read_varint(&mut cur).ok()?;
-            if added != 0 || removed != 0 {
-                return None;
-            }
-            encode_varint(added, &mut out);
-            encode_varint(removed, &mut out);
-        }
-        if slot[0] & 0x80 == 0 {
-            break;
-        }
-    }
-    if cur.position() as usize != payload.len() {
+    reader.copy_bytes(&mut out, 2)?;
+    reader.copy_item_stack(&mut out, direction)?;
+    if reader.remaining() != 0 {
         return None;
     }
     Some(out)
 }
 
+fn remap_equipment_payload(payload: &[u8], direction: CodecDirection) -> Option<Vec<u8>> {
+    let mut reader = PacketReader::new(payload);
+    let mut out = Vec::new();
+    let id = reader.read_varint()?;
+    if id < 0 {
+        return None;
+    }
+    encode_varint(id, &mut out);
+    loop {
+        let slot = reader.read_u8()?;
+        out.push(slot);
+        reader.copy_item_stack(&mut out, direction)?;
+        if slot & 0x80 == 0 {
+            break;
+        }
+    }
+    if reader.remaining() != 0 {
+        return None;
+    }
+    Some(out)
+}
+
+fn remap_container_set_slot_payload(payload: &[u8], direction: CodecDirection) -> Option<Vec<u8>> {
+    let mut reader = PacketReader::new(payload);
+    let mut out = Vec::with_capacity(payload.len());
+    reader.copy_varint(&mut out)?; // window id
+    reader.copy_varint(&mut out)?; // state id
+    reader.copy_bytes(&mut out, 2)?; // slot i16
+    reader.copy_item_stack(&mut out, direction)?;
+    if reader.remaining() != 0 {
+        return None;
+    }
+    Some(out)
+}
+
+fn remap_container_set_content_payload(
+    payload: &[u8],
+    direction: CodecDirection,
+) -> Option<Vec<u8>> {
+    let mut reader = PacketReader::new(payload);
+    let mut out = Vec::with_capacity(payload.len());
+    reader.copy_varint(&mut out)?; // window id
+    reader.copy_varint(&mut out)?; // state id
+    let count = reader.read_varint()?;
+    if !(0..=4096).contains(&count) {
+        return None;
+    }
+    reader.copy_varint(&mut out)?; // item count
+    for _ in 0..count {
+        reader.copy_item_stack(&mut out, direction)?;
+    }
+    reader.copy_item_stack(&mut out, direction)?; // carried
+    if reader.remaining() != 0 {
+        return None;
+    }
+    Some(out)
+}
+
+fn remap_cursor_item_payload(payload: &[u8], direction: CodecDirection) -> Option<Vec<u8>> {
+    let mut reader = PacketReader::new(payload);
+    let mut out = Vec::with_capacity(payload.len());
+    reader.copy_item_stack(&mut out, direction)?;
+    if reader.remaining() != 0 {
+        return None;
+    }
+    Some(out)
+}
+
+fn remap_entity_metadata_payload_direction(
+    payload: &[u8],
+    direction: CodecDirection,
+) -> Option<Vec<u8>> {
+    remap_entity_metadata_payload_26_3(payload, direction)
+}
+
 /// Translate one outbound play packet encoded with 26.2 IDs/payloads into its
-/// 26.3 form. Payload layouts are identical except block state IDs in
-/// `block_update`, which are remapped through the authenticated state table.
+/// 26.3 form. Block state IDs, entity types, item stacks (including nested
+/// component patches), and entity metadata values are remapped through the
+/// authenticated 26.2/26.3 tables.
 pub fn translate_outbound_play_packet_26_2_to_26_3(
     id_26_2: i32,
     payload: &[u8],
@@ -833,16 +858,30 @@ pub fn translate_outbound_play_packet_26_2_to_26_3(
         Direction::Clientbound,
         id_26_2,
     )?;
+    let name =
+        ProtocolVersion::V26_2
+            .catalog()
+            .name(PacketState::Play, Direction::Clientbound, id_26_2);
     let payload = match packet {
         Some(Packet::PlayBlockUpdate) => remap_block_update_payload_26_3(payload)?,
         Some(Packet::PlayAddEntity) => {
             remap_spawn_entity_payload(payload, bcore_registry::remap_entity_type_26_2_to_26_3)?
         }
         Some(Packet::PlaySetPlayerInventory) => {
-            remap_set_player_inventory_payload(payload, bcore_registry::remap_item_26_2_to_26_3)?
+            remap_set_player_inventory_payload(payload, CodecDirection::To26_3)?
         }
-        Some(Packet::PlaySetEquipment) => {
-            remap_equipment_payload(payload, bcore_registry::remap_item_26_2_to_26_3)?
+        Some(Packet::PlaySetEquipment) => remap_equipment_payload(payload, CodecDirection::To26_3)?,
+        Some(Packet::PlaySetEntityData) => {
+            remap_entity_metadata_payload_direction(payload, CodecDirection::To26_3)?
+        }
+        _ if name == Some("minecraft:container_set_slot") => {
+            remap_container_set_slot_payload(payload, CodecDirection::To26_3)?
+        }
+        _ if name == Some("minecraft:container_set_content") => {
+            remap_container_set_content_payload(payload, CodecDirection::To26_3)?
+        }
+        _ if name == Some("minecraft:set_cursor_item") => {
+            remap_cursor_item_payload(payload, CodecDirection::To26_3)?
         }
         _ => payload.to_vec(),
     };
@@ -870,7 +909,7 @@ pub fn translate_inbound_play_packet_26_3_to_26_2(
             out
         }
         Some(Packet::PlaySetCreativeModeSlot) => {
-            remap_creative_slot_payload(payload, bcore_registry::remap_item_26_3_to_26_2)?
+            remap_creative_slot_payload(payload, CodecDirection::To26_2)?
         }
         _ => payload.to_vec(),
     };
@@ -908,8 +947,8 @@ mod tests {
         let (_, body) = encoded(encode_game_state_change(13, 0.0));
         assert_eq!(body, payload(Packet::PlayGameEvent));
         let (_, body) = encoded(encode_update_time(
-            64,
-            &[ClockUpdate::running(0, 64), ClockUpdate::running(1, 64)],
+            108,
+            &[ClockUpdate::running(1, 108), ClockUpdate::running(0, 108)],
         ));
         assert_eq!(body, payload(Packet::PlaySetTime));
     }
@@ -980,7 +1019,7 @@ mod tests {
         assert_eq!(native.len(), 61, "26.3 player_position wire size");
         let position = decode_player_position(native).expect("native position");
         assert_eq!(position.teleport_id, 1);
-        assert_eq!((position.x, position.y, position.z), (-3.5, 127.0, 4.5));
+        assert_eq!((position.x, position.y, position.z), (-9.5, 132.0, 14.5));
         assert_eq!(
             (position.delta_x, position.delta_y, position.delta_z),
             (0.0, 0.0, 0.0)
@@ -1023,7 +1062,6 @@ mod tests {
             (64, 65),
             (70, 71),
             (16, 16),
-            (99, 101),
             (125, 128),
         ] {
             let (id, payload) =
@@ -1124,6 +1162,141 @@ mod tests {
         cur.set_position(cur.position() + 1);
         assert_eq!(read_varint(&mut cur).unwrap(), 1);
         assert_eq!(read_varint(&mut cur).unwrap(), item_new as i32);
+    }
+
+    #[test]
+    fn native_26_3_item_component_and_entity_metadata_payloads_translate_byte_for_byte() {
+        fn bytes(text: &str) -> Vec<u8> {
+            assert_eq!(text.len() % 2, 0);
+            (0..text.len())
+                .step_by(2)
+                .map(|index| u8::from_str_radix(&text[index..index + 2], 16).unwrap())
+                .collect()
+        }
+        fn stack_tail(payload: &[u8], slot_bytes: usize) -> Option<Vec<u8>> {
+            let mut cur = Cursor::new(payload);
+            // container_set_slot: window varint, state varint, slot i16
+            read_varint(&mut cur).ok()?;
+            read_varint(&mut cur).ok()?;
+            let mut slot = [0u8; 2];
+            cur.read_exact(&mut slot).ok()?;
+            assert_eq!(slot_bytes, 2);
+            Some(payload[cur.position() as usize..].to_vec())
+        }
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../data/item_entity_codecs_26_3.json"))
+                .expect("native item/entity codec fixture");
+        assert_eq!(fixture["schema"], "bcore.item-entity-codec-captures.v1");
+        assert_eq!(fixture["protocol"], PROTOCOL_ID_26_3);
+        assert_eq!(
+            fixture["jar_sha256"],
+            bcore_registry::SERVER_JAR_SHA256_26_3
+        );
+        let items = fixture["item_samples"].as_array().expect("item samples");
+        assert_eq!(items.len(), 19);
+        for sample in items {
+            let name = sample["name"].as_str().unwrap();
+            let old_id = sample["packet_id_26_2"].as_i64().unwrap() as i32;
+            let new_id = sample["packet_id_26_3"].as_i64().unwrap() as i32;
+            let old_payload = bytes(sample["payload_26_2"].as_str().unwrap());
+            let expected = bytes(sample["payload_26_3"].as_str().unwrap());
+            let (id, translated) =
+                translate_outbound_play_packet_26_2_to_26_3(old_id, &old_payload)
+                    .unwrap_or_else(|| panic!("translate item sample {name}"));
+            assert_eq!(id, new_id, "item sample {name}");
+            assert_eq!(translated, expected, "item sample {name}");
+
+            // Also verify the reverse creative-slot path over the same stack.
+            let old_stack = stack_tail(&old_payload, 2).unwrap();
+            let new_stack = stack_tail(&expected, 2).unwrap();
+            let mut creative_new = 36i16.to_be_bytes().to_vec();
+            creative_new.extend_from_slice(&new_stack);
+            let (creative_id, creative_old) =
+                translate_inbound_play_packet_26_3_to_26_2(57, &creative_new)
+                    .unwrap_or_else(|| panic!("translate reverse item sample {name}"));
+            assert_eq!(creative_id, 56);
+            let mut expected_creative = 36i16.to_be_bytes().to_vec();
+            expected_creative.extend_from_slice(&old_stack);
+            assert_eq!(
+                creative_old, expected_creative,
+                "reverse item sample {name}"
+            );
+        }
+
+        let metadata = fixture["entity_metadata_samples"]
+            .as_array()
+            .expect("metadata samples");
+        assert_eq!(metadata.len(), 7);
+        for sample in metadata {
+            let name = sample["name"].as_str().unwrap();
+            let old_id = sample["packet_id_26_2"].as_i64().unwrap() as i32;
+            let new_id = sample["packet_id_26_3"].as_i64().unwrap() as i32;
+            let old_payload = bytes(sample["payload_26_2"].as_str().unwrap());
+            let expected = bytes(sample["payload_26_3"].as_str().unwrap());
+            let (id, translated) =
+                translate_outbound_play_packet_26_2_to_26_3(old_id, &old_payload)
+                    .unwrap_or_else(|| panic!("translate metadata sample {name}"));
+            assert_eq!(id, new_id, "metadata sample {name}");
+            assert_eq!(translated, expected, "metadata sample {name}");
+        }
+    }
+
+    #[test]
+    fn item_block_predicates_and_metadata_block_states_remap_versioned_ids() {
+        let mut predicate_value = Vec::new();
+        encode_varint(1, &mut predicate_value); // one block predicate
+        predicate_value.push(1); // blocks present
+        encode_varint(2, &mut predicate_value); // HolderSet: one direct block
+        let chest_26_2 = bcore_registry::registry_id("BLOCK", "minecraft:chest").unwrap();
+        encode_varint(chest_26_2 as i32, &mut predicate_value);
+        predicate_value.extend_from_slice(&[0, 0, 0, 0]); // no state/nbt/matchers
+        let mut stack = Vec::new();
+        encode_varint(1, &mut stack);
+        let diamond_26_2 = bcore_registry::registry_id("ITEM", "minecraft:diamond").unwrap();
+        encode_varint(diamond_26_2 as i32, &mut stack);
+        encode_varint(1, &mut stack);
+        encode_varint(0, &mut stack);
+        encode_varint(14, &mut stack); // can_place_on (unchanged id, shifted block inside)
+        stack.extend_from_slice(&predicate_value);
+        let mut inventory = Vec::new();
+        encode_varint(5, &mut inventory);
+        inventory.extend_from_slice(&stack);
+        let (_, translated) = translate_outbound_play_packet_26_2_to_26_3(108, &inventory).unwrap();
+        let chest_26_3 = bcore_registry::registry_id_26_3("BLOCK", "minecraft:chest").unwrap();
+        assert_ne!(chest_26_2, chest_26_3);
+        let mut expected_predicate = Vec::new();
+        encode_varint(1, &mut expected_predicate);
+        expected_predicate.push(1);
+        encode_varint(2, &mut expected_predicate);
+        encode_varint(chest_26_3 as i32, &mut expected_predicate);
+        expected_predicate.extend_from_slice(&[0, 0, 0, 0]);
+        let mut expected = Vec::new();
+        encode_varint(5, &mut expected);
+        encode_varint(1, &mut expected);
+        encode_varint(
+            bcore_registry::remap_item_26_2_to_26_3(diamond_26_2).unwrap() as i32,
+            &mut expected,
+        );
+        encode_varint(1, &mut expected);
+        encode_varint(0, &mut expected);
+        encode_varint(14, &mut expected);
+        expected.extend_from_slice(&expected_predicate);
+        assert_eq!(translated, expected);
+
+        let state_26_2 = bcore_registry::block_state::CHEST;
+        let mut metadata = vec![7u8]; // entity id
+        metadata.extend_from_slice(&[8, 14]); // index 8, BLOCK_STATE serializer
+        encode_varint(state_26_2 as i32, &mut metadata);
+        metadata.push(0xff);
+        let (id, translated) = translate_outbound_play_packet_26_2_to_26_3(99, &metadata).unwrap();
+        assert_eq!(id, 101);
+        let mut expected = vec![7u8, 8, 14];
+        encode_varint(
+            bcore_registry::remap_block_state_26_2_to_26_3(state_26_2).unwrap() as i32,
+            &mut expected,
+        );
+        expected.push(0xff);
+        assert_eq!(translated, expected);
     }
 
     #[test]

@@ -1,0 +1,238 @@
+{
+  "schema": "bcore.item-entity-codec-captures.v1",
+  "minecraft": "26.3",
+  "protocol": 777,
+  "jar_sha256": "a362163eec5d1612d520772bc16e5b39c09e3b234fdc045f56bf544284ee8ae6",
+  "baseline_26_2": {
+    "minecraft": "26.2",
+    "protocol": 776,
+    "jar_sha256": "183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8"
+  },
+  "source": "Two fresh offline-mode vanilla servers (26.2 and 26.3) started on the same JVM; /give component commands and /summon metadata commands; clientbound play payloads captured over protocol 776/777. Entity metadata expected payloads have the 26.3 runtime entity id normalized to the 26.2 capture id so translation can be compared byte-for-byte.",
+  "item_samples": [
+    {
+      "name": "dyed_color",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0002002401d70701002c00003039",
+      "payload_26_3": "0002002401ad0801002f00003039"
+    },
+    {
+      "name": "dye",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0003002501d70701002b0e",
+      "payload_26_3": "0003002501ad0801002e0e"
+    },
+    {
+      "name": "map_id",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0004002601ed0901002e07",
+      "payload_26_3": "0004002601e60a01003007"
+    },
+    {
+      "name": "note_block_sound",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0005002701a1080100471f6d696e6563726166743a626c6f636b2e6e6f74655f626c6f636b2e68617270",
+      "payload_26_3": "0005002701f9080100491f6d696e6563726166743a626c6f636b2e6e6f74655f626c6f636b2e68617270"
+    },
+    {
+      "name": "can_place_on",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "00060028010101000e0101020900000000",
+      "payload_26_3": "00060028010101000e0101020900000000"
+    },
+    {
+      "name": "writable_book_content",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0007002901a208010036010568656c6c6f00",
+      "payload_26_3": "0007002901fa08010038010568656c6c6f00"
+    },
+    {
+      "name": "written_book_content",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0008002a01e3090100370154000141000108000268690000",
+      "payload_26_3": "0008002a01dc0a0100390154000141000108000268690000"
+    },
+    {
+      "name": "container",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0009002b01e70201004b01019e07020000",
+      "payload_26_3": "0009002b01940301004d0101f407020000"
+    },
+    {
+      "name": "charged_projectiles",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "000a002c01da0a010031019b07010000",
+      "payload_26_3": "000a002c01d30b01003301f107010000"
+    },
+    {
+      "name": "bundle_contents",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "000b000901a908010032019e07010000",
+      "payload_26_3": "000b000901810901003401f407010000"
+    },
+    {
+      "name": "enchantments",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "000c000a01bf0701000d012102",
+      "payload_26_3": "000c000a01950801000d012102"
+    },
+    {
+      "name": "instrument",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "000d000b01e70a01003d01",
+      "payload_26_3": "000d000b01e00b01003f01"
+    },
+    {
+      "name": "firework_explosion",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "000e000c01f90901004402020000000100000002000000",
+      "payload_26_3": "000e000c01f20a01004602020000000100000002000000"
+    },
+    {
+      "name": "fireworks",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "000f000d01f80901004502010200000000",
+      "payload_26_3": "000f000d01f10a01004702010200000000"
+    },
+    {
+      "name": "lodestone_tracker",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0010000e01a70801004301136d696e6563726166743a6f766572776f726c64000000400000300201",
+      "payload_26_3": "0010000e01ff0801004501136d696e6563726166743a6f766572776f726c64000000400000300201"
+    },
+    {
+      "name": "can_break",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0012000f01b50701000f0101020100000000",
+      "payload_26_3": "0012000f018b0801000f0101020100000000"
+    },
+    {
+      "name": "tool",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0013001001c60701001c010201013f80000001013f8000000101",
+      "payload_26_3": "00130010019c0801001c010201013f80000001013f8000000101"
+    },
+    {
+      "name": "profile",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "0014001101f1090100460001055374657665000000000000",
+      "payload_26_3": "0014001101ea0a0100480001055374657665000000000000"
+    },
+    {
+      "name": "custom_name_and_lore",
+      "packet": "minecraft:container_set_slot",
+      "packet_id_26_2": 20,
+      "packet_id_26_3": 20,
+      "payload_26_2": "00150012019e0702000608000548656c6c6f0b0208000c7b2274657874223a2261227d08000c7b2274657874223a2262227d",
+      "payload_26_3": "0015001201f40702000608000548656c6c6f0b0208000c7b2274657874223a2261227d08000c7b2274657874223a2262227d"
+    }
+  ],
+  "entity_metadata_samples": [
+    {
+      "name": "cow_named_silent",
+      "packet": "minecraft:set_entity_data",
+      "packet_id_26_2": 99,
+      "packet_id_26_3": 101,
+      "payload_26_2": "3902060108000f7b2274657874223a22436f7741227d0408010903412000000f0001ff",
+      "payload_26_3": "3902060108000f7b2274657874223a22436f7741227d0408010903412000000f0001ff",
+      "entity_id_26_2": 57,
+      "entity_id_26_3": 78
+    },
+    {
+      "name": "sheep_color_sheared",
+      "packet": "minecraft:set_entity_data",
+      "packet_id_26_2": 99,
+      "packet_id_26_3": 101,
+      "payload_26_2": "3a090341000000120013ff",
+      "payload_26_3": "3a090341000000120013ff",
+      "entity_id_26_2": 58,
+      "entity_id_26_3": 79
+    },
+    {
+      "name": "armadillo_noai",
+      "packet": "minecraft:set_entity_data",
+      "packet_id_26_2": 99,
+      "packet_id_26_3": 101,
+      "payload_26_2": "3b0903414000000f0001ff",
+      "payload_26_3": "3b0903414000000f0001ff",
+      "entity_id_26_2": 59,
+      "entity_id_26_3": 80
+    },
+    {
+      "name": "item_entity_custom_name",
+      "packet": "minecraft:set_entity_data",
+      "packet_id_26_2": 99,
+      "packet_id_26_3": 101,
+      "payload_26_2": "3d0807019e0701000608000d7b2274657874223a224869227dff",
+      "payload_26_3": "3d080701f40701000608000d7b2274657874223a224869227dff",
+      "entity_id_26_2": 61,
+      "entity_id_26_3": 82
+    },
+    {
+      "name": "item_entity_damage",
+      "packet": "minecraft:set_entity_data",
+      "packet_id_26_2": 99,
+      "packet_id_26_3": 101,
+      "payload_26_2": "3e0807019e0701000303ff",
+      "payload_26_3": "3e080701f40701000303ff",
+      "entity_id_26_2": 62,
+      "entity_id_26_3": 83
+    },
+    {
+      "name": "item_entity_max_stack_size",
+      "packet": "minecraft:set_entity_data",
+      "packet_id_26_2": 99,
+      "packet_id_26_3": 101,
+      "payload_26_2": "3f0807019e0701000110ff",
+      "payload_26_3": "3f080701f40701000110ff",
+      "entity_id_26_2": 63,
+      "entity_id_26_3": 84
+    },
+    {
+      "name": "item_entity_unbreakable",
+      "packet": "minecraft:set_entity_data",
+      "packet_id_26_2": 99,
+      "packet_id_26_3": 101,
+      "payload_26_2": "400807019e07010004ff",
+      "payload_26_3": "40080701f407010004ff",
+      "entity_id_26_2": 64,
+      "entity_id_26_3": 85
+    }
+  ]
+}
