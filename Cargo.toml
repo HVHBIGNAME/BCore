@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/bcore",
     "crates/bcore-core",
+    "crates/bcore-ffi",
     "crates/bcore-protocol",
     "crates/bcore-plugin",
     "crates/bcore-plugin-java",

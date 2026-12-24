@@ -32,8 +32,11 @@ pinned SteelMC, Horizon and Tuff implementation references.
 транскодер payload'ов item component'ов (все 111 типов 26.2, 38 native
 byte-for-byte образцов), entity metadata и sound-event ID mapping. Это не
 означает полной vanilla-паритетности, Android-пакета/FFI или готового
-Java-моста. Full 26.3 client gameplay validation, Android/FFI/JNI,
-survival/entities/physics/containers и Blender-логотип остаются открытыми.
+Java-моста. Безопасный Rust/FFI boundary для read-only status/health добавлен
+(`crates/bcore-ffi`, cdylib/staticlib) и Android x86_64 cross-compile smoke
+пройден; полная Android-упаковка (APK), JNI, full 26.3 client gameplay
+validation, survival/entities/physics/containers и Blender-логотип остаются
+открытыми.
 
 ### Read-only control API
 

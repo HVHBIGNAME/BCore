@@ -1,0 +1,15 @@
+[package]
+name = "bcore-ffi"
+version = "0.7.0-alpha.1"
+edition = "2021"
+license = "MIT"
+description = "BCore safe Rust and C ABI boundary for the read-only status/health API"
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+bcore-protocol = { path = "../bcore-protocol" }
+
+[dev-dependencies]
+serde_json = "1"

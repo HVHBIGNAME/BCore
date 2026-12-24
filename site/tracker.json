@@ -38,15 +38,15 @@
     "audit_data": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/migration-26_3-audit-2026-12-23.json",
     "capture_data": "https://github.com/HVHBIGNAME/BCore/blob/main/crates/bcore-protocol/data/protocol_26_3.json",
     "report": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/migration-26.3-2026-11-09.md",
-    "scope": "Official JAR, native registries/datagen, packet 777 catalog, native configuration/play and chunk wire codecs verified; 26.3 default terrain/biome path, staged material rules and full-state feature history verified against native references; all 26.2 data-component payload types and entity metadata remapping verified against fresh 26.2/26.3 native captures (38 component + 7 metadata samples), including pinned sound-event ID remap. 26.3-only component types and non-empty entity particles fail closed; client gameplay validation, Android/FFI and full survival/entities remain open."
+    "scope": "Official JAR, native registries/datagen, packet 777 catalog, native configuration/play and chunk wire codecs verified; 26.3 default terrain/biome path, staged material rules and full-state feature history verified against native references; all 26.2 data-component payload types and entity metadata remapping verified against fresh 26.2/26.3 native captures (38 component + 7 metadata samples), including pinned sound-event ID remap. 26.3-only component types and non-empty entity particles fail closed; client gameplay validation, Android APK/JNI packaging and full survival/entities remain open."
   },
   "current_status": {
     "label": "default runtime is 26.3; legacy 26.2 is opt-in",
     "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, 26.3 BCC admission, 26.3 worldgen noise/density/material-rule/biome path and item/entity/biome remaps; legacy --protocol 26.2 opt-in",
-    "latest_code_slice": "26.3 default worldgen full-state parity (0/884,736 mismatches for the 9 captured chunks under the native FEATURES source trace) plus complete 26.2->26.3 item component payload transcoders (all 111 26.2 component types, 38 native byte-for-byte samples) and sound-event/entity metadata remapping; full protocol suite passes",
-    "latest_tests": "bcore-protocol release tests 10/10 protocol_26_3 tests and full workspace release suite EXIT=0 after the 38-sample native item/component/entity codec fixture; earlier workspace checkpoint 985 passed / 0 failed / 4 ignored",
+    "latest_code_slice": "26.3 worldgen full-state parity (0/884,736 mismatches under native FEATURES trace), complete 26.2->26.3 item component payload coverage (all 111 26.2 types, 38 native samples) + sound/entity metadata remap, and read-only Rust/C FFI status boundary with Android x86_64 smoke build",
+    "latest_tests": "bcore-ffi 2/2 tests passed; Android x86_64 cargo check EXIT=0 and NDK cdylib build EXIT=0 (14 exported symbols); host C smoke returned exact 26.3 health/metrics/players JSON; full workspace release suite EXIT=0 after item-codec slice",
     "full_vanilla_parity": false,
-    "android_server": "not packaged; no FFI or mobile release target",
+    "android_server": "safe Rust/C ABI FFI boundary added in crates/bcore-ffi (cdylib/staticlib); Android x86_64 cross-compile and host C smoke verified; no APK/mobile packaging or JNI target yet",
     "admin_ui": "static GitHub Pages tracker only"
   },
   "maintenance": {

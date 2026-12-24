@@ -3,6 +3,7 @@ use std::net::{TcpListener, TcpStream};
 use std::thread;
 use std::time::Duration;
 
+use bcore_protocol::control::response_for;
 use bcore_protocol::shared::SharedServer;
 
 pub fn start(listener: TcpListener, server: SharedServer) {
@@ -58,59 +59,10 @@ fn handle(mut stream: TcpStream, server: &SharedServer) {
     let _ = stream.write_all(response.as_bytes());
 }
 
-fn response_for(method: &str, path: &str, server: &SharedServer) -> (&'static str, String) {
-    if method != "GET" {
-        (
-            "405 Method Not Allowed",
-            r#"{"error":"GET required"}"#.into(),
-        )
-    } else {
-        match path {
-            "/health" => {
-                let version = server.world().version();
-                (
-                    "200 OK",
-                    format!(
-                        r#"{{"status":"ok","minecraft":"{}","protocol":{}}}"#,
-                        version.minecraft(),
-                        version.protocol_version()
-                    ),
-                )
-            }
-            "/metrics" => (
-                "200 OK",
-                format!(
-                    r#"{{"players":{},"view_distance":{},"shutting_down":{}}}"#,
-                    server.player_count(),
-                    server.view_distance(),
-                    server.is_shutting_down()
-                ),
-            ),
-            "/players" => {
-                let players = server
-                    .player_names()
-                    .into_iter()
-                    .map(|name| format!("\"{}\"", json_escape(&name)))
-                    .collect::<Vec<_>>()
-                    .join(",");
-                ("200 OK", format!("{{\"players\":[{players}]}}"))
-            }
-            _ => ("404 Not Found", r#"{"error":"not found"}"#.into()),
-        }
-    }
-}
-
-fn json_escape(value: &str) -> String {
-    value
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"")
-        .replace('\r', "\\r")
-        .replace('\n', "\\n")
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{json_escape, response_for};
+    use super::response_for;
+    use bcore_protocol::control::json_escape;
     use bcore_protocol::shared::new_shared_server;
 
     #[test]

@@ -621,3 +621,28 @@ checks still pass.
   - `cargo test -p bcore-protocol --release --locked -j 1 --lib protocol_26_3::tests`
     -> **10 passed / 0 failed**;
   - `cargo test --workspace --release --locked -j 2` -> **EXIT=0**.
+
+
+### Read-only Rust/FFI status boundary and Android cross-compile smoke (24 December 2026)
+
+- Extracted the read-only JSON contract into
+  `crates/bcore-protocol/src/control.rs` (shared by the HTTP control API and
+  FFI) and added `World::in_memory_version` / `new_shared_server_26_3` so an
+  isolated `SharedServer` can report the 26.3 identity without touching disk.
+- Added workspace crate `bcore-ffi` (`cdylib` + `staticlib` + `rlib`) with:
+  - safe Rust `StatusServer` API matching HTTP `/health`, `/metrics`, `/players`;
+  - integer-handle C ABI in `crates/bcore-ffi/include/bcore_ffi.h` (create /
+    destroy / cached JSON responses / protocol/data/player-count/view-distance
+    getters), with no raw-pointer inputs and no write operations.
+- Verified on InstaBox `bcore-tests`:
+  - `cargo test -p bcore-ffi --release --locked -j 1` -> **2 passed / 0 failed**;
+  - `cargo +nightly-2026-08-21 check -p bcore-ffi --target x86_64-linux-android
+    --release --locked -j 2` -> **EXIT=0**;
+  - host Linux C smoke linked against `libbcore_ffi.so` returned the exact
+    26.3 health/metrics/players JSON and `protocol=777 data=5023`;
+  - local NDK 30.0.14904198 `cargo +nightly-2026-08-21 build -p bcore-ffi
+    --target x86_64-linux-android --release --locked -j 2` -> **EXIT=0**,
+    producing ELF x86_64 `libbcore_ffi.so` (9,450,968 bytes) and
+    `libbcore_ffi.a`; `llvm-nm -D` shows all 14 `bcore_ffi_*` exports.
+- Scope boundary: verified Rust/FFI boundary and Android cross-compile smoke;
+  APK/UI packaging and JNI bridge are not yet implemented.

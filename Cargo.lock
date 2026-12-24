@@ -15,6 +15,14 @@ name = "bcore-core"
 version = "0.1.0"
 
 [[package]]
+name = "bcore-ffi"
+version = "0.7.0-alpha.1"
+dependencies = [
+ "bcore-protocol",
+ "serde_json",
+]
+
+[[package]]
 name = "bcore-plugin"
 version = "0.1.0"
 dependencies = [

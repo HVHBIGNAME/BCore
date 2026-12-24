@@ -272,7 +272,12 @@ impl World {
 
     /// A world that never touches the disk (used by tests and benchmarks).
     pub fn in_memory(seed: i64) -> Self {
-        Self::with_optional_store(seed, None)
+        Self::in_memory_version(seed, crate::chunk_store::ChunkStoreVersion::V26_2)
+    }
+
+    /// An in-memory world with an explicit registry/wire version.
+    pub fn in_memory_version(seed: i64, version: crate::chunk_store::ChunkStoreVersion) -> Self {
+        Self::with_optional_store_version(seed, None, version)
     }
 
     fn with_optional_store(seed: i64, store: Option<ChunkStore>) -> Self {
@@ -280,6 +285,14 @@ impl World {
             .as_ref()
             .map(ChunkStore::version)
             .unwrap_or(crate::chunk_store::ChunkStoreVersion::V26_2);
+        Self::with_optional_store_version(seed, store, version)
+    }
+
+    fn with_optional_store_version(
+        seed: i64,
+        store: Option<ChunkStore>,
+        version: crate::chunk_store::ChunkStoreVersion,
+    ) -> Self {
         let (generator, generation) = if version == crate::chunk_store::ChunkStoreVersion::V26_3 {
             (
                 WorldGenerator::new_26_3(seed),

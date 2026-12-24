@@ -190,6 +190,14 @@ pub fn new_shared_server() -> SharedServer {
     Arc::new(ServerState::default())
 }
 
+/// Create isolated in-memory 26.3-identified state for embedding and FFI smoke tests.
+pub fn new_shared_server_26_3() -> SharedServer {
+    Arc::new(ServerState::with_world(World::in_memory_version(
+        DEFAULT_SEED,
+        crate::chunk_store::ChunkStoreVersion::V26_3,
+    )))
+}
+
 /// Open a versioned world and its operator/ban files before starting any workers.
 pub fn open_shared_server(
     root: impl AsRef<Path>,
