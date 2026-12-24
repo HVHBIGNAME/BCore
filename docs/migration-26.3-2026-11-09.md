@@ -579,4 +579,7 @@ checks still pass.
   because the new capture fixture replaced the old one.
 - Checks on InstaBox `bcore-tests`:
   - `cargo test -p bcore-protocol --release --locked -j 2` -> **EXIT=0**
-    (all protocol lib, unit, integration and doc tests passed; no failures).
+    (all protocol lib, unit, integration and doc tests passed; no failures);
+  - full `cargo test --workspace --release --locked -j 2` -> **EXIT=0**
+    (all workspace crates and integration suites passed with the new codec
+    fixture and tests).

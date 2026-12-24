@@ -42,7 +42,7 @@
     "label": "default runtime is 26.3; legacy 26.2 is opt-in",
     "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, 26.3 BCC admission, 26.3 worldgen noise/density/material-rule/biome path and item/entity/biome remaps; legacy --protocol 26.2 opt-in",
     "latest_code_slice": "26.3 default worldgen full-state parity (0/884,736 mismatches for the 9 captured chunks under the native FEATURES source trace) plus stream-exact item component patch/entity metadata translation (19 component + 7 metadata native 26.2/26.3 samples); full protocol suite passes",
-    "latest_tests": "bcore-protocol release suite EXIT=0 (all lib/integration/doc tests, including native item/entity codec byte-for-byte translation); earlier full workspace release run 985 passed / 0 failed / 4 ignored",
+    "latest_tests": "bcore-protocol release suite EXIT=0 and full workspace release suite EXIT=0 after the native item/entity codec parity tests (19 component + 7 metadata byte-for-byte samples)",
     "full_vanilla_parity": false,
     "android_server": "not packaged; no FFI or mobile release target",
     "admin_ui": "static GitHub Pages tracker only"
