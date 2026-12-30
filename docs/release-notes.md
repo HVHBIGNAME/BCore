@@ -43,9 +43,11 @@ cells in the 9 captured chunks) match the Rust staged worldgen exactly, and the
 captured native FEATURES source order is replayed. Item-stack component patch
 translation and entity metadata remapping are now validated against fresh
 native 26.2/26.3 captures (38 component samples + 7 metadata samples). The
-container content translator preserves the first slot and the cursor. Removed
-and version-exclusive component types and non-empty particle serializers still
-fail closed. The Android debug APK includes arm64-v8a and x86_64. The host JVM
+container content translator preserves the first slot and the cursor. The 125
+shared particle types now translate in metadata; version-exclusive components
+remain unsupported. Live light updates use 777 BitSets. Configuration accepts
+client settings and brand, followed by an explicit load-start event and inventory
+before terrain. The Android debug APK includes arm64-v8a and x86_64. The host JVM
 exercised all 13 JNI methods, and Android 13 x86_64 displayed the local status
 snapshot at startup and after Refresh.
 Remaining open items include complete 26.3 configured-feature parity beyond the
@@ -53,5 +55,5 @@ captured history, client gameplay validation, Android release signing/ARM64
 validation and full survival/entities/physics/containers. Do not use a 26.2
 world as a 26.3 world.
 
-Full workspace release verification: **985 passed / 0 failed / 4 ignored**
-across 75 suites (InstaBox `bcore-tests`, 23 December 2026).
+Workspace release verification for `38abedc`: **1,006 passed / 0 failed / 4 ignored**
+across 78 suites (InstaBox `bcore-tests`, 31 December 2026).

@@ -1,7 +1,7 @@
 # 26.3 migration tools
 
-The installed server target is still **26.2** until the protocol, catalog and
-world-admission gates pass. These tools stage genuine 26.3 data separately.
+The default server target is **26.3 / 777**. These tools stage genuine 26.3
+data separately from the opt-in 26.2 runtime.
 They never rename 26.2 fixtures or rewrite player worlds.
 
 Run native work through `scripts/run_generation_check.py`. Outputs must be new
@@ -13,6 +13,7 @@ python -B scripts/run_generation_check.py core-26_3 -- python -B scripts/migrati
 python -B scripts/run_generation_check.py core-26_2 -- python -B scripts/migration-26.3/core.py --preparation target/prepare-26_3/results.json --version 26.2 --output target/core-26_2
 python -B scripts/run_generation_check.py project-26_3 -- python -B scripts/migration-26.3/project.py --preparation target/prepare-26_3/results.json --core target/core-26_3 --output target/project-26_3
 python -B scripts/run_generation_check.py audit-26_3 -- python -B scripts/migration-26.3/audit.py --preparation target/prepare-26_3/results.json --before target/core-26_2 --after target/core-26_3 --projection target/project-26_3 --output target/audit-26_3.json
+python -B scripts/run_generation_check.py gameplay-26_3 -- python -B scripts/migration-26.3/run_gameplay_reference.py --preparation target/prepare-26_3/results.json --output target/gameplay-26_3
 python -B -m unittest discover -s scripts/migration-26.3 -p 'test_*.py'
 ```
 
@@ -32,6 +33,13 @@ complete name/property-based state mapping, and stages Rust constants, registry
 and density data. Missing states are explicit; numeric IDs are never used as
 cross-version identities. `audit.py` compares native packet-ID inventories.
 An unchanged packet ID is **not** evidence of an unchanged codec.
+
+`run_gameplay_reference.py` runs two JVMs per release and requires matching
+results. The output contains the versioned JSON files `gameplay_packets_26_3`,
+`particles_26_3` and `mining_26_3`. Compare them with `crates/bcore-protocol/data`.
+The mining projection covers dry full cubes with the same hardness and tool
+requirement in both versions, and deterministic bare-hand drops. Unsupported
+loot conditions and unbreakable blocks are omitted.
 
 ## Build retention
 

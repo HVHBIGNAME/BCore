@@ -30,7 +30,10 @@
       "crates/bcore-protocol/src/protocol_26_3.rs",
       "crates/bcore-protocol/src/chunk_26_3.rs",
       "crates/bcore-protocol/data/item_entity_codecs_26_3.json",
-      "crates/bcore-protocol/data/sound_events_26_3.json"
+      "crates/bcore-protocol/data/sound_events_26_3.json",
+      "crates/bcore-protocol/data/gameplay_packets_26_3.json",
+      "crates/bcore-protocol/data/particles_26_3.json",
+      "crates/bcore-protocol/data/mining_26_3.json"
     ],
     "native_capture_protocol": "handshake/login/configuration/play 26.3 captured from verified vanilla server; 260 packet catalog; native TCP round-trip and 9 native chunks decoded; biome cells match staged 26.3 worldgen",
     "chunk_codec_progress": "26.3 level_chunk_with_light encoder/decoder: 16-bit block/7-bit biome direct palettes, BitSet light masks, extended biome remap (including dappled_forest); 9 native chunks decoded",
@@ -38,13 +41,13 @@
     "audit_data": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/migration-26_3-audit-2026-12-23.json",
     "capture_data": "https://github.com/HVHBIGNAME/BCore/blob/main/crates/bcore-protocol/data/protocol_26_3.json",
     "report": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/migration-26.3-2026-11-09.md",
-    "scope": "Official JAR, native registries/datagen, packet 777 catalog, configuration/play and chunk codecs checked. Captured terrain history matches 9 chunks. Item and entity remapping tested on 38 component and 7 metadata samples. Version-exclusive components and non-empty entity particles fail closed. Java client gameplay, ARM64 runtime validation, release signing and full survival/entities remain open."
+    "scope": "Official JAR, native registries/datagen, packet 777 catalog, configuration/play and chunk codecs checked. Captured terrain history matches 9 chunks. Item and entity remapping tested on 38 component and 7 metadata samples plus 125 shared particle types. Version-exclusive components remain unsupported. Java client gameplay, ARM64 runtime validation, release signing and full survival/entities remain open."
   },
   "current_status": {
     "label": "default runtime is 26.3; legacy 26.2 is opt-in",
     "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, 26.3 BCC admission, 26.3 worldgen noise/density/material-rule/biome path and item/entity/biome remaps; legacy --protocol 26.2 opt-in",
-    "latest_code_slice": "Android status snapshot with matching FFI defaults; container_set_content slot count and cursor translation corrected",
-    "latest_tests": "bcore-ffi 2/2, bcore-jni 1/1, protocol_26_3 11/11 including 38 reconstructed container cases; JVM 13 JNI methods, APK signing and alignment, Android 13 emulator cold start and Refresh passed",
+    "latest_code_slice": "26.3 client configuration, terrain load start, initial inventory, live light masks, particle serializers and respawn mode mapping",
+    "latest_tests": "229 protocol unit and TCP join tests passed. Native probes repeated 160 legacy and 163 new codec cases. Previous 38abedc workspace: 1006 passed / 0 failed / 4 ignored.",
     "full_vanilla_parity": false,
     "android_server": "Read-only local snapshot only. Debug APK built for arm64-v8a and x86_64, launched and refreshed on an API 33 x86_64 emulator. ARM64 execution, release signing and hosting a game server remain open.",
     "admin_ui": "static GitHub Pages tracker only"

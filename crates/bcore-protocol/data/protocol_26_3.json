@@ -1,6 +1,6 @@
 {
   "schema": "bcore.protocol-bootstrap.v1",
-  "status": "staged-not-active",
+  "status": "active-default-with-legacy-26.2",
   "minecraft": "26.3",
   "protocol": 777,
   "data_version": 5023,
@@ -22,9 +22,12 @@
     },
     "play_packets_26_3.bin": {
       "path": "crates/bcore-protocol/data/play_packets_26_3.bin",
-      "bytes": 448363,
+      "bytes": 437187,
       "packet_count": 38,
-      "sha256": "71347b366ffd56fb0106157bfd9b5a5f6b56e26e2a50d5314d1c93df5a44dbfd"
+      "sha256": "18d1301c4d651dcba26b27402d985ccb681c8177a006b05d5c737829f20af577",
+      "capture": "FEATURES trace replay, generate-structures=false, setworldspawn -8 128 8",
+      "trace_jar_sha256": "c4a6ccf10ce1ca78c3eee44cfbbf46b5ce9aa616928bc5abff07efeb5941dcd9",
+      "capture_log_sha256": "56a826bf42c16bc827b9194bb4fbd103333faffcf1e6b4b89edfbd8d2abe6c47"
     },
     "login_success_26_3.bin": {
       "path": "crates/bcore-protocol/data/login_success_26_3.bin",
@@ -35,7 +38,7 @@
   },
   "native_capture": {
     "source": "scripts/migration-26.3/capture_bootstrap.py",
-    "server": "official 26.3 offline server started from verified prepared JAR/libraries",
+    "server": "Login and configuration: official 26.3 offline server. Play: separate instrumented 26.3 FEATURES trace capture (see play file record).",
     "server_log_sha256": "5b3aa3a976e6063a3a9a5eafbbfd9b2344d09d6c36306b92b85b282159cadfb2",
     "coverage": {
       "handshake_login": true,
@@ -65,10 +68,10 @@
     "biome_remap_26_2_to_26_3": "66/66 by key; 58 IDs shifted by minecraft:dappled_forest",
     "shared_logic": "Stream26_3 translation includes block_update, add_entity, inventory/equipment/creative slot item remaps; live join/chat/command test passes"
   },
-  "active_runtime": "26.2 / protocol 776 / data 4903",
+  "active_runtime": "26.3 / protocol 777 / data 5023",
   "remaining_gates": [
-    "Complete 26.3 worldgen density/base_amplitude normalization parity and switch default protocol/world to 26.3",
-    "Remap remaining item/component/entity state codecs used by creative inventory and gameplay to 26.3",
+    "Check worldgen outside the recorded feature history and run the Java client gameplay suite",
+    "Expand native component coverage and 26.3-only gameplay items",
     "Expand live 26.3 integration across all shared gameplay paths and restart checks",
     "Re-run full workspace, native reference and Python/migration suites after each activation slice"
   ],
@@ -84,8 +87,8 @@
     "26_3_default_world": "world-26.3",
     "bcc_identity": "26.3 data 5023 / protocol 777 / 26.3 registry fingerprint",
     "rejects_26_2_worlds": true,
-    "world_wire_encoding": "generated 26.2 ChunkColumn mapped to 26.3 via authenticated state/biome mapping; 26.3 chunk payload cached",
-    "scope": "staged separate path; 26.3 worldgen parity and some state/item codec mappings remain pending",
+    "world_wire_encoding": "Internal worldgen state and biome IDs mapped to 26.3 by registry identity; 26.3 chunk payload cached",
+    "scope": "26.3 default; full worldgen and gameplay parity remain pending",
     "shared_logic": "join_26_3 registers in SharedServer and uses shared send_join_state/stream_initial_chunks/play_loop through protocol_stream::Stream26_3; presence, chat, commands, broadcasts and block_update state remap validated",
     "default_protocol": 777,
     "legacy_26_2": "--protocol 26.2 --world world-26.2",

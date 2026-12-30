@@ -682,3 +682,30 @@ passed on `bcore-tests`, including empty, 46-slot and multibyte counts, an
 invalid length and 38 captured stack variants reconstructed in both a slot and
 the carried stack. These constructed packets test the codec independently of
 inventory gameplay.
+
+### Client configuration, particles and live light updates (31 December 2026)
+
+- `38abedc`: **1,006 passed, 0 failed, 4 ignored** in 78 suites on
+  `bcore-tests`. [CI](https://github.com/HVHBIGNAME/BCore/actions/runs/52856272672)
+  and [Pages](https://github.com/HVHBIGNAME/BCore/actions/runs/52856272800) passed.
+- [GameplayReference](../scripts/migration-26.3/GameplayReference.java) and
+  [its runner](../scripts/migration-26.3/run_gameplay_reference.py) ran twice
+  per pinned release. Both runs matched for 160 protocol 776 and 163 protocol
+  777 payloads, including native encode, decode and re-encode. The generated
+  tables also record 248 shared dry mining rules based on block queries and
+  loot-table projections. Live mining needs a separate test.
+- 125 shared particle types (82 renumbered) now translate in entity metadata,
+  including lists, item templates, block states and both vibration sources.
+  The three poplar leaf types have no legacy equivalent. The `level_particles`
+  packet moves the particle to the front in 777 and uses three speed components,
+  a VarInt count and a randomization mode. The probe covers flame, block and item.
+- Corrected `light_update` BitSet encoding and previous game mode in login and
+  respawn. Block corrections now support the extended worldgen state range.
+  The bootstrap manifest separately identifies the captured login/configuration
+  and the instrumented FEATURES play capture; a regression test checks all three
+  file sizes and hashes.
+- 26.3 accepts the client settings and brand during configuration. It sends
+  the held slot, load-start event and initial inventory before the first chunk
+  batch. `bcore-protocol --lib --test protocol_26_3_server_join` passed **229/229**
+  on `bcore-tests`. The live TCP test uses a protocol client; GUI validation
+  remains separate.

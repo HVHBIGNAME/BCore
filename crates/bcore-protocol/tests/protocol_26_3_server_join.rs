@@ -83,6 +83,23 @@ fn live_26_3_server_accepts_777_and_streams_26_3_chunks() {
     assert_eq!(success.uuid, [0x22; 16]);
     send(&mut stream, 3, &[]);
 
+    let mut brand = Vec::new();
+    write_string("minecraft:brand", &mut brand);
+    write_string("vanilla", &mut brand);
+    send(
+        &mut stream,
+        Packet::ConfigCustomPayloadServerbound.id(ProtocolVersion::V26_3),
+        &brand,
+    );
+    let mut settings = Vec::new();
+    write_string("en_us", &mut settings);
+    settings.extend_from_slice(&[8, 0, 1, 127, 1, 0, 1, 0]);
+    send(
+        &mut stream,
+        Packet::ConfigClientInformation.id(ProtocolVersion::V26_3),
+        &settings,
+    );
+
     let mut registry_count = 0;
     let mut saw_finish = false;
     while !saw_finish {
@@ -126,6 +143,9 @@ fn live_26_3_server_accepts_777_and_streams_26_3_chunks() {
         .unwrap();
 
     let mut saw_batch_start = false;
+    let mut load_start = false;
+    let mut inventory = false;
+    let mut held = false;
     let mut chunks = 0usize;
     let mut saw_batch_finished = false;
     let deadline = Instant::now() + Duration::from_secs(30);
@@ -136,7 +156,20 @@ fn live_26_3_server_accepts_777_and_streams_26_3_chunks() {
         );
         let (id, data) = read_frame(&mut stream).unwrap();
         match id {
+            x if x == Packet::PlayGameEvent.id(ProtocolVersion::V26_3) => {
+                assert_eq!(data, [13, 0, 0, 0, 0]);
+                load_start = true;
+            }
+            x if x == Packet::PlaySetHeldSlot.id(ProtocolVersion::V26_3) => {
+                assert_eq!(data, [0]);
+                held = true;
+            }
+            x if x == Packet::PlayContainerSetContent.id(ProtocolVersion::V26_3) => {
+                assert_eq!(data, p::play_frames()[21].1);
+                inventory = true;
+            }
             x if x == Packet::PlayChunkBatchStart.id(ProtocolVersion::V26_3) => {
+                assert!(load_start && inventory && held);
                 saw_batch_start = true;
             }
             x if x == Packet::PlayLevelChunkWithLight.id(ProtocolVersion::V26_3) => {

@@ -1,10 +1,8 @@
-//! Staged protocol 777 (Minecraft 26.3) packet codecs and native captures.
+//! Protocol 777 (Minecraft 26.3) packet codecs and native captures.
 //!
 //! The fixtures were captured from a verified vanilla 26.3 server
 //! (`scripts/migration-26.3/capture_bootstrap.py`). Every frame ID is validated
-//! against the pinned native packet report in [`crate::protocol`]. The 26.3
-//! path is intentionally staged separately from the active 26.2 runtime until
-//! registry, chunk and worldgen activation passes their gates.
+//! against the pinned native packet report in [`crate::protocol`].
 
 use std::io::{Cursor, Read};
 use std::sync::OnceLock;
@@ -75,7 +73,8 @@ pub struct PlayLogin {
     pub dimension_name: String,
     pub hashed_seed: i64,
     pub game_mode: u8,
-    pub previous_game_mode: u8,
+    /// Protocol 777 encodes None as 0 and Some(mode) as mode + 1.
+    pub previous_game_mode: Option<u8>,
     pub debug_world: bool,
     pub flat_world: bool,
     pub last_death_location: Option<(String, i64)>,
@@ -473,7 +472,10 @@ pub fn decode_play_login_payload(payload: &[u8]) -> Result<PlayLogin, PacketErro
     let dimension_name = read_string(&mut cur, 32767)?;
     let hashed_seed = read_i64(&mut cur)?;
     let game_mode = read_u8(&mut cur)?;
-    let previous_game_mode = read_u8(&mut cur)?;
+    let previous_game_mode = read_u8(&mut cur)?.checked_sub(1);
+    if game_mode > 3 || previous_game_mode.is_some_and(|mode| mode > 3) {
+        return Err(PacketError::Malformed("invalid game mode"));
+    }
     let debug_world = read_bool(&mut cur)?;
     let flat_world = read_bool(&mut cur)?;
     let last_death_location = if read_bool(&mut cur)? {
@@ -529,7 +531,7 @@ pub fn encode_play_login_payload(login: &PlayLogin) -> Vec<u8> {
     write_string(&login.dimension_name, &mut payload);
     payload.extend_from_slice(&login.hashed_seed.to_be_bytes());
     payload.push(login.game_mode);
-    payload.push(login.previous_game_mode);
+    payload.push(login.previous_game_mode.map_or(0, |mode| mode + 1));
     write_bool(login.debug_world, &mut payload);
     write_bool(login.flat_world, &mut payload);
     match &login.last_death_location {
@@ -713,10 +715,88 @@ fn remap_block_update_payload_26_3(payload: &[u8]) -> Option<Vec<u8>> {
     if state < 0 || cur.position() as usize != payload.len() {
         return None;
     }
-    let mapped = bcore_registry::remap_block_state_26_2_to_26_3(state as u32)?;
+    let mapped = bcore_registry::remap_worldgen_state_to_26_3(state as u32)?;
     let mut out = Vec::with_capacity(payload.len());
     out.extend_from_slice(&position);
     encode_varint(mapped as i32, &mut out);
+    Some(out)
+}
+
+/// The shared update encoder writes four long arrays. Protocol 777 encodes
+/// each BitSet as the minimal byte array, least significant byte first.
+fn remap_light_update(payload: &[u8]) -> Option<Vec<u8>> {
+    let mut input = Cursor::new(payload);
+    let mut out = Vec::with_capacity(payload.len());
+    for _ in 0..2 {
+        encode_varint(read_varint(&mut input).ok()?, &mut out); // signed chunk X/Z
+    }
+    let mut masks = [0u64; 4];
+    for mask in &mut masks {
+        *mask = match read_varint(&mut input).ok()? {
+            0 => 0,
+            1 => u64::from_be_bytes(read_exact(&mut input).ok()?),
+            _ => return None,
+        };
+        if *mask >> crate::chunk::LIGHT_SECTION_COUNT != 0 {
+            return None;
+        }
+        let size = (64 - mask.leading_zeros()).div_ceil(8) as usize;
+        encode_varint(size as i32, &mut out);
+        out.extend_from_slice(&mask.to_le_bytes()[..size]);
+    }
+    let arrays = input.position() as usize;
+    for i in 0..2 {
+        if masks[i] & masks[i + 2] != 0
+            || read_varint(&mut input).ok()? != masks[i].count_ones() as i32
+        {
+            return None;
+        }
+        for _ in 0..masks[i].count_ones() {
+            if read_varint(&mut input).ok()? != 2048 {
+                return None;
+            }
+            let end = input.position() + 2048;
+            if end > payload.len() as u64 {
+                return None;
+            }
+            input.set_position(end);
+        }
+    }
+    if input.position() != payload.len() as u64 {
+        return None;
+    }
+    out.extend_from_slice(&payload[arrays..]);
+    Some(out)
+}
+
+fn remap_respawn(payload: &[u8]) -> Option<Vec<u8>> {
+    let mut input = Cursor::new(payload);
+    read_varint(&mut input).ok()?; // dimension type
+    read_string(&mut input, 32767).ok()?;
+    read_i64(&mut input).ok()?; // seed hash
+    if read_u8(&mut input).ok()? > 3 {
+        return None;
+    }
+    let index = input.position() as usize;
+    let previous = match read_u8(&mut input).ok()? {
+        0xff => 0,
+        mode @ 0..=3 => mode + 1,
+        _ => return None,
+    };
+    read_bool(&mut input).ok()?; // debug
+    read_bool(&mut input).ok()?; // flat
+    if read_bool(&mut input).ok()? {
+        read_string(&mut input, 32767).ok()?;
+        read_i64(&mut input).ok()?;
+    }
+    read_varint(&mut input).ok()?; // portal cooldown
+    read_varint(&mut input).ok()?; // sea level
+    read_u8(&mut input).ok()?; // keep flags
+    if input.position() as usize != payload.len() {
+        return None;
+    }
+    let mut out = payload.to_vec();
+    out[index] = previous;
     Some(out)
 }
 
@@ -858,12 +938,11 @@ pub fn translate_outbound_play_packet_26_2_to_26_3(
         Direction::Clientbound,
         id_26_2,
     )?;
-    let name =
-        ProtocolVersion::V26_2
-            .catalog()
-            .name(PacketState::Play, Direction::Clientbound, id_26_2);
     let payload = match packet {
         Some(Packet::PlayBlockUpdate) => remap_block_update_payload_26_3(payload)?,
+        Some(Packet::PlayLightUpdate) => remap_light_update(payload)?,
+        Some(Packet::PlayLevelParticles) => crate::item_components::level_particles_26_3(payload)?,
+        Some(Packet::PlayRespawn) => remap_respawn(payload)?,
         Some(Packet::PlayAddEntity) => {
             remap_spawn_entity_payload(payload, bcore_registry::remap_entity_type_26_2_to_26_3)?
         }
@@ -874,13 +953,13 @@ pub fn translate_outbound_play_packet_26_2_to_26_3(
         Some(Packet::PlaySetEntityData) => {
             remap_entity_metadata_payload_direction(payload, CodecDirection::To26_3)?
         }
-        _ if name == Some("minecraft:container_set_slot") => {
+        Some(Packet::PlayContainerSetSlot) => {
             remap_container_set_slot_payload(payload, CodecDirection::To26_3)?
         }
-        _ if name == Some("minecraft:container_set_content") => {
+        Some(Packet::PlayContainerSetContent) => {
             remap_container_set_content_payload(payload, CodecDirection::To26_3)?
         }
-        _ if name == Some("minecraft:set_cursor_item") => {
+        Some(Packet::PlaySetCursorItem) => {
             remap_cursor_item_payload(payload, CodecDirection::To26_3)?
         }
         _ => payload.to_vec(),
@@ -915,6 +994,9 @@ pub fn translate_inbound_play_packet_26_3_to_26_2(
     };
     Some((target, payload))
 }
+
+#[cfg(test)]
+mod gameplay_tests;
 
 #[cfg(test)]
 mod tests {
@@ -955,6 +1037,16 @@ mod tests {
 
     #[test]
     fn native_capture_hashes_and_catalog_checks_pass() {
+        let manifest: serde_json::Value =
+            serde_json::from_str(include_str!("../data/protocol_26_3.json")).unwrap();
+        for (file, capture) in [
+            ("config_packets_26_3.bin", CONFIG_CAPTURE),
+            ("play_packets_26_3.bin", PLAY_CAPTURE),
+            ("login_success_26_3.bin", LOGIN_SUCCESS_CAPTURE),
+        ] {
+            assert_eq!(manifest["files"][file]["bytes"], capture.len());
+            assert_eq!(manifest["files"][file]["sha256"], sha256_hex(capture));
+        }
         assert_eq!(sha256_hex(CONFIG_CAPTURE), CONFIG_CAPTURE_SHA256);
         assert_eq!(sha256_hex(PLAY_CAPTURE), PLAY_CAPTURE_SHA256);
         assert_eq!(

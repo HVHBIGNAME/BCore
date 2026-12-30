@@ -13,6 +13,9 @@
 
 use bcore_core::varint::encode_varint;
 
+mod particles;
+pub(crate) use particles::level_particles_26_3;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CodecDirection {
     To26_3,
@@ -132,6 +135,9 @@ impl<'a> Reader<'a> {
         let mut value = 0u32;
         for index in 0..5 {
             let byte = self.u8()?;
+            if index == 4 && byte & 0xf0 != 0 {
+                return None;
+            }
             value |= u32::from(byte & 0x7f) << (index * 7);
             if byte & 0x80 == 0 {
                 return i32::try_from(value).ok();
@@ -1309,13 +1315,15 @@ pub(crate) fn remap_entity_metadata_payload(
                     write_varint(mapped as i32, &mut out);
                 }
             }
-            16 => return None,
+            16 => particles::copy_particle(&mut reader, &mut out, direction)?,
             17 => {
-                let count = reader.varint()?;
-                if count != 0 {
+                let count = reader.copy_varint(&mut out)?;
+                if count > 4096 || count as usize > reader.remaining() {
                     return None;
                 }
-                write_varint(0, &mut out);
+                for _ in 0..count {
+                    particles::copy_particle(&mut reader, &mut out, direction)?;
+                }
             }
             18 => {
                 reader.copy_varint(&mut out)?;

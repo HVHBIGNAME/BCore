@@ -1,0 +1,1246 @@
+{
+  "jar_sha256_26_2": "183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8",
+  "jar_sha256_26_3": "a362163eec5d1612d520772bc16e5b39c09e3b234fdc045f56bf544284ee8ae6",
+  "rules": {
+    "acacia_log": {
+      "drop": "acacia_log",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "acacia_planks": {
+      "drop": "acacia_planks",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "acacia_wood": {
+      "drop": "acacia_wood",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "ancient_debris": {
+      "drop": "",
+      "hardness": 30.0,
+      "requires_tool": true
+    },
+    "andesite": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "bamboo_block": {
+      "drop": "bamboo_block",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "bamboo_mosaic": {
+      "drop": "bamboo_mosaic",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "bamboo_planks": {
+      "drop": "bamboo_planks",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "basalt": {
+      "drop": "",
+      "hardness": 1.25,
+      "requires_tool": true
+    },
+    "birch_log": {
+      "drop": "birch_log",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "birch_planks": {
+      "drop": "birch_planks",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "birch_wood": {
+      "drop": "birch_wood",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "black_concrete": {
+      "drop": "",
+      "hardness": 1.8,
+      "requires_tool": true
+    },
+    "black_terracotta": {
+      "drop": "",
+      "hardness": 1.25,
+      "requires_tool": true
+    },
+    "black_wool": {
+      "drop": "black_wool",
+      "hardness": 0.8,
+      "requires_tool": false
+    },
+    "blackstone": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "blue_concrete": {
+      "drop": "",
+      "hardness": 1.8,
+      "requires_tool": true
+    },
+    "blue_terracotta": {
+      "drop": "",
+      "hardness": 1.25,
+      "requires_tool": true
+    },
+    "blue_wool": {
+      "drop": "blue_wool",
+      "hardness": 0.8,
+      "requires_tool": false
+    },
+    "bone_block": {
+      "drop": "",
+      "hardness": 2.0,
+      "requires_tool": true
+    },
+    "bricks": {
+      "drop": "",
+      "hardness": 2.0,
+      "requires_tool": true
+    },
+    "brown_concrete": {
+      "drop": "",
+      "hardness": 1.8,
+      "requires_tool": true
+    },
+    "brown_terracotta": {
+      "drop": "",
+      "hardness": 1.25,
+      "requires_tool": true
+    },
+    "brown_wool": {
+      "drop": "brown_wool",
+      "hardness": 0.8,
+      "requires_tool": false
+    },
+    "calcite": {
+      "drop": "",
+      "hardness": 0.75,
+      "requires_tool": true
+    },
+    "cherry_log": {
+      "drop": "cherry_log",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "cherry_planks": {
+      "drop": "cherry_planks",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "cherry_wood": {
+      "drop": "cherry_wood",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "chiseled_cinnabar": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "chiseled_deepslate": {
+      "drop": "",
+      "hardness": 3.5,
+      "requires_tool": true
+    },
+    "chiseled_nether_bricks": {
+      "drop": "",
+      "hardness": 2.0,
+      "requires_tool": true
+    },
+    "chiseled_polished_blackstone": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "chiseled_quartz_block": {
+      "drop": "",
+      "hardness": 0.8,
+      "requires_tool": true
+    },
+    "chiseled_red_sandstone": {
+      "drop": "",
+      "hardness": 0.8,
+      "requires_tool": true
+    },
+    "chiseled_resin_bricks": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "chiseled_sandstone": {
+      "drop": "",
+      "hardness": 0.8,
+      "requires_tool": true
+    },
+    "chiseled_stone_bricks": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "chiseled_sulfur": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "chiseled_tuff": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "chiseled_tuff_bricks": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "cinnabar": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "cinnabar_bricks": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "coal_block": {
+      "drop": "",
+      "hardness": 5.0,
+      "requires_tool": true
+    },
+    "coal_ore": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "coarse_dirt": {
+      "drop": "coarse_dirt",
+      "hardness": 0.5,
+      "requires_tool": false
+    },
+    "cobbled_deepslate": {
+      "drop": "",
+      "hardness": 3.5,
+      "requires_tool": true
+    },
+    "cobblestone": {
+      "drop": "",
+      "hardness": 2.0,
+      "requires_tool": true
+    },
+    "copper_ore": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "cracked_deepslate_bricks": {
+      "drop": "",
+      "hardness": 3.5,
+      "requires_tool": true
+    },
+    "cracked_deepslate_tiles": {
+      "drop": "",
+      "hardness": 3.5,
+      "requires_tool": true
+    },
+    "cracked_nether_bricks": {
+      "drop": "",
+      "hardness": 2.0,
+      "requires_tool": true
+    },
+    "cracked_polished_blackstone_bricks": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "cracked_stone_bricks": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "crimson_hyphae": {
+      "drop": "crimson_hyphae",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "crimson_planks": {
+      "drop": "crimson_planks",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "crimson_stem": {
+      "drop": "crimson_stem",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "cut_red_sandstone": {
+      "drop": "",
+      "hardness": 0.8,
+      "requires_tool": true
+    },
+    "cut_sandstone": {
+      "drop": "",
+      "hardness": 0.8,
+      "requires_tool": true
+    },
+    "cyan_concrete": {
+      "drop": "",
+      "hardness": 1.8,
+      "requires_tool": true
+    },
+    "cyan_terracotta": {
+      "drop": "",
+      "hardness": 1.25,
+      "requires_tool": true
+    },
+    "cyan_wool": {
+      "drop": "cyan_wool",
+      "hardness": 0.8,
+      "requires_tool": false
+    },
+    "dark_oak_log": {
+      "drop": "dark_oak_log",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "dark_oak_planks": {
+      "drop": "dark_oak_planks",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "dark_oak_wood": {
+      "drop": "dark_oak_wood",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "dark_prismarine": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "dead_brain_coral_block": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "dead_bubble_coral_block": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "dead_fire_coral_block": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "dead_horn_coral_block": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "dead_tube_coral_block": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "deepslate": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "deepslate_bricks": {
+      "drop": "",
+      "hardness": 3.5,
+      "requires_tool": true
+    },
+    "deepslate_coal_ore": {
+      "drop": "",
+      "hardness": 4.5,
+      "requires_tool": true
+    },
+    "deepslate_copper_ore": {
+      "drop": "",
+      "hardness": 4.5,
+      "requires_tool": true
+    },
+    "deepslate_diamond_ore": {
+      "drop": "",
+      "hardness": 4.5,
+      "requires_tool": true
+    },
+    "deepslate_emerald_ore": {
+      "drop": "",
+      "hardness": 4.5,
+      "requires_tool": true
+    },
+    "deepslate_gold_ore": {
+      "drop": "",
+      "hardness": 4.5,
+      "requires_tool": true
+    },
+    "deepslate_iron_ore": {
+      "drop": "",
+      "hardness": 4.5,
+      "requires_tool": true
+    },
+    "deepslate_lapis_ore": {
+      "drop": "",
+      "hardness": 4.5,
+      "requires_tool": true
+    },
+    "deepslate_tiles": {
+      "drop": "",
+      "hardness": 3.5,
+      "requires_tool": true
+    },
+    "diamond_block": {
+      "drop": "",
+      "hardness": 5.0,
+      "requires_tool": true
+    },
+    "diamond_ore": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "diorite": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "dirt": {
+      "drop": "dirt",
+      "hardness": 0.5,
+      "requires_tool": false
+    },
+    "dried_kelp_block": {
+      "drop": "dried_kelp_block",
+      "hardness": 0.5,
+      "requires_tool": false
+    },
+    "dripstone_block": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "emerald_block": {
+      "drop": "",
+      "hardness": 5.0,
+      "requires_tool": true
+    },
+    "emerald_ore": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "end_stone": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "end_stone_bricks": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "fletching_table": {
+      "drop": "fletching_table",
+      "hardness": 2.5,
+      "requires_tool": false
+    },
+    "gilded_blackstone": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "gold_block": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "gold_ore": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "granite": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "grass_block": {
+      "drop": "dirt",
+      "hardness": 0.6,
+      "requires_tool": false
+    },
+    "gray_concrete": {
+      "drop": "",
+      "hardness": 1.8,
+      "requires_tool": true
+    },
+    "gray_terracotta": {
+      "drop": "",
+      "hardness": 1.25,
+      "requires_tool": true
+    },
+    "gray_wool": {
+      "drop": "gray_wool",
+      "hardness": 0.8,
+      "requires_tool": false
+    },
+    "green_concrete": {
+      "drop": "",
+      "hardness": 1.8,
+      "requires_tool": true
+    },
+    "green_terracotta": {
+      "drop": "",
+      "hardness": 1.25,
+      "requires_tool": true
+    },
+    "green_wool": {
+      "drop": "green_wool",
+      "hardness": 0.8,
+      "requires_tool": false
+    },
+    "honeycomb_block": {
+      "drop": "honeycomb_block",
+      "hardness": 0.6,
+      "requires_tool": false
+    },
+    "iron_block": {
+      "drop": "",
+      "hardness": 5.0,
+      "requires_tool": true
+    },
+    "iron_ore": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "jungle_log": {
+      "drop": "jungle_log",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "jungle_planks": {
+      "drop": "jungle_planks",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "jungle_wood": {
+      "drop": "jungle_wood",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "lapis_block": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "lapis_ore": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "light_blue_concrete": {
+      "drop": "",
+      "hardness": 1.8,
+      "requires_tool": true
+    },
+    "light_blue_terracotta": {
+      "drop": "",
+      "hardness": 1.25,
+      "requires_tool": true
+    },
+    "light_blue_wool": {
+      "drop": "light_blue_wool",
+      "hardness": 0.8,
+      "requires_tool": false
+    },
+    "light_gray_concrete": {
+      "drop": "",
+      "hardness": 1.8,
+      "requires_tool": true
+    },
+    "light_gray_terracotta": {
+      "drop": "",
+      "hardness": 1.25,
+      "requires_tool": true
+    },
+    "light_gray_wool": {
+      "drop": "light_gray_wool",
+      "hardness": 0.8,
+      "requires_tool": false
+    },
+    "lime_concrete": {
+      "drop": "",
+      "hardness": 1.8,
+      "requires_tool": true
+    },
+    "lime_terracotta": {
+      "drop": "",
+      "hardness": 1.25,
+      "requires_tool": true
+    },
+    "lime_wool": {
+      "drop": "lime_wool",
+      "hardness": 0.8,
+      "requires_tool": false
+    },
+    "lodestone": {
+      "drop": "",
+      "hardness": 3.5,
+      "requires_tool": true
+    },
+    "magenta_concrete": {
+      "drop": "",
+      "hardness": 1.8,
+      "requires_tool": true
+    },
+    "magenta_terracotta": {
+      "drop": "",
+      "hardness": 1.25,
+      "requires_tool": true
+    },
+    "magenta_wool": {
+      "drop": "magenta_wool",
+      "hardness": 0.8,
+      "requires_tool": false
+    },
+    "mangrove_log": {
+      "drop": "mangrove_log",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "mangrove_planks": {
+      "drop": "mangrove_planks",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "mangrove_wood": {
+      "drop": "mangrove_wood",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "mossy_cobblestone": {
+      "drop": "",
+      "hardness": 2.0,
+      "requires_tool": true
+    },
+    "mossy_stone_bricks": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "mud_bricks": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "muddy_mangrove_roots": {
+      "drop": "muddy_mangrove_roots",
+      "hardness": 0.7,
+      "requires_tool": false
+    },
+    "mycelium": {
+      "drop": "dirt",
+      "hardness": 0.6,
+      "requires_tool": false
+    },
+    "nether_bricks": {
+      "drop": "",
+      "hardness": 2.0,
+      "requires_tool": true
+    },
+    "nether_gold_ore": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "nether_quartz_ore": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "nether_wart_block": {
+      "drop": "nether_wart_block",
+      "hardness": 1.0,
+      "requires_tool": false
+    },
+    "netherite_block": {
+      "drop": "",
+      "hardness": 50.0,
+      "requires_tool": true
+    },
+    "oak_log": {
+      "drop": "oak_log",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "oak_planks": {
+      "drop": "oak_planks",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "oak_wood": {
+      "drop": "oak_wood",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "obsidian": {
+      "drop": "",
+      "hardness": 50.0,
+      "requires_tool": true
+    },
+    "ochre_froglight": {
+      "drop": "ochre_froglight",
+      "hardness": 0.3,
+      "requires_tool": false
+    },
+    "orange_concrete": {
+      "drop": "",
+      "hardness": 1.8,
+      "requires_tool": true
+    },
+    "orange_terracotta": {
+      "drop": "",
+      "hardness": 1.25,
+      "requires_tool": true
+    },
+    "orange_wool": {
+      "drop": "orange_wool",
+      "hardness": 0.8,
+      "requires_tool": false
+    },
+    "packed_mud": {
+      "drop": "packed_mud",
+      "hardness": 1.0,
+      "requires_tool": false
+    },
+    "pale_oak_log": {
+      "drop": "pale_oak_log",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "pale_oak_planks": {
+      "drop": "pale_oak_planks",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "pale_oak_wood": {
+      "drop": "pale_oak_wood",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "pearlescent_froglight": {
+      "drop": "pearlescent_froglight",
+      "hardness": 0.3,
+      "requires_tool": false
+    },
+    "pink_concrete": {
+      "drop": "",
+      "hardness": 1.8,
+      "requires_tool": true
+    },
+    "pink_terracotta": {
+      "drop": "",
+      "hardness": 1.25,
+      "requires_tool": true
+    },
+    "pink_wool": {
+      "drop": "pink_wool",
+      "hardness": 0.8,
+      "requires_tool": false
+    },
+    "podzol": {
+      "drop": "dirt",
+      "hardness": 0.5,
+      "requires_tool": false
+    },
+    "polished_andesite": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "polished_basalt": {
+      "drop": "",
+      "hardness": 1.25,
+      "requires_tool": true
+    },
+    "polished_blackstone": {
+      "drop": "",
+      "hardness": 2.0,
+      "requires_tool": true
+    },
+    "polished_blackstone_bricks": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "polished_cinnabar": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "polished_deepslate": {
+      "drop": "",
+      "hardness": 3.5,
+      "requires_tool": true
+    },
+    "polished_diorite": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "polished_granite": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "polished_sulfur": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "polished_tuff": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "prismarine": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "prismarine_bricks": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "purple_concrete": {
+      "drop": "",
+      "hardness": 1.8,
+      "requires_tool": true
+    },
+    "purple_terracotta": {
+      "drop": "",
+      "hardness": 1.25,
+      "requires_tool": true
+    },
+    "purple_wool": {
+      "drop": "purple_wool",
+      "hardness": 0.8,
+      "requires_tool": false
+    },
+    "purpur_block": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "purpur_pillar": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "quartz_block": {
+      "drop": "",
+      "hardness": 0.8,
+      "requires_tool": true
+    },
+    "quartz_bricks": {
+      "drop": "",
+      "hardness": 0.8,
+      "requires_tool": true
+    },
+    "quartz_pillar": {
+      "drop": "",
+      "hardness": 0.8,
+      "requires_tool": true
+    },
+    "raw_copper_block": {
+      "drop": "",
+      "hardness": 5.0,
+      "requires_tool": true
+    },
+    "raw_gold_block": {
+      "drop": "",
+      "hardness": 5.0,
+      "requires_tool": true
+    },
+    "raw_iron_block": {
+      "drop": "",
+      "hardness": 5.0,
+      "requires_tool": true
+    },
+    "red_concrete": {
+      "drop": "",
+      "hardness": 1.8,
+      "requires_tool": true
+    },
+    "red_nether_bricks": {
+      "drop": "",
+      "hardness": 2.0,
+      "requires_tool": true
+    },
+    "red_sandstone": {
+      "drop": "",
+      "hardness": 0.8,
+      "requires_tool": true
+    },
+    "red_terracotta": {
+      "drop": "",
+      "hardness": 1.25,
+      "requires_tool": true
+    },
+    "red_wool": {
+      "drop": "red_wool",
+      "hardness": 0.8,
+      "requires_tool": false
+    },
+    "resin_block": {
+      "drop": "resin_block",
+      "hardness": 0.0,
+      "requires_tool": false
+    },
+    "resin_bricks": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "sandstone": {
+      "drop": "",
+      "hardness": 0.8,
+      "requires_tool": true
+    },
+    "shroomlight": {
+      "drop": "shroomlight",
+      "hardness": 1.0,
+      "requires_tool": false
+    },
+    "smooth_basalt": {
+      "drop": "",
+      "hardness": 1.25,
+      "requires_tool": true
+    },
+    "smooth_quartz": {
+      "drop": "",
+      "hardness": 2.0,
+      "requires_tool": true
+    },
+    "smooth_red_sandstone": {
+      "drop": "",
+      "hardness": 2.0,
+      "requires_tool": true
+    },
+    "smooth_sandstone": {
+      "drop": "",
+      "hardness": 2.0,
+      "requires_tool": true
+    },
+    "smooth_stone": {
+      "drop": "",
+      "hardness": 2.0,
+      "requires_tool": true
+    },
+    "snow_block": {
+      "drop": "",
+      "hardness": 0.2,
+      "requires_tool": true
+    },
+    "soul_soil": {
+      "drop": "soul_soil",
+      "hardness": 0.5,
+      "requires_tool": false
+    },
+    "spruce_log": {
+      "drop": "spruce_log",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "spruce_planks": {
+      "drop": "spruce_planks",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "spruce_wood": {
+      "drop": "spruce_wood",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stone": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "stone_bricks": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "stripped_acacia_log": {
+      "drop": "stripped_acacia_log",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_acacia_wood": {
+      "drop": "stripped_acacia_wood",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_bamboo_block": {
+      "drop": "stripped_bamboo_block",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_birch_log": {
+      "drop": "stripped_birch_log",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_birch_wood": {
+      "drop": "stripped_birch_wood",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_cherry_log": {
+      "drop": "stripped_cherry_log",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_cherry_wood": {
+      "drop": "stripped_cherry_wood",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_crimson_hyphae": {
+      "drop": "stripped_crimson_hyphae",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_crimson_stem": {
+      "drop": "stripped_crimson_stem",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_dark_oak_log": {
+      "drop": "stripped_dark_oak_log",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_dark_oak_wood": {
+      "drop": "stripped_dark_oak_wood",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_jungle_log": {
+      "drop": "stripped_jungle_log",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_jungle_wood": {
+      "drop": "stripped_jungle_wood",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_mangrove_log": {
+      "drop": "stripped_mangrove_log",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_mangrove_wood": {
+      "drop": "stripped_mangrove_wood",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_oak_log": {
+      "drop": "stripped_oak_log",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_oak_wood": {
+      "drop": "stripped_oak_wood",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_pale_oak_log": {
+      "drop": "stripped_pale_oak_log",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_pale_oak_wood": {
+      "drop": "stripped_pale_oak_wood",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_spruce_log": {
+      "drop": "stripped_spruce_log",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_spruce_wood": {
+      "drop": "stripped_spruce_wood",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_warped_hyphae": {
+      "drop": "stripped_warped_hyphae",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "stripped_warped_stem": {
+      "drop": "stripped_warped_stem",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "sulfur": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "sulfur_bricks": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "terracotta": {
+      "drop": "",
+      "hardness": 1.25,
+      "requires_tool": true
+    },
+    "tuff": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "tuff_bricks": {
+      "drop": "",
+      "hardness": 1.5,
+      "requires_tool": true
+    },
+    "verdant_froglight": {
+      "drop": "verdant_froglight",
+      "hardness": 0.3,
+      "requires_tool": false
+    },
+    "warped_hyphae": {
+      "drop": "warped_hyphae",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "warped_planks": {
+      "drop": "warped_planks",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "warped_stem": {
+      "drop": "warped_stem",
+      "hardness": 2.0,
+      "requires_tool": false
+    },
+    "warped_wart_block": {
+      "drop": "warped_wart_block",
+      "hardness": 1.0,
+      "requires_tool": false
+    },
+    "waxed_chiseled_copper": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "waxed_copper_block": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "waxed_cut_copper": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "waxed_exposed_chiseled_copper": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "waxed_exposed_copper": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "waxed_exposed_cut_copper": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "waxed_oxidized_chiseled_copper": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "waxed_oxidized_copper": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "waxed_oxidized_cut_copper": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "waxed_weathered_chiseled_copper": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "waxed_weathered_copper": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "waxed_weathered_cut_copper": {
+      "drop": "",
+      "hardness": 3.0,
+      "requires_tool": true
+    },
+    "white_concrete": {
+      "drop": "",
+      "hardness": 1.8,
+      "requires_tool": true
+    },
+    "white_terracotta": {
+      "drop": "",
+      "hardness": 1.25,
+      "requires_tool": true
+    },
+    "white_wool": {
+      "drop": "white_wool",
+      "hardness": 0.8,
+      "requires_tool": false
+    },
+    "yellow_concrete": {
+      "drop": "",
+      "hardness": 1.8,
+      "requires_tool": true
+    },
+    "yellow_terracotta": {
+      "drop": "",
+      "hardness": 1.25,
+      "requires_tool": true
+    },
+    "yellow_wool": {
+      "drop": "yellow_wool",
+      "hardness": 0.8,
+      "requires_tool": false
+    }
+  }
+}

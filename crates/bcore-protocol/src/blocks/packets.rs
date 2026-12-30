@@ -13,6 +13,9 @@ pub const CB_BLOCK_ACK: i32 = 4;
 pub const CB_BLOCK_UPDATE: i32 = 8;
 pub const CB_LIGHT_UPDATE: i32 = 48;
 pub const CB_PLAYER_INVENTORY: i32 = 108;
+pub const CB_CONTAINER_CONTENT: i32 = 18;
+pub const PLAYER_MENU_SLOTS: usize = 46;
+pub const INITIAL_STATE_ID: i32 = 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SimpleStack {
@@ -201,14 +204,37 @@ pub fn encode_block_update(pos: BlockPos, state: u32) -> Vec<u8> {
 pub fn encode_inventory(slot: u8, stack: Option<SimpleStack>) -> Vec<u8> {
     let mut payload = Vec::new();
     encode_varint(i32::from(slot), &mut payload);
+    write_stack(&mut payload, stack);
+    frame(CB_PLAYER_INVENTORY, &payload)
+}
+
+pub(super) fn write_stack(payload: &mut Vec<u8>, stack: Option<SimpleStack>) {
     if let Some(stack) = stack {
-        encode_varint(i32::from(stack.count), &mut payload);
-        encode_varint(stack.item as i32, &mut payload);
+        encode_varint(i32::from(stack.count), payload);
+        encode_varint(stack.item as i32, payload);
         payload.extend_from_slice(&[0, 0]);
     } else {
-        encode_varint(0, &mut payload);
+        payload.push(0);
     }
-    frame(CB_PLAYER_INVENTORY, &payload)
+}
+
+pub fn encode_content(
+    state: i32,
+    slots: &[Option<SimpleStack>; PLAYER_MENU_SLOTS],
+    cursor: Option<SimpleStack>,
+) -> Vec<u8> {
+    let mut payload = vec![0]; // player menu
+    encode_varint(state, &mut payload);
+    encode_varint(PLAYER_MENU_SLOTS as i32, &mut payload);
+    for stack in slots {
+        write_stack(&mut payload, *stack);
+    }
+    write_stack(&mut payload, cursor);
+    frame(CB_CONTAINER_CONTENT, &payload)
+}
+
+pub(crate) fn initial_inventory() -> Vec<u8> {
+    encode_content(INITIAL_STATE_ID, &[None; PLAYER_MENU_SLOTS], None)
 }
 
 pub(super) fn encode_light(pos: ChunkPos, data: &[u8]) -> Vec<u8> {
