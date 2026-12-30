@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use bcore_protocol::chunk_store::ChunkStoreVersion;
 use bcore_protocol::control;
-use bcore_protocol::shared::{new_shared_server_26_3, ServerState, SharedServer};
+use bcore_protocol::shared::{ServerState, SharedServer};
 use bcore_protocol::world_state::{World, DEFAULT_SEED};
 
 pub const ABI_VERSION: u32 = 1;
@@ -98,7 +98,7 @@ struct DefaultBodies {
 fn default_bodies() -> &'static DefaultBodies {
     static BODIES: OnceLock<DefaultBodies> = OnceLock::new();
     BODIES.get_or_init(|| {
-        let server = new_shared_server_26_3();
+        let server = in_memory_server_26_3(DEFAULT_VIEW_DISTANCE);
         let cstr = |value: String| CString::new(value).expect("control JSON has no NUL bytes");
         DefaultBodies {
             health: cstr(control::health_json(&server)),
@@ -142,6 +142,19 @@ fn register_server(view_distance: i32) -> u64 {
     };
     reg.servers.insert(handle, server);
     handle
+}
+
+/// Default isolated in-memory 26.3 snapshot rendered from the C ABI cache.
+pub fn default_health_json() -> String {
+    default_bodies().health.to_string_lossy().into_owned()
+}
+
+pub fn default_metrics_json() -> String {
+    default_bodies().metrics.to_string_lossy().into_owned()
+}
+
+pub fn default_players_json() -> String {
+    default_bodies().players.to_string_lossy().into_owned()
 }
 
 /// Safe helper used by Rust callers/tests to read a cached response by handle.
@@ -290,6 +303,10 @@ mod tests {
         );
         assert!(!bcore_ffi_server_health_json(handle).is_null());
         assert!(!bcore_ffi_server_metrics_json(handle).is_null());
+        assert_eq!(
+            server_response_json(handle, "/metrics").unwrap(),
+            default_metrics_json()
+        );
         assert!(!bcore_ffi_server_players_json(handle).is_null());
         assert_eq!(
             server_response_json(handle, "/health").as_deref(),

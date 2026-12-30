@@ -27,16 +27,17 @@ pinned SteelMC, Horizon and Tuff implementation references.
 
 **Текущий статус / Current status:** runtime по умолчанию — **26.3 / protocol 777 / data 5023**
 (`--protocol 26.2 --world world-26.2` по-прежнему доступен как legacy-ветка).
-Последний проверенный срез: 26.3 worldgen full-state parity для 9 захваченных
-чанков (0/884 736 отличий при native FEATURES trace), полный 26.2→26.3
-транскодер payload'ов item component'ов (все 111 типов 26.2, 38 native
-byte-for-byte образцов), entity metadata и sound-event ID mapping. Это не
-означает полной vanilla-паритетности, Android-пакета/FFI или готового
-Java-моста. Безопасный Rust/FFI boundary для read-only status/health добавлен
-(`crates/bcore-ffi`, cdylib/staticlib) и Android x86_64 cross-compile smoke
-пройден; полная Android-упаковка (APK), JNI, full 26.3 client gameplay
-validation, survival/entities/physics/containers и Blender-логотип остаются
-открытыми.
+В девяти чанках при воспроизведении записанного порядка FEATURES совпали
+884 736 состояний блоков. Для перевода предметов и метаданных сущностей
+проверены побайтно 38 и 7 образцов соответственно. Исправлено чтение первого
+слота в `container_set_content`.
+
+[BCore Status для Android](android/README.md) собирается для `arm64-v8a` и
+`x86_64`. Все 13 методов JNI проверены на JVM. На эмуляторе Android 13 x86_64
+проверены запуск и обновление экрана. Приложение показывает локальное состояние
+в памяти через `bcore-ffi`. Запуск игрового сервера на телефоне, проверка на
+ARM64, релизная подпись, тест игры через Java-клиент, полные игровые механики
+и логотип остаются открытыми.
 
 ### Read-only control API
 

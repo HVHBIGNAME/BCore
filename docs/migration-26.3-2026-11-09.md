@@ -646,3 +646,39 @@ checks still pass.
     `libbcore_ffi.a`; `llvm-nm -D` shows all 14 `bcore_ffi_*` exports.
 - Scope boundary: verified Rust/FFI boundary and Android cross-compile smoke;
   APK/UI packaging and JNI bridge are not yet implemented.
+
+
+### Android JNI wrapper, Gradle project and debug APK (31 December 2026)
+
+- Added `crates/bcore-jni` (`cdylib`) with 13 `Java_dev_bcore_app_NativeStatus_*`
+  exports over `bcore-ffi`; no gameplay/write path crosses JNI.
+- Added `android/` Gradle project (AGP 8.13.2, compileSdk 36, minSdk 28, Java
+  17, plain `Activity` UI, no AndroidX/Compose dependencies),
+  `scripts/build-android-jni.py` (NDK linker selection + cargo build + ABI
+  staging), `android/README.md` and `android/.gitignore` (generated `.so`,
+  Gradle/APK outputs not committed).
+- Verified on local Android SDK 36 / NDK 30.0.14904198:
+  - native builds for `x86_64-linux-android` and `aarch64-linux-android`
+    succeeded (ELF x86_64 9,492,192 B; ELF arm64-v8a 9,572,712 B) with all 13
+    JNI symbols exported;
+  - `gradle -p android assembleDebug --offline --no-daemon` succeeded and
+    produced `app-debug.apk` (19,096,424 bytes, v2-signed with debug key);
+  - `aapt2 dump badging` confirmed package `dev.bcore.app`, launchable
+    `MainActivity`, minSdk 28 / targetSdk 36 and native-code
+    `arm64-v8a`, `x86_64`;
+  - APK contains both `libbcore_jni.so` ABIs, manifest and dex classes;
+    `dexdump` found `MainActivity` and `NativeStatus`.
+- Linux host JVM `-Xcheck:jni` verified all 13 methods. The test exposed a
+  mismatch between FFI defaults (32 and 8 chunks); both now return 8.
+- The x86_64 Android 13 emulator displayed the expected three JSON responses
+  at cold start and after Refresh. ARM64 hardware execution, release signing
+  and store packaging remain open. The app reads an isolated snapshot.
+
+### 26.3 container content translation (31 December 2026)
+
+`container_set_content` now writes the previously validated count instead of
+reading the first stack as another count. All **11** `protocol_26_3` unit tests
+passed on `bcore-tests`, including empty, 46-slot and multibyte counts, an
+invalid length and 38 captured stack variants reconstructed in both a slot and
+the carried stack. These constructed packets test the codec independently of
+inventory gameplay.

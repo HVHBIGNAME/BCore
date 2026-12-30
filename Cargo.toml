@@ -4,6 +4,7 @@ members = [
     "crates/bcore",
     "crates/bcore-core",
     "crates/bcore-ffi",
+    "crates/bcore-jni",
     "crates/bcore-protocol",
     "crates/bcore-plugin",
     "crates/bcore-plugin-java",

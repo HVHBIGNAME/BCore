@@ -72,6 +72,39 @@ Android / cross-compilation smoke checks (24 December 2026):
   `metrics={"players":0,"view_distance":8,"shutting_down":false}`,
   `players={"players":[]}` and `protocol=777 data=5023 count=0`.
 
-This is a verified library/FFI boundary and cross-compile smoke build, not a
-packaged Android application or APK; mobile UI packaging and JNI integration
-remain open.
+## Android JNI wrapper and APK shell
+
+`crates/bcore-jni` (`libbcore_jni.so`) wraps the read-only `bcore-ffi` boundary
+for the Java class `dev.bcore.app.NativeStatus`. Thirteen JNI symbols map
+`createServer`/`createServerWithViewDistance`/`destroyServer`, the three JSON
+responses (`healthJson`, `metricsJson`, `playersJson`), default responses,
+`responseJson`, `abiVersion`, `serverProtocol` and `serverDataVersion`; there
+are no gameplay or world-write methods.
+
+The `android/` Gradle project (AGP 8.13.2, compileSdk 36, minSdk 28, Java 17)
+contains a plain `Activity` status panel and no AndroidX/Compose dependency.
+`scripts/build-android-jni.py` builds and stages the native library for an ABI.
+
+Verified 31 December 2026, local SDK 36 + NDK 30.0.14904198. See the
+[build and JVM test commands](../android/README.md).
+
+- `python scripts/build-android-jni.py --target x86_64-linux-android` and
+  `--target aarch64-linux-android` -> **EXIT=0**:
+  - x86_64 ELF `libbcore_jni.so` 9,492,192 bytes;
+  - arm64-v8a ELF `libbcore_jni.so` 9,572,712 bytes;
+  - `llvm-nm -D` lists all 13 `Java_dev_bcore_app_NativeStatus_*` entries.
+- `gradle -p android assembleDebug --offline --no-daemon` -> **BUILD SUCCESSFUL**:
+  - `app-debug.apk` 19,096,424 bytes, debug v2 signature verified; `zipalign -c -P 16` passed;
+  - `aapt2 dump badging`: package `dev.bcore.app`, launchable
+    `dev.bcore.app.MainActivity`, `minSdkVersion 28`, `targetSdkVersion 36`,
+    `native-code: 'arm64-v8a' 'x86_64'`;
+  - APK contains `classes.dex`, `classes2.dex`, `AndroidManifest.xml`,
+    `lib/arm64-v8a/libbcore_jni.so` and `lib/x86_64/libbcore_jni.so`;
+  - `dexdump` confirms `Ldev/bcore/app/MainActivity;` and
+    `Ldev/bcore/app/NativeStatus;` in the APK dex.
+- Linux JVM `-ea -Xcheck:jni`: `NativeStatus: 13 JNI methods OK`. The static
+  FFI snapshot and the default handle both use view distance 8.
+- Android 13 (API 33) x86_64 emulator: cold start and Refresh displayed ABI 1,
+  protocol 777, data 5023 and the three expected JSON objects. ARM64 device
+  execution, release signing and store packaging remain unverified. The app
+  displays a local snapshot only. It does not run the TCP server.

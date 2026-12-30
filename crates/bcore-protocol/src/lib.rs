@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! BCore protocol implementation for Minecraft Java Edition 26.2 (protocol 776).
+//! BCore protocol implementation for Java Edition 26.3 (777) and 26.2 (776).
 
 pub mod blocks;
 pub mod chat;

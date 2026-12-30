@@ -816,7 +816,7 @@ fn remap_container_set_content_payload(
     if !(0..=4096).contains(&count) {
         return None;
     }
-    reader.copy_varint(&mut out)?; // item count
+    encode_varint(count, &mut out);
     for _ in 0..count {
         reader.copy_item_stack(&mut out, direction)?;
     }
@@ -1165,6 +1165,26 @@ mod tests {
     }
 
     #[test]
+    fn container_content_consumes_exactly_the_slots_and_cursor() {
+        let translate = |data: &[u8]| translate_outbound_play_packet_26_2_to_26_3(18, data);
+        for count in [0, 1, 46, 128, 4096] {
+            let mut data = vec![0, 0x80, 1];
+            encode_varint(count, &mut data);
+            data.resize(data.len() + count as usize + 1, 0);
+            assert_eq!(translate(&data), Some((18, data.clone())));
+            assert_eq!(translate(&data[..data.len() - 1]), None);
+            data.push(0);
+            assert_eq!(translate(&data), None);
+        }
+        for count in [-1, 4097] {
+            let mut data = vec![0, 0];
+            encode_varint(count, &mut data);
+            data.resize(data.len() + count.max(0) as usize + 1, 0);
+            assert_eq!(translate(&data), None);
+        }
+    }
+
+    #[test]
     fn native_26_3_item_component_and_entity_metadata_payloads_translate_byte_for_byte() {
         fn bytes(text: &str) -> Vec<u8> {
             assert_eq!(text.len() % 2, 0);
@@ -1209,6 +1229,13 @@ mod tests {
             // Also verify the reverse creative-slot path over the same stack.
             let old_stack = stack_tail(&old_payload, 2).unwrap();
             let new_stack = stack_tail(&expected, 2).unwrap();
+            // Two slots (occupied, empty) and a non-empty cursor, multibyte state ID.
+            let content = |stack: &[u8]| [&[1, 0x80, 1, 2][..], stack, &[0], stack].concat();
+            assert_eq!(
+                translate_outbound_play_packet_26_2_to_26_3(18, &content(&old_stack)),
+                Some((18, content(&new_stack))),
+                "container sample {name}"
+            );
             let mut creative_new = 36i16.to_be_bytes().to_vec();
             creative_new.extend_from_slice(&new_stack);
             let (creative_id, creative_old) =

@@ -1,0 +1,13 @@
+[package]
+name = "bcore-jni"
+version = "0.7.0-alpha.1"
+edition = "2021"
+license = "MIT"
+description = "JNI bridge for BCore's read-only status/health FFI boundary"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+bcore-ffi = { path = "../bcore-ffi" }
+jni = { version = "0.21", default-features = false }
