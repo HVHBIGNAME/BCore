@@ -9,6 +9,8 @@ use bcore_worldgen::loot::LootEngine;
 use bcore_worldgen::structure::template::Nbt;
 use std::io::Cursor;
 
+#[path = "double_chest.rs"]
+mod pair;
 #[path = "profile.rs"]
 mod profile;
 
@@ -148,6 +150,10 @@ fn slot(r: &mut Cursor<&[u8]>, v: ProtocolVersion) -> Value {
 
 fn contents(c: &mut Client, window: u8, state: u8) -> Vec<Value> {
     let size = if window == 0 { 46 } else { 63 };
+    read_contents(c, window, state, size)
+}
+
+fn read_contents(c: &mut Client, window: u8, state: u8, size: u8) -> Vec<Value> {
     let expected = [window, state, size];
     wait(c, Wire::PlayContainerSetContent, |p| {
         p.starts_with(&expected)

@@ -23,6 +23,7 @@ pub(crate) struct BlockOwner {
     /// Runtime ignition draws are independent of terrain, features and loot.
     pub(super) fire_random: bcore_worldgen::loot::LegacyRandom,
     pub(super) sound_random: bcore_worldgen::loot::LegacyRandom,
+    pub(super) sound_seeds: bcore_worldgen::loot::LegacyRandom,
     acks: BTreeMap<PlayerId, i32>,
     light_updates: BTreeSet<bcore_core::ChunkPos>,
     deferred: Option<super::queue::QueuedAction>,
@@ -42,6 +43,9 @@ impl BlockOwner {
             fire_random: bcore_worldgen::loot::LegacyRandom::new(server.world().seed()),
             sound_random: bcore_worldgen::loot::LegacyRandom::new(
                 server.world().seed() ^ 0x534f554e44,
+            ),
+            sound_seeds: bcore_worldgen::loot::LegacyRandom::new(
+                server.world().seed() ^ 0x5345454453,
             ),
             acks: BTreeMap::new(),
             light_updates: BTreeSet::new(),
@@ -185,6 +189,7 @@ impl BlockOwner {
     }
 
     pub(crate) fn finish(&mut self, server: &ServerState) -> Result<(), WorldError> {
+        server.clear_trapped_chests();
         if let Some(done) = self.saver.finish()? {
             self.saved(server, done)?;
         }

@@ -116,8 +116,8 @@ fn private_cursor_merge_never_copies_window_contents_or_loses_overflow() {
     inv.set(7, plain(item::STONE, 62));
     inv.restore_cursor(plain(item::STONE, 9));
     inv.open_chest(
-        bcore_core::BlockPos::new(1, 50, 2),
-        Arc::new(std::array::from_fn(|_| plain(item::DIAMOND_BLOCK, 4))),
+        bcore_worldgen::generation::ChestLayout::single(bcore_core::BlockPos::new(1, 50, 2)),
+        vec![plain(item::DIAMOND_BLOCK, 4); 27].into(),
         1,
         false,
     );

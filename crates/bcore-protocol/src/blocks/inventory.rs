@@ -2,8 +2,7 @@
 //! snapshot; only the gameplay owner can publish a transfer to the Level.
 use std::sync::Arc;
 
-use bcore_core::BlockPos;
-use bcore_worldgen::block_entity::ChestSlots;
+use bcore_worldgen::generation::ChestLayout;
 use bcore_worldgen::loot::ItemStack;
 
 use super::packets::{self, Click, ClickKind, PLAYER_MENU_SLOTS};
@@ -13,16 +12,15 @@ use crate::gameplay::GameMode;
 const MAIN: std::ops::Range<usize> = 9..36;
 const HOTBAR: std::ops::Range<usize> = 36..45;
 const OFFHAND: usize = 45;
-const CHEST: usize = 27;
-const CHEST_MENU: usize = CHEST + 36;
+const STORAGE_SLOTS: usize = OFFHAND - MAIN.start;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ChestView {
-    pub pos: BlockPos,
+    pub layout: ChestLayout,
     pub window: i32,
     pub epoch: u64,
     pub spectator: bool,
-    pub slots: Arc<ChestSlots>,
+    pub slots: Arc<[Slot]>,
     state: i32,
 }
 
@@ -141,16 +139,17 @@ impl Inventory {
 
     pub fn open_chest(
         &mut self,
-        pos: BlockPos,
-        slots: Arc<ChestSlots>,
+        layout: ChestLayout,
+        slots: Arc<[Slot]>,
         epoch: u64,
         spectator: bool,
     ) -> i32 {
         debug_assert!(self.chest.is_none());
+        assert_eq!(slots.len(), layout.slot_count());
         self.drag = None;
         self.counter = self.counter % 100 + 1;
         self.chest = Some(ChestView {
-            pos,
+            layout,
             window: self.counter,
             epoch,
             spectator,
@@ -160,8 +159,10 @@ impl Inventory {
         self.counter
     }
 
-    pub fn update_chest(&mut self, slots: Arc<ChestSlots>) {
-        self.chest.as_mut().expect("open window").slots = slots;
+    pub fn update_chest(&mut self, slots: Arc<[Slot]>) {
+        let view = self.chest.as_mut().expect("open window");
+        assert_eq!(slots.len(), view.layout.slot_count());
+        view.slots = slots;
         self.advance();
     }
 
@@ -190,8 +191,8 @@ impl Inventory {
         )
     }
 
-    /// Pickup and commands can touch the offhand, which is outside a chest's
-    /// 63 slots. Send it separately when publishing those inventory changes.
+    /// The offhand is outside both chest layouts. Send it separately when
+    /// publishing inventory changes from pickup or commands.
     pub fn sync_player_slots(&self, player: &crate::shared::PlayerHandle) {
         let mut frames = self.content();
         if self.chest.is_some() {
@@ -334,9 +335,9 @@ impl Inventory {
             self.drag = None;
             return None;
         }
-        let chest = self.chest.is_some();
+        let chest = self.chest().map_or(0, |view| view.slots.len());
         let mut slots: Vec<_> = self.visible().cloned().collect();
-        if chest {
+        if chest != 0 {
             slots.push(self.slots[OFFHAND].clone());
         }
         let mut menu = Menu {
@@ -347,15 +348,17 @@ impl Inventory {
         };
         let dropped = menu.click(click, mode, can_drop);
         self.drag = menu.drag;
-        let offset = if chest { CHEST } else { MAIN.start };
-        let changed = chest && self.chest().unwrap().slots[..] != menu.slots[..CHEST];
+        let offset = if chest != 0 { chest } else { MAIN.start };
+        let changed = self
+            .chest()
+            .is_some_and(|v| v.slots[..] != menu.slots[..chest]);
         if changed || self.slots[MAIN.start..] != menu.slots[offset..] || self.cursor != menu.cursor
         {
-            if changed {
-                self.chest.as_mut().unwrap().slots =
-                    Arc::new(std::array::from_fn(|i| menu.slots[i].take()));
-            }
             self.slots[MAIN.start..].swap_with_slice(&mut menu.slots[offset..]);
+            if changed {
+                menu.slots.truncate(chest);
+                self.chest.as_mut().expect("changed chest").slots = menu.slots.into();
+            }
             self.cursor = menu.cursor;
             self.dirty = true;
             self.advance();
@@ -368,13 +371,14 @@ struct Menu {
     slots: Vec<Slot>,
     cursor: Slot,
     drag: Option<Drag>,
-    chest: bool,
+    /// Number of container slots before player storage, zero in the player menu.
+    chest: usize,
 }
 
 impl Menu {
     fn storage(&self) -> std::ops::Range<usize> {
-        if self.chest {
-            0..CHEST_MENU
+        if self.chest != 0 {
+            0..self.chest + STORAGE_SLOTS
         } else {
             MAIN.start..PLAYER_MENU_SLOTS
         }
@@ -400,10 +404,11 @@ impl Menu {
 
     fn quick_move(&mut self, i: usize) {
         let mut stack = self.slots[i].take();
-        if self.chest && i < CHEST {
-            distribute(&mut self.slots, &mut stack, (CHEST..CHEST_MENU).rev());
-        } else if self.chest {
-            distribute(&mut self.slots, &mut stack, 0..CHEST);
+        if i < self.chest {
+            let storage = self.chest..self.chest + STORAGE_SLOTS;
+            distribute(&mut self.slots, &mut stack, storage.rev());
+        } else if self.chest != 0 {
+            distribute(&mut self.slots, &mut stack, 0..self.chest);
         } else if MAIN.contains(&i) {
             distribute(&mut self.slots, &mut stack, HOTBAR);
         } else if HOTBAR.contains(&i) {
@@ -504,7 +509,7 @@ impl Menu {
             ClickKind::Pickup if button <= 1 => self.pickup(i, button == 1),
             ClickKind::QuickMove if button <= 1 => self.quick_move(i),
             ClickKind::Swap if button <= 8 || button == 40 => {
-                let offset = if self.chest { CHEST - MAIN.start } else { 0 };
+                let offset = self.chest.saturating_sub(MAIN.start);
                 self.slots.swap(i, menu_slot(button).unwrap() + offset);
             }
             ClickKind::Clone if creative && button == 2 && self.cursor.is_none() => {

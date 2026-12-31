@@ -5,11 +5,17 @@ use crate::protocol::{Packet, ProtocolVersion};
 use crate::protocol_26_3::{
     translate_inbound_play_packet_26_3_to_26_2, translate_outbound_play_packet_26_2_to_26_3,
 };
+use bcore_core::BlockPos;
 use bcore_registry::item;
+use bcore_worldgen::block_entity::ChestKind;
+use bcore_worldgen::block_predicate::Direction;
 use bcore_worldgen::loot::LootEngine;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::io::Cursor;
+
+#[path = "inventory_pair_tests.rs"]
+mod pair;
 
 const POS: BlockPos = BlockPos::new(-17, 65, 32);
 
@@ -25,10 +31,15 @@ fn capture() -> Value {
     data
 }
 
-fn setup() -> Inventory {
-    let mut slots = std::array::from_fn(|_| None);
+fn setup(layout: ChestLayout) -> Inventory {
+    let mut slots = vec![None; layout.slot_count()];
     slots[0] = plain(item::DIAMOND_BLOCK, 7);
     slots[1] = plain(item::BREAD, 63);
+    if layout.second().is_some() {
+        slots[26] = plain(item::EGG, 14);
+        slots[27] = plain(item::DIAMOND_BLOCK, 5);
+        slots[53] = plain(item::BREAD, 21);
+    }
     let mut inv = Inventory {
         counter: 12,
         ..Inventory::default()
@@ -36,7 +47,7 @@ fn setup() -> Inventory {
     inv.set(0, plain(item::BREAD, 9));
     inv.set(8, plain(item::DIAMOND_BLOCK, 62));
     inv.set(9, plain(item::DIAMOND_BLOCK, 4));
-    assert_eq!(inv.open_chest(POS, Arc::new(slots), 0, false), 13);
+    assert_eq!(inv.open_chest(layout, slots.into(), 0, false), 13);
     inv
 }
 
@@ -55,11 +66,8 @@ fn snapshot(inv: &Inventory) -> Value {
     result
 }
 
-#[test]
-fn native_chest_layout_window_counter_and_all_nineteen_click_snapshots() {
-    let data = capture();
-    let rules = &data["rules"];
-    let mut inv = setup();
+fn replay_clicks(rules: &Value, layout: ChestLayout, count: usize) {
+    let mut inv = setup(layout);
     assert_eq!(rules["state"], inv.menu_state());
     assert_eq!(rules["initial"], snapshot(&inv));
     for row in rules["clicks"].as_array().unwrap() {
@@ -82,16 +90,19 @@ fn native_chest_layout_window_counter_and_all_nineteen_click_snapshots() {
         assert_eq!(inv.click(click, GameMode::Survival, true), None);
         assert_eq!(snapshot(&inv), row[3], "{click:?}");
     }
-    assert_eq!(rules["clicks"].as_array().unwrap().len(), 19);
+    assert_eq!(rules["clicks"].as_array().unwrap().len(), count);
+}
+
+fn check_layout(rules: &Value, chest: ChestLayout, windows: impl Iterator<Item = i32>) {
     let mut inv = Inventory::default();
     for i in 0..36 {
         inv.set(i, plain(item::BREAD, i + 1));
     }
-    let slots = Arc::new(std::array::from_fn(|n| {
-        plain(item::DIAMOND_BLOCK, n as u8 + 1)
-    }));
-    for window in rules["windows"].as_array().unwrap() {
-        assert_eq!(window, inv.open_chest(POS, Arc::clone(&slots), 0, false));
+    let slots: Arc<[Slot]> = (0..chest.slot_count())
+        .map(|n| plain(item::DIAMOND_BLOCK, n as u8 + 1))
+        .collect();
+    for window in windows {
+        assert_eq!(window, inv.open_chest(chest, Arc::clone(&slots), 0, false));
         assert_eq!(inv.menu_state(), 1);
         let layout: Vec<_> = inv
             .visible()
@@ -107,6 +118,20 @@ fn native_chest_layout_window_counter_and_all_nineteen_click_snapshots() {
         assert_eq!(rules["layout"], json!(layout));
         inv.close();
     }
+}
+
+#[test]
+fn native_chest_layout_window_counter_and_all_nineteen_click_snapshots() {
+    let data = capture();
+    let rules = &data["rules"];
+    let chest = ChestLayout::single(POS);
+    replay_clicks(rules, chest, 19);
+    let windows = rules["windows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_i64().unwrap() as i32);
+    check_layout(rules, chest, windows);
 }
 
 fn sample(data: &Value, v: ProtocolVersion, name: &str) -> (i32, Vec<u8>) {
@@ -125,19 +150,26 @@ fn sample(data: &Value, v: ProtocolVersion, name: &str) -> (i32, Vec<u8>) {
 #[test]
 fn chest_screens_lid_block_ids_sounds_and_slot_contents_match_both_jvms() {
     let data = capture();
-    let mut inv = setup();
+    let chest = ChestLayout::single(POS);
+    let mut inv = setup(chest);
     inv.chest.as_mut().unwrap().state = 257;
     inv.cursor = plain(item::DIAMOND_BLOCK, 3);
     let [old, new] = ProtocolVersion::ALL;
     for (key, frame) in [
-        ("open", wire::open(13)),
+        ("open", wire::open(13, chest)),
         ("close", wire::close(13)),
         ("content", inv.content()),
-        ("lid_0", wire::lid(POS, 0)),
-        ("lid_1", wire::lid(POS, 1)),
-        ("lid_2", wire::lid(POS, 2)),
-        ("sound_Open", wire::sound(POS, true, 0.95, -42)),
-        ("sound_Close", wire::sound(POS, false, 0.95, -42)),
+        ("lid_0", wire::lid(POS, ChestKind::Normal, 0)),
+        ("lid_1", wire::lid(POS, ChestKind::Normal, 1)),
+        ("lid_2", wire::lid(POS, ChestKind::Normal, 2)),
+        (
+            "sound_Open",
+            wire::sound(chest.sound_center().unwrap(), true, 0.95, -42),
+        ),
+        (
+            "sound_Close",
+            wire::sound(chest.sound_center().unwrap(), false, 0.95, -42),
+        ),
     ] {
         let (id, bytes) = read_frame(&mut Cursor::new(frame)).unwrap();
         assert_eq!((id, bytes.clone()), sample(&data, old, key));
@@ -188,10 +220,10 @@ fn patches_are_part_of_identity_and_limits_apply_to_merge_clone_drag_and_pickup(
     assert_eq!(inv.insert(plain(item::EGG, 9).unwrap()), 9);
     assert_eq!(inv.get(2).unwrap().count(), 16);
     assert_eq!(inv.get(3).unwrap().count(), 7);
-    let mut slots = std::array::from_fn(|_| None);
+    let mut slots = vec![None; 27];
     slots[0] = bottle(3, 3);
     slots[1] = plain(item::IRON_LEGGINGS, 1);
-    inv.open_chest(POS, Arc::new(slots), 8, false);
+    inv.open_chest(ChestLayout::single(POS), slots.into(), 8, false);
     let act = |inv: &mut Inventory, slot, button, kind| {
         let click = Click {
             slot,

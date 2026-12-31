@@ -14,13 +14,17 @@
 //! [`BTreeMap`] so `/list` and broadcast order are deterministic.
 
 use std::collections::hash_map::RandomState;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::BuildHasher;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, RwLock};
+
+use bcore_core::BlockPos;
+use bcore_worldgen::block_predicate::Direction;
+use bcore_worldgen::generation::ChestLayout;
 
 use crate::chunk_store::{ChunkStore, ChunkStoreError};
 use crate::gameplay::{encode_set_day_time, Difficulty, WorldClock};
@@ -184,6 +188,7 @@ pub struct ServerState {
     view_distance: i32,
     state_directory: Option<PathBuf>,
     players: RwLock<BTreeMap<PlayerId, PlayerHandle>>,
+    trapped_chests: RwLock<HashMap<BlockPos, u8>>,
     next_id: AtomicU64,
     /// Global chat message counter (`player_chat`'s `globalIndex`).
     chat_index: AtomicU64,
@@ -289,6 +294,7 @@ impl ServerState {
             view_distance: crate::world::default_view_distance(),
             state_directory: None,
             players: RwLock::new(BTreeMap::new()),
+            trapped_chests: RwLock::new(HashMap::new()),
             next_id: AtomicU64::new(0),
             chat_index: AtomicU64::new(0),
             shutdown: AtomicBool::new(false),
@@ -302,6 +308,43 @@ impl ServerState {
 
     pub fn world(&self) -> &World {
         &self.world
+    }
+
+    /// Current source strength. Openers are transient and exclude spectators.
+    pub fn trapped_chest_signal(&self, pos: BlockPos) -> u8 {
+        self.trapped_chests
+            .read()
+            .expect("trapped chest signals")
+            .get(&pos)
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// The query direction points from the receiving block to the source.
+    pub fn trapped_chest_direct_signal(&self, pos: BlockPos, direction: Direction) -> u8 {
+        if direction == Direction::Up {
+            self.trapped_chest_signal(pos)
+        } else {
+            0
+        }
+    }
+
+    pub(crate) fn update_trapped_chest(&self, layout: ChestLayout, viewers: usize) {
+        let mut signals = self.trapped_chests.write().expect("trapped chest signals");
+        for pos in layout.positions() {
+            if viewers == 0 {
+                signals.remove(&pos);
+            } else {
+                signals.insert(pos, viewers.min(15) as u8);
+            }
+        }
+    }
+
+    pub(crate) fn clear_trapped_chests(&self) {
+        self.trapped_chests
+            .write()
+            .expect("trapped chest signals")
+            .clear();
     }
 
     pub fn session_id(&self) -> &[u8; 16] {

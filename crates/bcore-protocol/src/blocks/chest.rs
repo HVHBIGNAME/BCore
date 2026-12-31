@@ -1,8 +1,8 @@
-//! Single-chest windows, owned by the same FIFO as movement and player slots.
+//! Chest windows, owned by the same FIFO as movement and player slots.
 use std::sync::{Arc, OnceLock};
 
-use bcore_core::BlockPos;
-use bcore_worldgen::block_entity::ChestSlots;
+use bcore_worldgen::block_entity::ChestKind;
+use bcore_worldgen::generation::ChestLayout;
 use bcore_worldgen::loot::LootRng;
 use serde::Deserialize;
 
@@ -50,16 +50,9 @@ fn blocked(version: ChunkStoreVersion, state: u32) -> bool {
     !matches!(rules.conductors.get(run), Some((_, 0)))
 }
 
-fn single(state: u32) -> bool {
-    bcore_registry::vanilla()
-        .states
-        .get(state as usize)
-        .is_some_and(|s| s.name == "minecraft:chest" && s.properties["type"] == "single")
-}
-
 impl ChestView {
     fn valid(&self, ctx: &PlayerContext) -> bool {
-        self.epoch == ctx.interaction_epoch && ctx.can_reach(self.pos, 4.)
+        self.epoch == ctx.interaction_epoch && self.layout.positions().all(|p| ctx.can_reach(p, 4.))
     }
 }
 
@@ -77,10 +70,7 @@ impl BlockOwner {
         hit: BlockHit,
     ) -> Result<bool, WorldError> {
         let pos = hit.pos;
-        if !packets::hit_is_valid(hit)
-            || !ctx.can_reach(pos, 1.)
-            || !updates.loaded_block(pos).is_some_and(single)
-        {
+        if !packets::hit_is_valid(hit) || !ctx.can_reach(pos, 1.) {
             return Ok(false);
         }
         let spectator = ctx.game_mode == GameMode::Spectator;
@@ -91,18 +81,24 @@ impl BlockOwner {
         if !spectator && ctx.motion.shift && holding {
             return Ok(false);
         }
-        if pos.y < crate::chunk::MAX_Y
-            && updates
-                .loaded_block(packets::adjacent(pos, 1))
-                .is_none_or(|s| blocked(server.world().version(), s))
+        let layout = updates.chest_layout(pos, |p| {
+            p.y < crate::chunk::MAX_Y
+                && updates
+                    .loaded_block(packets::adjacent(p, 1))
+                    .is_none_or(|s| blocked(server.world().version(), s))
+        });
+        let Some(layout) = layout else {
+            return Ok(false);
+        };
+        if !layout
+            .positions()
+            .all(|p| ctx.has_chunk(p) && super::in_world(p))
         {
             return Ok(false);
         }
-        let inventory = match updates.open_chest(pos, spectator) {
-            Ok(Some(inventory)) if inventory.slots().iter().flatten().all(stack::admitted) => {
-                inventory
-            }
-            Ok(_) => return Ok(false),
+        let slots = match updates.open_chest(layout, spectator, stack::admitted) {
+            Ok(Some(slots)) => slots,
+            Ok(None) => return Ok(false),
             Err(WorldError::Generation(bcore_worldgen::GenerationError::BlockEntityFailed {
                 detail,
                 ..
@@ -116,39 +112,54 @@ impl BlockOwner {
         self.cancel_mining(server, player.id);
         let inv = self.inventories.entry(player.id).or_default();
         inv.close();
-        let window = inv.open_chest(
-            pos,
-            Arc::new(inventory.into_slots()),
-            ctx.interaction_epoch,
-            spectator,
-        );
-        let mut frames = wire::open(window);
+        let window = inv.open_chest(layout, slots, ctx.interaction_epoch, spectator);
+        let mut frames = wire::open(window, layout);
         frames.extend(inv.content());
         player.outbox.push(&frames);
         if !spectator {
-            self.lid_event(server, pos, true);
+            self.lid_event(server, layout, true);
         }
         Ok(true)
     }
 
-    fn lid_event(&mut self, server: &ServerState, pos: BlockPos, opening: bool) {
+    fn lid_event(&mut self, server: &ServerState, layout: ChestLayout, opening: bool) {
         let count = self
             .inventories
             .values()
             .filter_map(Inventory::chest)
-            .filter(|view| view.pos == pos && !view.spectator)
-            .count() as u8;
-        let mut frames = wire::lid(pos, count);
-        if (opening && count == 1) || (!opening && count == 0) {
-            let pitch = self.sound_random.next_float() * 0.1 + 0.9;
-            frames.extend(wire::sound(
-                pos,
-                opening,
-                pitch,
-                self.sound_random.next_long(),
-            ));
+            .filter(|view| view.layout == layout && !view.spectator)
+            .count();
+        if layout.kind() == ChestKind::Trapped {
+            server.update_trapped_chest(layout, count);
         }
-        server.send_to_chunk(pos.chunk(), None, &frames);
+        if (opening && count == 1) || (!opening && count == 0) {
+            if let Some(center) = layout.sound_center() {
+                let pitch = self.sound_random.next_float() * 0.1 + 0.9;
+                let sound = wire::sound(center, opening, pitch, self.sound_seeds.next_long());
+                for player in server.players() {
+                    let ctx = player.context();
+                    if !player.is_kicked()
+                        && layout.positions().any(|p| ctx.has_chunk(p))
+                        && ctx
+                            .position
+                            .into_iter()
+                            .zip(center)
+                            .map(|(a, b)| (a - b) * (a - b))
+                            .sum::<f64>()
+                            < 16. * 16.
+                    {
+                        player.outbox.push(&sound);
+                    }
+                }
+            }
+        }
+        for pos in layout.positions() {
+            server.send_to_chunk(
+                pos.chunk(),
+                None,
+                &wire::lid(pos, layout.kind(), count as u8),
+            );
+        }
     }
 
     pub(super) fn close_chest(&mut self, server: &ServerState, id: PlayerId, forced: bool) {
@@ -169,7 +180,7 @@ impl BlockOwner {
             player.outbox.push(&inv.content());
         }
         if !view.spectator {
-            self.lid_event(server, view.pos, false);
+            self.lid_event(server, view.layout, false);
         }
     }
 
@@ -195,8 +206,8 @@ impl BlockOwner {
         let id = player.id;
         let before = &self.inventories[&id];
         let view = before.chest().expect("active chest");
-        let pos = view.pos;
-        if !view.valid(ctx) || !updates.loaded_block(pos).is_some_and(single) {
+        let layout = view.layout;
+        if !view.valid(ctx) || updates.chest_layout(layout.first(), |_| false) != Some(layout) {
             self.close_chest(server, id, true);
             return Ok(());
         }
@@ -210,11 +221,11 @@ impl BlockOwner {
         let offhand_changed = before.get(40) != after.get(40);
         if !Arc::ptr_eq(slots, &view.slots) {
             // Nothing escapes the draft until the Level has accepted the transfer.
-            if !updates.replace_chest_slots(pos, &view.slots, slots.as_ref().clone())? {
+            if !updates.replace_chest_slots(layout, &view.slots, slots)? {
                 self.close_chest(server, id, true);
                 return Ok(());
             }
-            self.sync_chest(server, pos, id, slots);
+            self.sync_chest(server, layout, id, slots);
         }
         if let Some(stack) = dropped {
             self.drops.throw(ctx, stack);
@@ -232,12 +243,12 @@ impl BlockOwner {
     fn sync_chest(
         &mut self,
         server: &ServerState,
-        pos: BlockPos,
+        layout: ChestLayout,
         sender: PlayerId,
-        slots: &Arc<ChestSlots>,
+        slots: &Arc<[stack::Slot]>,
     ) {
         for (&id, inv) in &mut self.inventories {
-            if id == sender || inv.chest().is_none_or(|view| view.pos != pos) {
+            if id == sender || inv.chest().is_none_or(|view| view.layout != layout) {
                 continue;
             }
             let Some(player) = server.player(id) else {
@@ -254,6 +265,7 @@ impl BlockOwner {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bcore_core::BlockPos;
     use bcore_worldgen::loot::LootEngine;
     use serde_json::Value;
 
@@ -269,7 +281,7 @@ mod tests {
             ..PlayerContext::default()
         };
         let mut inventory = Inventory::default();
-        inventory.open_chest(pos, Arc::new(std::array::from_fn(|_| None)), 0, false);
+        inventory.open_chest(ChestLayout::single(pos), vec![None; 27].into(), 0, false);
         let view = inventory.chest().unwrap();
         for row in rows {
             ctx.game_mode = if row[0] == 4.5 {
@@ -286,6 +298,58 @@ mod tests {
         assert!(view.valid(&ctx));
         ctx.loaded = Default::default();
         assert!(!view.valid(&ctx));
+    }
+
+    #[test]
+    fn either_half_out_of_reach_or_undelivered_invalidates_the_double_window() {
+        let data: Value = serde_json::from_str(include_str!(
+            "../../../bcore-worldgen/tests/data/double_chest_26_3.json"
+        ))
+        .unwrap();
+        let rows = data["rules"]["distances"].as_array().unwrap();
+        assert_eq!(rows.len(), 114);
+        let pos = BlockPos::new(-17, 65, 32);
+        let blocks = &bcore_worldgen::structure::template_pool::StructureAssets::bundled().blocks;
+        let id = blocks.default_state("chest").unwrap();
+        let layout = ChestLayout::resolve(
+            pos,
+            |p| {
+                blocks
+                    .with_property(id, "type", if p == pos { "left" } else { "right" })
+                    .ok()
+            },
+            |_| true,
+            |_| false,
+        )
+        .unwrap();
+        let mut ctx = PlayerContext {
+            player_loaded: true,
+            loaded: Arc::new([(-2, 2), (-1, 2)].into()),
+            ..Default::default()
+        };
+        let mut inv = Inventory::default();
+        inv.open_chest(layout, vec![None; 54].into(), 0, false);
+        let view = inv.chest().unwrap();
+        for row in rows {
+            ctx.game_mode = if row[0] == 4.5 {
+                GameMode::Survival
+            } else {
+                GameMode::Creative
+            };
+            ctx.position = [
+                -16.5 + row[1].as_f64().unwrap(),
+                65.5 - ctx.eye_height(),
+                32.5 + row[2].as_f64().unwrap(),
+            ];
+            assert_eq!(row[3], ctx.can_reach(pos, 1.), "open: {row}");
+            assert_eq!(row[4], view.valid(&ctx), "still valid: {row}");
+        }
+        ctx.position = [-16.5, 65., 32.5];
+        assert!(view.valid(&ctx));
+        for key in [(-2, 2), (-1, 2)] {
+            ctx.loaded = Arc::new([key].into());
+            assert!(!view.valid(&ctx));
+        }
     }
 
     #[test]
