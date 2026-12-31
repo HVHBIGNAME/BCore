@@ -4,6 +4,11 @@ The README and project site use versioned JSON evidence from this directory.
 Charts are rendered locally with `python scripts/render_readme.py`; `--check`
 verifies that the committed SVGs still match the data.
 
+- [java-client-26_3-profile.json](java-client-26_3-profile.json): a new server and
+  client process reopened a copy of the saved world. The player returned to the
+  same chest with enchanted leggings, soul torches, eggs, XP and Fire Resistance.
+  Includes independent NBT reads, five TCP scenarios on each wire version and
+  **1,106 passed / 0 failed / 4 ignored** in the release workspace.
 - [java-client-26_3-chest.json](java-client-26_3-chest.json): single chest in an
   ancient city, inventory transfers, both enchantments and six saved chunk checks
   per session. Five TCP scenarios per protocol and 166 Java fills over 53 shared

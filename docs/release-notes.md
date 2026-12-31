@@ -5,6 +5,13 @@ Default runtime is now Minecraft **26.3 / protocol 777 / data 5023**; legacy
 **alpha**, not a complete vanilla-compatible server.
 
 ## Changes
+- Offline players return at the saved position with their inventory, selected
+  slot, offhand, game mode, health, food, XP, exposure timers and active effects.
+  The [Java 26.3 restart check](metrics/java-client-26_3-profile.json) covers a
+  shutdown with an enchanted item on the cursor. Profiles use case-sensitive
+  offline UUIDs under `players/data`. A duplicate login or incompatible profile
+  is rejected before login success. Only BCore's versioned profile format is
+  supported. Keep offline servers on trusted networks.
 - Single chests now share slot changes between viewers and save the result in
   the owning BCC chunk. Both releases match 166 seeded fills across 53 tables.
   The [Java client check](metrics/java-client-26_3-chest.json) covers enchanted
@@ -79,5 +86,5 @@ captured history, wider client coverage, Android release signing/ARM64
 validation and full survival/entities/physics/containers. Do not use a 26.2
 world as a 26.3 world.
 
-Workspace release verification through single chests: **1,092 passed / 0 failed / 4 ignored**
+Workspace release verification through player saves: **1,106 passed / 0 failed / 4 ignored**
 across 79 suites (InstaBox `bcore-tests`, 31 December 2026).

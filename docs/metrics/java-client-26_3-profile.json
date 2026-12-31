@@ -1,0 +1,78 @@
+{
+  "minecraft": "26.3",
+  "protocol": 777,
+  "data_version": 5023,
+  "revision": "80bc09800c9ad45355efde65ff50b0b6361cc637",
+  "tree": "07036ca35e8c486dbe8df28ec5aab9f39b9e9792",
+  "client_jar_sha256": "4508d006323f24fa02876310c192d739af56516eb259000ac50f0909a68c9a2d",
+  "release_metadata_sha256": "3d134ee4b2fcf6d85eb5703c1c896774cc3d5f8ee8df42f9597911f1d32aeaf4",
+  "server_sha256": "714dbba238cfda8ef917f6bf7bd934ac98bc6415d98a2bea8cfbb321ab0a3d84",
+  "driver_sha256": "8b9d894cb7c1a621b0be06a57c27def5c790e8ff83f20bc9b983ec2344f799b7",
+  "renderer": "Vulkan 1.4.305 Mesa llvmpipe 25.0.7, Xvfb, Linux x86_64",
+  "mode": "One offline Survival player on loopback. probe13 used an isolated copy of 25 saved columns. probe14 used a copy of the result with a new server and a new client process and client directory. Each server received stop on stdin while the client was connected.",
+  "view_distance": 2,
+  "seed": "846692123413862008",
+  "position": [9.5, -47, 8.5],
+  "rotation": [0, 30],
+  "chest_position": [9, -47, 10],
+  "changed_chunks": ["c.0.0.bcc"],
+  "initial_chunk_sha256": "ace1807a94484101adf68da24fa52e96cff5481c05c93ff5c6ecd571b02c32e1",
+  "profile": "players/data/6620bac4-75a5-3eaa-8f10-878da7a941f7.dat",
+  "restored": {
+    "SelectedItemSlot": 8, "XpLevel": 8, "XpTotal": 6, "XpP": 0.260869562625885,
+    "Inventory": [
+      {"Slot":0,"id":"minecraft:iron_leggings","count":1,"components":{"minecraft:enchantments":{"minecraft:protection":3,"minecraft:unbreaking":3}}},
+      {"Slot":8,"id":"minecraft:soul_torch","count":10}
+    ],
+    "equipment": {"offhand":{"id":"minecraft:egg","count":13}},
+    "active_effects": [{"id":"minecraft:fire_resistance","duration":-1,"show_icon":1}]
+  },
+  "probe13": {
+    "action": "Shift-click slot 2 and pick up slot 3. Stop with the menu open and the enchanted leggings on the cursor.",
+    "chest_stacks": 10,
+    "chunk_sha256": "abbdccdbfa6ff0dcae07964efcdcfb556a4a213fc437242f5ff6aa4bab3f476d",
+    "profile_gzip_bytes": 714, "profile_nbt_bytes": 1022,
+    "profile_sha256": "24028c14ae017427025649875cbeec17db3c5f16c816ab29eeedcf1c27bceaca",
+    "cursor_png_sha256": "a5e1909b2298d0cf7a5c013df75c0ed1c32cdd40c982f6d583f97aa9763bbdbf",
+    "server_log_sha256": "aec62eb6ea7359c8951a3ae1ab702fcdae5ea61f3db0416f0dd32ccd76ffcaf0",
+    "client_log_sha256": "51d53286a0f4eadde421080bec13a26d24f85a12bdc97194f2b4a00653a3c0ef",
+    "snapshots_jsonl_sha256": "cdb41eb730fb0e0d6cda0f886c369f0ea0119d6ca03dd799104205e812936202",
+    "saved_jsonl_sha256": "75a39db2c6f0d03a2790273f11bffbd6841ef0c5067299dfa47f92175083b8c9",
+    "tps_windows": 9, "reported_ticks": 906, "reported_tps_min": 20.0,
+    "max_reported_gameplay_ms": 2.71, "server_exit": 0
+  },
+  "probe14": {
+    "action": "Inspect restored inventory and both enchantments. Shift-click the leggings into slot 0 of the same chest.",
+    "chest_stacks": [10, 11],
+    "before_chunk_sha256": "abbdccdbfa6ff0dcae07964efcdcfb556a4a213fc437242f5ff6aa4bab3f476d",
+    "after_chunk_sha256": "725c847a6440b573c7f2af2b130327b3a62eaf0cba7ce1ce3170f1674db4cacd",
+    "profile_gzip_bytes": 648, "profile_nbt_bytes": 877,
+    "profile_sha256": "8cfb8d62b0a1bbe2438a63b86224da21df61332a13577c133547a85d3c873ac1",
+    "initial_png_sha256": "039ac2a082663d6771e73143016a8b11d3e99541354fec4e2873d08682372b45",
+    "inventory_png_sha256": "691517307ca084c6744df7cf3af5848b9645884b5547b5e6f332c023f07f7e97",
+    "leggings_png_sha256": "44ee61056f8bf265ab33d2127ff32744dd0e3884e34b4e2d4ccb511604597f4d",
+    "returned_png_sha256": "e6cedd22530738ce9fa17d1630c1b68387a74832bf29e251cec9c98aecef41ec",
+    "server_log_sha256": "3f73f4ad725a6242232a0367e695a6b097d2c553037a823da2b66e5938b9b275",
+    "client_log_sha256": "ec272fd314e79130f482eb9e6adaa417eaa90b78a308527466909a35d6ec01ec",
+    "snapshots_jsonl_sha256": "cc64af51b478614352ec2e5dbca10e0f9c6db4df66b1cc72cf5a43af8aea5fb9",
+    "saved_jsonl_sha256": "8f4c70631ac8b55f2ccf3f84afa298e143b1fbce4287510c4b93829e520ba0aa",
+    "tps_windows": 8, "reported_ticks": 806, "reported_tps_min": 20.0,
+    "max_reported_gameplay_ms": 5.89, "server_exit": 0
+  },
+  "native": {
+    "jvms_per_version": 2, "versions": ["26.2", "26.3"], "offline_uuids": 6, "game_modes": 4,
+    "fixture": "crates/bcore-protocol/data/player_data_26_3.json",
+    "fixture_sha256": "2eed836903216e1ce2f14fb03dbf731a95f07f089c1672305cbdc103134142a8"
+  },
+  "focused": {
+    "passed": 356, "failed": 0, "ignored": 0, "suites": 7, "new_tcp_scenarios_per_version": 5,
+    "test_log_sha256": "1ada30ca3b6bc0a8d4459519f49163a9bc4893d2041fba1d25b58da50f756221"
+  },
+  "workspace": {
+    "passed": 1106, "failed": 0, "ignored": 4, "suites": 79,
+    "source_files": 586, "migration_scripts": 32, "byte_mismatches": 0,
+    "manifest_sha256": "423b507fb68429c19ada7a845a07cec19cebcbb781cd2b4625876e3e4b6aa0d4",
+    "test_log_sha256": "59271b2f30e592ebcc934fe7e1c50c367c1c7b4f5fd5de4d5698552ff14892e6"
+  },
+  "limits": "BCore profiles require the bcore compound and supported typed fields. Single-file replacement and clean shutdown were tested. Multi-file crash recovery, online authentication, arbitrary vanilla imports, armour, unrelated dimensions and persistent ground drops remain outside this result. Private worlds, screenshots, logs and binaries are excluded from Git."
+}

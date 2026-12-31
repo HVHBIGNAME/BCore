@@ -44,6 +44,10 @@ pinned SteelMC, Horizon and Tuff implementation references.
 сохраняется в мире. Проверены 53 таблицы добычи и 166 вариантов заполнения.
 В [клиенте 26.3](docs/metrics/java-client-26_3-chest.json) после повторного открытия
 сундука в древнем городе сохранились обе чары на железных поножах.
+Сервер сохраняет профили игроков в `players/data/<UUID>.dat` внутри мира.
+После [перезапуска сервера и клиента](docs/metrics/java-client-26_3-profile.json)
+игрок вернулся к сундуку под землёй с прежним опытом, огнестойкостью, предметами
+и выбранным слотом. Поножи с курсора перешли в свободный слот инвентаря.
 
 [BCore Status для Android](android/README.md) собирается для `arm64-v8a` и
 `x86_64`. Все 13 методов JNI проверены на JVM. На эмуляторе Android 13 x86_64
@@ -222,7 +226,7 @@ and timings; they contribute no production speedup.
 | Shared cross-chunk generation; native light storage and updates | Ticket-driven FULL conversion, remaining terrain families and broader seed samples | Worldgen-heightmap retirement, saved-holder hydration, Nether/End |
 | Fossils; villages, ancient cities, trail/trial jigsaws; treasure, huts, jungle, desert pyramids and **desert wells** | Preserve real native behavior across combined request histories | Remaining structure families, persistent generation graph |
 | Shared 26.2 registries; BCC v6 admission; world-local clocks; native-decoded reconnect/restart; matched 26.2 NOISE baseline and fresh CPU profile | FULL boundaries and source-owned runtime effects | Isolated interpolation/noise optimization with exact-output and paired-run gates |
-| Creative full cubes, survival mining, drops, pickup, player menu, single chests, environmental damage, food, effects, XP and respawn | Dynamic collisions, double chests, other containers and player data | Stateful blocks, neighbour callbacks, combat and mob AI |
+| Creative full cubes, survival mining, drops, pickup, player menu, single chests, environmental damage, food, effects, XP, respawn and offline player saves | Dynamic collisions, double chests and other containers | Stateful blocks, neighbour callbacks, combat and mob AI |
 
 Project updates and evidence are published together in the
 [tracker](https://HVHBIGNAME.github.io/BCore/), [parity report](docs/parity-report.md)
@@ -269,6 +273,13 @@ explicit world identity. Legacy 26.2 requires `--protocol 26.2 --world world-26.
 with a Java 26.2 client. Operators and bans are stored inside that world root.
 `--view-distance` sets the radius in chunks (1–32, default 32). The GUI smoke
 test uses `--view-distance 2` and an isolated world on loopback.
+
+Player saves use case-sensitive offline names and gzip-compressed NBT. Use a
+trusted network: anyone who connects with the same name can use that offline
+profile once its owner disconnects. Stop the server before backing up the world,
+including `players/data/` and `chunks/`. A damaged or incompatible profile
+prevents that player from joining. Importing arbitrary vanilla `.dat` files is
+unsupported. See [player save details](docs/migration-26.3-2026-11-09.md#player-data).
 
 BCC v6 checks the seed, data/protocol version and registry fingerprint before
 loading. Older or foreign saves require a separate compatible build; this migration

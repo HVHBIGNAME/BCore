@@ -18,6 +18,7 @@ python -B scripts/run_generation_check.py survival-26_3 -- python -B scripts/mig
 python -B scripts/run_generation_check.py environment-26_3 -- python -B scripts/migration-26.3/run_environment_reference.py --preparation target/prepare-26_3/results.json --output target/environment_26_3.json
 python -B scripts/run_generation_check.py chest-menu-26_3 -- python -B scripts/migration-26.3/run_chest_reference.py --preparation target/prepare-26_3/results.json --output target/chest_menu_26_3.json
 python -B scripts/run_generation_check.py chest-loot-26_3 -- python -B scripts/migration-26.3/run_chest_loot_reference.py --preparation target/prepare-26_3/results.json --output target/chest_loot_26_3.json
+python -B scripts/run_generation_check.py player-data-26_3 -- python -B scripts/migration-26.3/run_player_data_reference.py --preparation target/prepare-26_3/results.json --output target/player_data_26_3.json
 python -B -m unittest discover -s scripts/migration-26.3 -p 'test_*.py'
 ```
 
@@ -97,6 +98,19 @@ unseeded draws are outside the live menu's coverage.
 cargo test --release --locked -p bcore-worldgen --test chest_loot_26_3
 cargo test --release --locked -p bcore-protocol --lib chest
 cargo test --release --locked -p bcore-protocol --test block_actions -- player::chest:: --test-threads=2
+```
+
+`run_player_data_reference.py` checks offline UUIDs, storage directory, game
+modes, abilities and the native save/load codecs for food, inventory, equipment
+and hidden effects. Two JVMs per version must agree. The Python reader converts
+named-root NBT to typed JSON, preserving the widths of numbers, empty lists and
+the signed Byte representing amplifier 255. Compare the result with
+`crates/bcore-protocol/data/player_data_26_3.json`. The additional `bcore` fields
+in a saved profile are covered separately by Rust tests.
+
+```sh
+cargo test --release --locked -p bcore-protocol --lib --test block_actions profile:: -- --test-threads=2
+cargo test --release --locked -p bcore-protocol --lib nbt::file
 ```
 
 ## Build retention
