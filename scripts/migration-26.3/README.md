@@ -20,6 +20,7 @@ python -B scripts/run_generation_check.py chest-menu-26_3 -- python -B scripts/m
 python -B scripts/run_generation_check.py chest-loot-26_3 -- python -B scripts/migration-26.3/run_chest_loot_reference.py --preparation target/prepare-26_3/results.json --output target/chest_loot_26_3.json
 python -B scripts/run_generation_check.py player-data-26_3 -- python -B scripts/migration-26.3/run_player_data_reference.py --preparation target/prepare-26_3/results.json --output target/player_data_26_3.json
 python -B scripts/run_generation_check.py double-chest-26_3 -- python -B scripts/migration-26.3/run_double_chest_reference.py --preparation target/prepare-26_3/results.json --output target/double_chest_26_3.json
+python -B scripts/run_generation_check.py item-drop-26_3 -- python -B scripts/migration-26.3/run_item_drop_reference.py --preparation target/prepare-26_3/results.json --output target/item_drop_26_3.json
 python -B -m unittest discover -s scripts/migration-26.3 -p 'test_*.py'
 ```
 
@@ -142,6 +143,29 @@ Both span X = 15 and 16. Each right half uses the ancient city table, each
 left half the dungeon table. The first three rows hold 12 stacks and the next
 three hold 18 on first open. The test world supplies the chest blocks directly;
 placement, destruction and redstone propagation require separate checks.
+
+## Dropped items
+
+`run_item_drop_reference.py` runs `ItemDropReference` twice per version. Compare
+the output with `crates/bcore-protocol/data/item_drop_26_3.json`. The shared
+rules include four compressed NBT round trips, 52 merge attempts, 18 tick-order
+cases and 11 paths of 90 ticks. Each path records position, velocity, fall
+distance, age, delay, ground contact and neighbor searches. Fluid depth and
+impulses are measured separately in still water and lava. The bounce table,
+264 impact samples and 56 packet bodies are stored separately per version.
+
+```sh
+cargo test --release --locked -p bcore-protocol --lib blocks::drops:: -- --test-threads=2
+cargo test --release --locked -p bcore-protocol --lib profile::tests::recovery:: -- --test-threads=2
+cargo test --release --locked -p bcore-protocol --test block_actions player::chest::drops:: -- --test-threads=2
+```
+
+For a manual check, start the flat chest fixture described above. In survival,
+use the server console to run `tp <player> 6.5 65 4.5 0 21` and
+`give <player> minecraft:bread 13`. Press Q, then Ctrl+Q. Wait for one stack of
+13 in `bcore-items.dat`, stop the server, restart it on the saved world and
+walk forward. The expected final state is 13 bread in slot 0 and an empty
+`Entities` list. Keep this file with the other world files when backing up.
 
 ## Build retention
 

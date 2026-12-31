@@ -39,6 +39,7 @@
       "crates/bcore-protocol/data/environment_26_3.json",
       "crates/bcore-protocol/data/chest_menu_26_3.json",
       "crates/bcore-protocol/data/player_data_26_3.json",
+      "crates/bcore-protocol/data/item_drop_26_3.json",
       "crates/bcore-worldgen/tests/data/chest_loot_26_3.json",
       "crates/bcore-worldgen/tests/data/double_chest_26_3.json"
     ],
@@ -53,10 +54,10 @@
   "current_status": {
     "label": "default runtime is 26.3; legacy 26.2 is opt-in",
     "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, 26.3 BCC admission, 26.3 worldgen noise/density/material-rule/biome path and item/entity/biome remaps; legacy --protocol 26.2 opt-in",
-    "latest_code_slice": "Each gameplay snapshot commits changed chunks and offline player profiles together. On restart the server validates the entire set and finishes interrupted replacements before accepting players.",
-    "latest_tests": "Workspace: 1,127 passed, 0 failed, 4 ignored in 79 suites. After interruptions at eight points per protocol and five further interruptions during recovery, two players and two chest halves still held 13 items in total.",
-    "java_client": "The official 26.3 client reopened two 54-slot containers across a restart. Both pairs of iron leggings retained Protection III and Unbreaking III after moving between halves. Only two saved chunks changed in each run.",
-    "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/java-client-26_3-double-chest.json",
+    "latest_code_slice": "Dropped items move, merge and survive restarts. The server saves them together with changed chunks and player inventories, including an empty list after the last pickup.",
+    "latest_tests": "Workspace: 1,148 passed, 0 failed, 4 ignored in 79 suites. Matched 990 motion steps and 56 packet bodies per release. The recovery suite now covers 76 abrupt process exits.",
+    "java_client": "In the official 26.3 client, two throws merged into one stack of 13 bread. The stack kept its UUID across a restart. Walking forward returned all 13 to slot 0. All 25 saved chunks stayed byte-identical.",
+    "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/java-client-26_3-item-drops.json",
     "full_vanilla_parity": false,
     "android_server": "Read-only local snapshot only. Debug APK built for arm64-v8a and x86_64, launched and refreshed on an API 33 x86_64 emulator. ARM64 execution, release signing and hosting a game server remain open.",
     "admin_ui": "static GitHub Pages tracker only"
@@ -550,7 +551,11 @@
           "status": "done"
         },
         {
-          "name": "Item drops, throw, despawn, delayed and partial pickup",
+          "name": "Item motion, merging, delayed and partial pickup, despawn and restart recovery",
+          "status": "done"
+        },
+        {
+          "name": "Item damage, flowing fluids, random scatter and chunk ticket activation",
           "status": "partial"
         },
         {

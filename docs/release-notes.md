@@ -5,7 +5,12 @@ Default runtime is now Minecraft **26.3 / protocol 777 / data 5023**; legacy
 **alpha**, not a complete vanilla-compatible server.
 
 ## Changes
-- A gameplay save now commits all dirty columns and offline player files together.
+- Dropped items retain their UUID, stack components, position, velocity, age and
+  pickup delay across restarts. Compatible stacks merge when the combined count
+  fits. The [Java 26.3 client check](metrics/java-client-26_3-item-drops.json)
+  follows 13 bread through two throws, a merge, a restart and a pickup. The
+  world-wide limit is 1,024 item entities. Flow and fire damage remain open.
+- A gameplay save commits dirty columns, `bcore-items.dat` and offline player files together.
   On restart, the server [finishes interrupted saves](metrics/gameplay-save-recovery-26_3.json)
   before accepting players. Conflicting files block recovery. Stop the server
   before copying a world and include the hidden journal directories.

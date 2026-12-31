@@ -4,6 +4,11 @@ The README and project site use versioned JSON evidence from this directory.
 Charts are rendered locally with `python scripts/render_readme.py`; `--check`
 verifies that the committed SVGs still match the data.
 
+- [java-client-26_3-item-drops.json](java-client-26_3-item-drops.json): two throws
+  merge into one stack of 13 bread, retain its UUID through restart and return to
+  slot 0. Includes 990 motion steps and 56 packet bodies per release, partial
+  pickup over TCP and 76 abrupt process exits in the expanded recovery suite.
+  Release workspace: **1,148 passed / 0 failed / 4 ignored**.
 - [gameplay-save-recovery-26_3.json](gameplay-save-recovery-26_3.json): 27 abrupt
   child process exits across both versions, including repeated interruption of
   recovery. Two players and two chest halves retain 13 items in total. Release

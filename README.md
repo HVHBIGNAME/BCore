@@ -52,7 +52,10 @@ pinned SteelMC, Horizon and Tuff implementation references.
 После [перезапуска сервера и клиента](docs/metrics/java-client-26_3-profile.json)
 игрок вернулся к сундуку под землёй с прежним опытом, огнестойкостью, предметами
 и выбранным слотом. Поножи с курсора перешли в свободный слот инвентаря.
-Изменения чанков и профилей одного снимка сохраняются вместе. После прерывания
+Выпавшие предметы хранятся в `bcore-items.dat` внутри мира. В [клиенте 26.3](docs/metrics/java-client-26_3-item-drops.json)
+игрок выбросил одну единицу хлеба и ещё 12. Стеки объединились, пережили
+перезапуск с тем же UUID и вернулись в инвентарь при подборе.
+Сервер сохраняет изменения чанков, предметов и профилей одного снимка вместе. После прерывания
 процесса сервер [восстанавливает запись при открытии мира](docs/migration-26.3-2026-11-09.md#save-recovery).
 Для резервной копии остановите сервер и сохраните весь каталог мира, включая
 скрытые файлы и подкаталоги.
@@ -234,7 +237,7 @@ and timings; they contribute no production speedup.
 | Shared cross-chunk generation; native light storage and updates | Ticket-driven FULL conversion, remaining terrain families and broader seed samples | Worldgen-heightmap retirement, saved-holder hydration, Nether/End |
 | Fossils; villages, ancient cities, trail/trial jigsaws; treasure, huts, jungle, desert pyramids and **desert wells** | Preserve real native behavior across combined request histories | Remaining structure families, persistent generation graph |
 | Shared 26.2 registries; BCC v6 admission; world-local clocks; native-decoded reconnect/restart; matched 26.2 NOISE baseline and fresh CPU profile | FULL boundaries and source-owned runtime effects | Isolated interpolation/noise optimization with exact-output and paired-run gates |
-| Creative full cubes, survival mining, drops, pickup, player menu, single and double chest windows, environmental damage, food, effects, XP, respawn and offline player saves | Dynamic collisions, chest placement and other containers | Neighbour callbacks, redstone propagation, combat and mob AI |
+| Creative full cubes, survival mining, persistent item drops, merging, pickup, player menu, single and double chest windows, environmental damage, food, effects, XP, respawn and offline player saves | Dynamic collisions, chest placement and other containers | Neighbour callbacks, redstone propagation, combat and mob AI |
 
 Project updates and evidence are published together in the
 [tracker](https://HVHBIGNAME.github.io/BCore/), [parity report](docs/parity-report.md)

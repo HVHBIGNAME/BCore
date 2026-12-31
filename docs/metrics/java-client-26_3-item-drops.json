@@ -1,0 +1,113 @@
+{
+  "minecraft": "26.3",
+  "protocol": 777,
+  "data_version": 5023,
+  "revision": "9ae757fc8187dcdf23f4b0d20f2ebe22649175c2",
+  "tree": "f3b8fdb0c0ffb2f110330b915d54908f4165bc84",
+  "client_jar_sha256": "4508d006323f24fa02876310c192d739af56516eb259000ac50f0909a68c9a2d",
+  "server_sha256": "84a42e9ceb5e901b53ac480462b8e88544b71b343294546ae0c6b55268692b98",
+  "driver_sha256": "55513b314cbf54fa760e8fa3239339b6efe03c49aa1ab78b1d9d47a430692982",
+  "renderer": "Vulkan 1.4.305 Mesa llvmpipe 25.0.7, Xvfb, Linux x86_64",
+  "mode": "One offline Survival player on loopback. Fresh client and server in each run. Both servers received stop while the player was connected. The second run used a copy of the first saved world.",
+  "view_distance": 2,
+  "seed": "846692123413862008",
+  "world": {
+    "fixture_source": "crates/bcore-protocol/examples/chest_fixture.rs",
+    "columns_compared_per_run": 25,
+    "changed_columns_in_each_run": [],
+    "position": [6.5, 65, 4.5], "rotation": [0, 21],
+    "item": "minecraft:bread", "initial_count": 13, "slot": 0,
+    "merged_position": [6.5, 65, 6.93628326529482],
+    "merged_uuid_words": [1745604402, 1669283849, -1925388159, 1518022342],
+    "readback_columns": ["step", "inventory_count", "ground_count", "age", "pickup_delay", "bcore-items.dat SHA-256"]
+  },
+  "probe17": {
+    "action": "Q, Ctrl+Q, wait through a motion save, stop with one stack on the ground.",
+    "readbacks": [
+      ["first", 12, 1, 0, 40, "bfe0c9928528c52fc1a3bdba41e83ed76acdafa5e6737dd37e059a2a261a34e6"],
+      ["merged", 0, 13, 40, 0, "27fa03dced755c2ed447e8a675576c7e742604682fadca2a85f7057b321bf8c1"],
+      ["later", 0, 13, 240, 0, "a591ea2e13ea7d9d727a7828d054ed421ac213486ef06e06a75402807a5bfff9"],
+      ["shutdown", 0, 13, 299, 0, "a81b86da7d644e3f7749b63d793817d4bfbaafa5b4ec55d0929f76d0f811483c"]
+    ],
+    "tps_windows": 11, "reported_ticks": 1107, "reported_tps_min": 20.0,
+    "max_reported_gameplay_ms": 3.43, "server_exit": 0,
+    "files_sha256": {
+      "6620bac4-75a5-3eaa-8f10-878da7a941f7.dat": "52ce7f7441b21452a31f766b55ce1a4f96f6b15847971ad7099ae753a7751a6d",
+      "bcore-items.dat": "a81b86da7d644e3f7749b63d793817d4bfbaafa5b4ec55d0929f76d0f811483c",
+      "client.log": "550d13e52c6cf59aa10b831304cadd8b9e50c3958c1ff7858c59f6185be12b73",
+      "server.log": "616889e9541b3603f0a27bbe5928dd5ec1295e82037fc387b5722ad3c4c3450d",
+      "drops.jsonl": "127d4ff2de68f3e88d2459dbda71cebcf98ca2abab44e3bebbf0a0a178669479",
+      "results.jsonl": "4febfb3389ad39fd6795c836d9bf9ee7e6e7543ba904fc4486b924fd96c486d3",
+      "merged.png": "689f509fc36450f7567f39c02592fcc500d46f01094d4bd2b25ba95cda1f9728"
+    }
+  },
+  "probe18": {
+    "action": "Check the same UUID and position after restart, walk forward with W, open the inventory and stop.",
+    "readbacks": [
+      ["restored", 0, 13, 699, 0, "d5f3c7afc440c281a99eee3043a77dc1f6ce6e939356b39dfc935f3757341183"],
+      ["taken", 13, 0, null, null, "6ec7e5f9c50a0ca6714cc238a24efc59fdfc318abb4e174a119bf590435119df"],
+      ["shutdown", 13, 0, null, null, "6ec7e5f9c50a0ca6714cc238a24efc59fdfc318abb4e174a119bf590435119df"]
+    ],
+    "final_position": [6.5, 65, 8.165848892158154],
+    "final_inventory": [{"Slot":0,"id":"minecraft:bread","count":13}],
+    "final_entities": [],
+    "tps_windows": 8, "reported_ticks": 807, "reported_tps_min": 20.0,
+    "max_reported_gameplay_ms": 3.87, "server_exit": 0,
+    "files_sha256": {
+      "6620bac4-75a5-3eaa-8f10-878da7a941f7.dat": "d99ea161642efae7f16de785ae3543f5c158728e7ca615ab378548a6760d5cb9",
+      "bcore-items.dat": "6ec7e5f9c50a0ca6714cc238a24efc59fdfc318abb4e174a119bf590435119df",
+      "client.log": "835a5da820d37a5946a9ced728e7a5022a81338cad16d74724e3432c18fa2b1b",
+      "server.log": "8a1144dd01975919e60eead5f4eeadd8c59c401468382b103cecd579bbda83dc",
+      "drops.jsonl": "7185d432f168b90ea7757ad7d03c40913bc6297b5f7725633b069ed0c5d28d25",
+      "results.jsonl": "cd2eeaad18620743ae1703ef77c966511e6dac1046f32e35d8f23b1cf7e31257",
+      "restored.png": "b3449a8f3a789a9be3f5f83523619488eb8755052e85078ca65f1901614d94d7",
+      "inventory.png": "2b432767d3090d9988f4c7d81f67bea4fda81322d2f460a0085bacb2b9df26bc"
+    }
+  },
+  "native": {
+    "versions": ["26.2", "26.3"], "jvms_per_version": 2, "repeat_matches": true,
+    "fixture": "crates/bcore-protocol/data/item_drop_26_3.json",
+    "fixture_bytes": 169193,
+    "fixture_sha256": "e4c8aa7ccfc14b6ff634fe08b59c9afc9581aef516e34afa44b4fa20480c1fce",
+    "java_sha256": "55275f4c675d705bf3c97065170c7d612a0a6104ffea5bd971a6776f56067a60",
+    "python_sha256": "1c82f82b4a1621800c1789dc8512a0f0962e9ed7c0d5f11e3c20c009fa4f0222",
+    "log_sha256": "b65b6b3562af50ef3c2ee7b21c5c4957b5fa26609f752cdee2cbb6d2d224f588",
+    "per_version": {
+      "typed_nbt_round_trips": 4, "merge_attempts": 52, "successful_merges": 22,
+      "merge_tick_cases": 18, "dry_paths": 11, "ticks_per_path": 90,
+      "absolute_tolerance": 1e-12, "impacts": 264, "speed_factor_samples": 18,
+      "fluid_depths": 28, "fluid_impulses": 14, "velocities": 28, "packet_bodies": 56
+    },
+    "differing_impact_rows": 8
+  },
+  "restart": {
+    "test": "crates/bcore-protocol/tests/block_actions/drops.rs",
+    "protocols": [776, 777], "merge": [1, 12], "partial_then_final_pickup": [4, 9],
+    "server_restarts_in_merge_test": 3, "enchanted_chest_slot_preserved": true
+  },
+  "recovery": {
+    "test": "crates/bcore-protocol/src/blocks/profile/tests/recovery.rs",
+    "order": ["Builder", "Viewer", "left", "right", "ground"],
+    "original": [13, 0, 0, 0, 0], "thrown": [1, 2, 3, 3, 4], "picked_up": [5, 2, 3, 3, 0],
+    "previous_exit_cases": 27, "throw_cuts_per_version": 9, "pickup_cuts_per_version": 6,
+    "throw_recovery_exits_per_version": 6, "pickup_recovery_exits_per_version": 3,
+    "additional_item_conflict_exit_26_3": 1, "abrupt_process_exits_per_suite": 76
+  },
+  "platform": "InstaBox bcore-tests, Linux x86_64, nightly-2026-08-21, release --locked -j 2, two test threads",
+  "build_log_sha256": "5134003a5ef829ee6bf2d0d9b41bc754b81148dc11903b92ac0eb16bf37ebfbd",
+  "block_actions": {
+    "passed": 45, "failed": 0, "ignored": 0, "suites": 1,
+    "test_log_sha256": "577c2a977b322f155aadbfbdda0a5e69ebf5caa9be6603b557a51a4dde09dca3"
+  },
+  "focused": {
+    "passed": 435, "failed": 0, "ignored": 0, "suites": 10,
+    "test_log_sha256": "b0326b32ee8699aaa74c1d29d3d6a4a4ae7798ffdf54408fc969978561542d5a"
+  },
+  "workspace": {
+    "passed": 1148, "failed": 0, "ignored": 4, "suites": 79,
+    "source_files": 604, "migration_scripts": 36, "byte_mismatches": 0,
+    "manifest_sha256": "77ad088bf39e2a60450d158c55096d4802e4bae32c409b99322fb51de7bf1367",
+    "test_log_sha256": "4c2b7aaaf73651fb11cdba3cfbded58483dca244973e3f48e9a819b43a63852b"
+  },
+  "limits": "Static surfaces and still fluids. Flow, item damage, vanilla random scatter and ticket-based activation remain open. Restart tests cover process exits on Linux. No power-loss or 776 GUI result. One client at view distance 2 gives no multi-player throughput estimate."
+}
