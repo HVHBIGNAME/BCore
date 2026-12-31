@@ -16,7 +16,8 @@ public final class SurvivalReference {
     private static final String COMPONENTS = "core.component.DataComponents";
     private static Object registries, level, player, rules, difficulty;
     private static float health, damage;
-    private static boolean sprinting;
+    private static boolean sprinting, airborne, suppressBounce;
+    private static List<Object> landing;
 
     // Targets for the generated fixture overrides. The game classes require Java 25,
     // while the probes compile on JDK 21 without the game on the compiler classpath.
@@ -30,13 +31,23 @@ public final class SurvivalReference {
     }
     public static void increaseScore(int amount) {}
     public static void awardStat(Object stat, int count) {}
-    public static boolean onGround() { return true; }
+    public static boolean onGround() { return !airborne; }
     public static boolean isSprinting() { return sprinting; }
     public static boolean isCrouching() { return false; }
     public static boolean isSwimming() { return false; }
     public static boolean isInWater() { return false; }
     public static boolean isEyeInFluid(Object fluid) { return false; }
     public static boolean onClimbable() { return false; }
+    public static boolean isNoGravity() { return false; }
+    public static boolean isSuppressingBounce() { return suppressBounce; }
+    public static void playSound(Object event, float volume, float pitch) {}
+    public static void broadcastEntityEvent(Object entity, byte event) {}
+    public static void move(Object type, Object displacement) {}
+    public static Object getBlockState(Object pos) throws Exception { return TreeReference.state("STONE"); }
+    public static boolean causeFallDamage(double distance, float scale, Object source) throws Exception {
+        landing = List.of(distance, scale, call(player, "calculateFallDamage", distance, scale));
+        return true;
+    }
 
     private static void code(Object target, String op, Object... args) throws Exception {
         NativeEntityLevel.api("java.lang.classfile.CodeBuilder", target, op, args);
@@ -54,8 +65,12 @@ public final class SurvivalReference {
         Method bridge = SurvivalReference.class.getMethod(name, inputs);
         Consumer<Object> body = target -> {
             try {
-                for (int i = 0; i < inputs.length; i++) {
-                    code(target, inputs[i] == int.class ? "iload" : inputs[i] == float.class ? "fload" : "aload", i + 1);
+                int slot = 1;
+                for (Class<?> input : inputs) {
+                    String op = input == double.class ? "dload" : input == float.class ? "fload" :
+                        input.isPrimitive() ? "iload" : "aload";
+                    code(target, op, slot);
+                    slot += input == double.class ? 2 : 1;
                 }
                 code(target, "invokestatic", ClassDesc.of("SurvivalReference"), name, signature(bridge));
                 if (!output.isPrimitive()) code(target, "checkcast", ClassDesc.of(output.getName()));
@@ -75,8 +90,9 @@ public final class SurvivalReference {
                 NativeEntityLevel.api("java.lang.classfile.ClassBuilder", builder, "withSuperclass", ClassDesc.of(base.getName()));
                 for (String name : methods) {
                     Method target = Arrays.stream(base.getMethods()).filter(m -> m.getName().equals(name)
-                        && !m.isBridge() && (!name.equals("awardStat") || (m.getParameterCount() == 2
-                        && m.getParameterTypes()[0].getSimpleName().equals("Identifier")))).findFirst().orElseThrow();
+                        && !m.isBridge() && (!name.equals("playSound") || m.getParameterCount() == 3)
+                        && (!name.equals("awardStat") || (m.getParameterCount() == 2
+                        && m.getParameterTypes()[0].getSimpleName().equals("Stat")))).findFirst().orElseThrow();
                     override(builder, target);
                 }
             } catch (Exception error) { throw new IllegalStateException(error); }
@@ -103,15 +119,20 @@ public final class SurvivalReference {
         Method load = BlockActionReference.class.getDeclaredMethod("registries");
         load.setAccessible(true);
         registries = load.invoke(null);
-        level = fixture(LEVEL, List.of("getGameRules", "getDifficulty"));
+        level = fixture(LEVEL, List.of("getGameRules", "getDifficulty", "getBlockState", "broadcastEntityEvent"));
         rules = make("world.level.gamerules.GameRules", field("world.flag.FeatureFlags", "VANILLA_SET"));
         difficulty = field("world.Difficulty", "NORMAL");
         TreeEffectReference.setField(level, "world.level.Level", "damageSources", make("world.damagesource.DamageSources", registries));
         player = fixture("server.level.ServerPlayer", List.of("getHealth", "setHealth", "hurtServer", "increaseScore",
-            "awardStat", "onGround", "isSprinting", "isCrouching", "isSwimming", "isInWater", "isEyeInFluid", "onClimbable"));
+            "awardStat", "onGround", "isSprinting", "isCrouching", "isSwimming", "isInWater", "isEyeInFluid", "onClimbable",
+            "isNoGravity", "playSound", "move", "causeFallDamage", "isSuppressingBounce"));
         Object type = field("world.entity.EntityTypes", "PLAYER");
         TreeEffectReference.setField(player, "world.entity.Entity", "type", type);
         TreeEffectReference.setField(player, "world.entity.Entity", "level", level);
+        TreeEffectReference.setField(player, "world.entity.Entity", "mainSupportingBlockPos", Optional.empty());
+        TreeEffectReference.setField(player, "world.entity.Entity", "position", field("world.phys.Vec3", "ZERO"));
+        TreeEffectReference.setField(player, "world.entity.Entity", "blockPosition", field("core.BlockPos", "ZERO"));
+        TreeEffectReference.setField(player, "world.entity.LivingEntity", "activeEffects", new HashMap<>());
         TreeEffectReference.setField(player, PLAYER, "abilities", make("world.entity.player.Abilities"));
         Object attributes = call(NativeAccess.type(ATTR + "DefaultAttributes"), "getSupplier", type);
         TreeEffectReference.setField(player, "world.entity.LivingEntity", "attributes", make(ATTR + "AttributeMap", attributes));
@@ -224,6 +245,53 @@ public final class SurvivalReference {
         return rows;
     }
 
+    private static Map<String, Object> motion(boolean modern) throws Exception {
+        List<Object> air = new ArrayList<>(), jumps = new ArrayList<>(), landings = new ArrayList<>(), peaceful = new ArrayList<>();
+        Object zero = field("world.phys.Vec3", "ZERO");
+        airborne = true;
+        // No position integration or collision here: measure the velocity update in travelInAir.
+        for (double vy : new double[]{-3.92, -0.8, -0.08, 0, 0.25, 0.42}) {
+            call(player, "setDeltaMovement", 0.0, vy, 0.0);
+            call(player, "travelInAir", zero);
+            air.add(List.of(vy, NativeAccess.field(call(player, "getDeltaMovement"), "y")));
+        }
+        airborne = false;
+        for (boolean sprint : List.of(false, true)) {
+            sprinting = sprint;
+            Object food = reset(20f, 20, 5f, 0f);
+            call(player, "setDeltaMovement", zero);
+            call(player, "jumpFromGround");
+            jumps.add(List.of(sprint, NativeAccess.field(call(player, "getDeltaMovement"), "y"),
+                              NativeAccess.field(food, "exhaustionLevel")));
+        }
+        sprinting = false;
+        List<String> surfaces = new ArrayList<>(List.of("STONE", "HONEY_BLOCK", "HAY_BLOCK", "SLIME_BLOCK", "WHITE_BED"));
+        if (modern) surfaces.addAll(List.of("STRAW_BED", "SHELF_MUSHROOM"));
+        for (String name : surfaces) {
+            Object blocks = field("core.registries.BuiltInRegistries", "BLOCK");
+            Object key = call(NativeAccess.type("resources.Identifier"), "withDefaultNamespace", name.toLowerCase(Locale.ROOT));
+            Object holder = ((Optional<?>) call(blocks, "get", key)).orElseThrow();
+            Object state = call(call(holder, "value"), "defaultBlockState");
+            for (boolean sneaking : List.of(false, true)) {
+                suppressBounce = sneaking;
+                for (double distance : new double[]{4.0, 8.0, 14.5, 40.0}) {
+                    landing = List.of();
+                    call(call(state, "getBlock"), "fallOn", level, state, field("core.BlockPos", "ZERO"), player, distance);
+                    landings.add(List.of("minecraft:" + name.toLowerCase(Locale.ROOT), sneaking, distance, landing));
+                }
+            }
+        }
+        difficulty = field("world.Difficulty", "PEACEFUL");
+        Object data = reset(10f, 15, 5f, 0f);
+        for (int i = 1; i <= 60; i++) {
+            TreeEffectReference.setField(player, "world.entity.Entity", "tickCount", i);
+            call(player, "tickRegeneration");
+            if (i % 5 == 0) peaceful.add(List.of(i, snapshot(data)));
+        }
+        difficulty = field("world.Difficulty", "NORMAL");
+        return Map.of("air", air, "jumps", jumps, "landings", landings, "peaceful", peaceful);
+    }
+
     private static List<Object> effects() throws Exception {
         List<Object> rows = new ArrayList<>();
         for (String name : List.of("REGENERATION", "POISON", "WITHER", "HUNGER", "SATURATION", "INSTANT_HEALTH", "INSTANT_DAMAGE")) {
@@ -295,6 +363,7 @@ public final class SurvivalReference {
     public static void main(String[] args) throws Exception {
         bootstrap();
         Map<String, Object> capture = new TreeMap<>();
+        capture.put("motion", motion(args[0].equals("26.3")));
         capture.put("falls", falls());
         capture.put("hunger", hunger());
         capture.put("foods", foods());
@@ -302,6 +371,9 @@ public final class SurvivalReference {
         capture.put("experience", experience());
         capture.put("effects", effects());
         packets();
+        for (String mode : List.of("PEACEFUL", "EASY", "NORMAL", "HARD")) {
+            packet(mode, "ClientboundChangeDifficultyPacket", field("world.Difficulty", mode), false);
+        }
         capture.put("packets", packets);
         Object gson = Class.forName("com.google.gson.Gson").getConstructor().newInstance();
         System.out.println("SURVIVAL=" + call(gson, "toJson", capture));

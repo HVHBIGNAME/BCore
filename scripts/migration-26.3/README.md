@@ -48,6 +48,11 @@ Each version keeps its own packet names, IDs and payloads. The Java fixture supp
 the level difficulty, default game rules, health storage and movement inputs. It
 records damage requests at `hurtServer` and suppresses scoreboard writes. The game
 calculates fall damage, food timers, sprint costs, XP transitions and effect ticks.
+`travelInAir` runs with no displacement in an empty fixture to isolate the velocity
+update. Each release also has its own `landings` array: the probe invokes `fallOn`
+and records the distance, multiplier and calculated damage passed through the player.
+An empty result means that the block did not request damage. The 26.3 array adds
+the shelf mushroom and straw bed.
 The food list includes only stackable foods with no remainder, cooldown or extra
 consume effect. This probe does not exercise armour, combat cooldowns or networking.
 

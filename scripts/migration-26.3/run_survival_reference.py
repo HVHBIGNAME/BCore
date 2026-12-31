@@ -31,7 +31,7 @@ def capture(preparation: Path, version: str) -> tuple[str, dict]:
                                        *[ROOT / lib["path"] for lib in release["libraries"].values()]]))
         previous = None
         for _ in range(2):
-            job = subprocess.run([java, "-Xmx1G", "-XX:ActiveProcessorCount=2", "-cp", cp, "SurvivalReference"],
+            job = subprocess.run([java, "-Xmx1G", "-XX:ActiveProcessorCount=2", "-cp", cp, "SurvivalReference", version],
                                  cwd=build, text=True, stdout=subprocess.PIPE,
                                  stderr=subprocess.STDOUT, timeout=180)
             records = [line.split("SURVIVAL=", 1)[1] for line in job.stdout.splitlines() if "SURVIVAL=" in line]
@@ -56,7 +56,8 @@ def main() -> None:
     result = {"schema": "bcore.player.v1", "repeat_matches": True}
     for version in ("26.2", "26.3"):
         digest, data = capture(args.preparation, version)
-        result[version] = {"jar_sha256": digest, "packets": data.pop("packets")}
+        result[version] = {"jar_sha256": digest, "packets": data.pop("packets"),
+                           "landings": data["motion"].pop("landings")}
         if result.setdefault("rules", data) != data:
             raise ValueError(f"player rules differ: {[k for k, v in data.items() if result['rules'].get(k) != v]}")
     payload = (json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n").encode()

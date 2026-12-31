@@ -45,7 +45,7 @@ pub(crate) fn player_capture() -> &'static serde_json::Value {
         let bytes = include_bytes!("../../data/survival_26_3.json");
         assert_eq!(
             sha256_hex(bytes),
-            "33bb10798a77c9a96fd538da4c3eda2f628d3006bb87d13b3219dcd8709cb313"
+            "4bf16f7904019fc06d61aa00644adf7029a45d2846d0d65b1e14820469345243"
         );
         let data: serde_json::Value = serde_json::from_slice(bytes).unwrap();
         assert_eq!(data["schema"], "bcore.player.v1");
@@ -81,7 +81,7 @@ fn native_player_frames_keep_their_direction_names_and_payloads_across_releases(
     for v in [old, new] {
         assert_eq!(
             data[v.minecraft()]["packets"].as_object().unwrap().len(),
-            23
+            27
         );
     }
     for (key, row) in data[old.minecraft()]["packets"].as_object().unwrap() {
