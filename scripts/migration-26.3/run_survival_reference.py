@@ -15,7 +15,7 @@ ROOT = core.ROOT
 SCRIPTS = ROOT / "scripts"
 
 
-def capture(preparation: Path, version: str) -> tuple[str, dict]:
+def capture(preparation: Path, version: str, probe: str = "SurvivalReference") -> tuple[str, dict]:
     release, java = core.environment(preparation, version)
     sources = [SCRIPTS / path for path in (
         "TreeReference.java", "TreeEffectReference.java", "NativeEntityLevel.java",
@@ -23,6 +23,8 @@ def capture(preparation: Path, version: str) -> tuple[str, dict]:
         "migration-26.2/BlockActionReference.java", "migration-26.3/SurvivalReference.java",
         ("migration-26.3/" if version == "26.3" else "") + "NativeWorldgenRegistries.java",
     )]
+    if probe != "SurvivalReference":
+        sources.append(SCRIPTS / "migration-26.3" / f"{probe}.java")
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="survival-") as temporary:
         build = Path(temporary)
         subprocess.run([os.environ.get("JAVAC", "javac"), "--release", "21", "-d", build, *sources],
@@ -31,7 +33,7 @@ def capture(preparation: Path, version: str) -> tuple[str, dict]:
                                        *[ROOT / lib["path"] for lib in release["libraries"].values()]]))
         previous = None
         for _ in range(2):
-            job = subprocess.run([java, "-Xmx1G", "-XX:ActiveProcessorCount=2", "-cp", cp, "SurvivalReference", version],
+            job = subprocess.run([java, "-Xmx1G", "-XX:ActiveProcessorCount=2", "-cp", cp, probe, version],
                                  cwd=build, text=True, stdout=subprocess.PIPE,
                                  stderr=subprocess.STDOUT, timeout=180)
             records = [line.split("SURVIVAL=", 1)[1] for line in job.stdout.splitlines() if "SURVIVAL=" in line]
@@ -39,10 +41,10 @@ def capture(preparation: Path, version: str) -> tuple[str, dict]:
                 raise RuntimeError(job.stdout[-4000:])
             data = json.loads(records[0])
             if previous is not None and data != previous:
-                raise ValueError(f"{version} player captures differ")
+                raise ValueError(f"{version} {probe} captures differ")
             previous = data
     core.environment(preparation, version)
-    print(version, "two matching runs", {k: len(v) for k, v in data.items()}, flush=True)
+    print(version, probe, "two matching runs", {k: len(v) for k, v in data.items()}, flush=True)
     return release["jar"]["sha256"], data
 
 

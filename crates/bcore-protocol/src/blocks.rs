@@ -2,6 +2,7 @@
 mod actions;
 mod bindings;
 mod collision;
+mod contact;
 mod drops;
 mod inventory;
 mod life;

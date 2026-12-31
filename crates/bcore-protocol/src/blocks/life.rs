@@ -2,6 +2,7 @@
 //! are checked against the paired Java observations in survival_26_3.json.
 mod commands;
 mod effects;
+mod environment;
 mod experience;
 mod food;
 mod wire;
@@ -18,7 +19,17 @@ use food::{Eating, Vitals};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Damage {
+    Cactus,
+    Campfire,
+    Drown,
     Fall,
+    Freeze,
+    HotFloor,
+    InFire,
+    InWall,
+    Lava,
+    OnFire,
+    SweetBerryBush,
     Magic,
     Wither,
     Starve,
@@ -27,9 +38,37 @@ pub(super) enum Damage {
 }
 
 impl Damage {
+    fn is_fire(self) -> bool {
+        matches!(
+            self,
+            Self::InFire | Self::OnFire | Self::Lava | Self::Campfire | Self::HotFloor
+        )
+    }
+
+    fn exhaustion(self) -> f32 {
+        match self {
+            Self::InFire
+            | Self::Lava
+            | Self::Campfire
+            | Self::HotFloor
+            | Self::Cactus
+            | Self::SweetBerryBush => 0.1,
+            _ => 0.,
+        }
+    }
+
     fn message(self, player: &str) -> String {
         let reason = match self {
+            Self::Cactus => "was pricked to death",
+            Self::Drown => "drowned",
             Self::Fall => "hit the ground too hard",
+            Self::Freeze => "froze to death",
+            Self::HotFloor => "discovered the floor was lava",
+            Self::Campfire | Self::InFire => "went up in flames",
+            Self::InWall => "suffocated in a wall",
+            Self::Lava => "tried to swim in lava",
+            Self::OnFire => "burned to death",
+            Self::SweetBerryBush => "was poked to death by a sweet berry bush",
             Self::Magic => "was killed by magic",
             Self::Wither => "withered away",
             Self::Starve => "starved to death",
@@ -45,6 +84,7 @@ pub(crate) struct Life {
     vitals: Vitals,
     xp: Experience,
     effects: Effects,
+    environment: environment::Exposure,
     eating: Option<Eating>,
     age: u64,
     cooldown: u8,
@@ -93,6 +133,9 @@ impl Life {
         if !self.alive() || amount <= 0. || (!mode.takes_damage() && !bypass) {
             return;
         }
+        if kind.is_fire() && self.effects.amplifier(Status::FireResistance).is_some() {
+            return;
+        }
         let mut taken = amount;
         if self.cooldown > 10 && kind != Damage::Kill {
             if amount <= self.last_hit {
@@ -110,6 +153,9 @@ impl Life {
                 let remaining = (25 - 5 * (i32::from(amp) + 1)).max(0);
                 taken = taken * remaining as f32 / 25.;
             }
+        }
+        if taken > 0. && mode.takes_damage() {
+            self.vitals.exhaust(kind.exhaustion());
         }
         self.vitals.health = (self.vitals.health - taken).max(0.);
         if !self.alive() {
@@ -129,6 +175,9 @@ impl BlockOwner {
             }
             if context.pending_teleport.is_none() {
                 context.tick_gravity(&blocks, &player);
+            }
+            if context.life.alive() {
+                context.tick_environment(&blocks, &player, &mut self.fire_random);
             }
             if context.position[1] < f64::from(crate::chunk::MIN_Y - 64) && context.ready() {
                 context
@@ -156,6 +205,7 @@ impl BlockOwner {
             context.interaction_epoch = context.interaction_epoch.wrapping_add(1);
             context.pending_teleport = None;
             context.motion = PlayerMotion::default();
+            context.life.environment.clear_on_death(player);
             let inventory = self.inventories.entry(player.id).or_default();
             inventory.drop_on_death(|stack| self.drops.on_death(context.position, stack));
             player.outbox.push(&inventory.content());
@@ -182,6 +232,9 @@ impl BlockOwner {
             context.game_mode,
             Some(context.position),
         );
+        if context.life.environment.air != environment::Exposure::default().air {
+            frames.extend(wire::air(environment::Exposure::default().air));
+        }
         context.life = Life::default();
         context.player_loaded = false;
         context.rotation = [0.; 2];

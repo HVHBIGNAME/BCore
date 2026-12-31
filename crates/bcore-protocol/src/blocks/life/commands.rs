@@ -40,6 +40,8 @@ impl BlockOwner {
             .collect();
         let data = json!({
             "Pos": ctx.position, "Rotation": ctx.rotation, "OnGround": ctx.grounded,
+            "Air": ctx.life.environment.air, "Fire": ctx.life.environment.fire,
+            "TicksFrozen": ctx.life.environment.frozen,
             "Health": v.health, "foodLevel": v.food, "foodSaturationLevel": v.saturation,
             "foodExhaustionLevel": v.exhaustion, "XpLevel": ctx.life.xp.level,
             "XpP": ctx.life.xp.progress, "XpTotal": ctx.life.xp.total,

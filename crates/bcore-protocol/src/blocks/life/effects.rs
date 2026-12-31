@@ -12,24 +12,30 @@ pub enum Status {
     InstantDamage = 6,
     Regeneration = 9,
     Resistance = 10,
+    FireResistance = 11,
+    WaterBreathing = 12,
     Hunger = 16,
     Poison = 18,
     Wither = 19,
     Saturation = 22,
     SlowFalling = 27,
+    BreathOfTheNautilus = 39,
 }
 
 impl Status {
-    pub(super) const ALL: [Self; 9] = [
+    pub(super) const ALL: [Self; 12] = [
         Self::InstantHealth,
         Self::InstantDamage,
         Self::Regeneration,
         Self::Resistance,
+        Self::FireResistance,
+        Self::WaterBreathing,
         Self::Hunger,
         Self::Poison,
         Self::Wither,
         Self::Saturation,
         Self::SlowFalling,
+        Self::BreathOfTheNautilus,
     ];
 
     pub fn parse(name: &str) -> Option<Self> {
@@ -38,11 +44,14 @@ impl Status {
             "instant_damage" => Some(Self::InstantDamage),
             "regeneration" => Some(Self::Regeneration),
             "resistance" => Some(Self::Resistance),
+            "fire_resistance" => Some(Self::FireResistance),
+            "water_breathing" => Some(Self::WaterBreathing),
             "hunger" => Some(Self::Hunger),
             "poison" => Some(Self::Poison),
             "wither" => Some(Self::Wither),
             "saturation" => Some(Self::Saturation),
             "slow_falling" => Some(Self::SlowFalling),
+            "breath_of_the_nautilus" => Some(Self::BreathOfTheNautilus),
             _ => None,
         }
     }
@@ -59,7 +68,11 @@ impl Status {
             Self::Regeneration => 50,
             Self::Poison => 25,
             Self::Wither => 40,
-            Self::Resistance | Self::SlowFalling => return false,
+            Self::Resistance
+            | Self::SlowFalling
+            | Self::FireResistance
+            | Self::WaterBreathing
+            | Self::BreathOfTheNautilus => return false,
             _ => return true,
         };
         let period = base.wrapping_shr(u32::from(amp));

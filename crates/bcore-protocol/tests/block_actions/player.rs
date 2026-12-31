@@ -16,6 +16,9 @@ use serde_json::{json, Value};
 use super::client::{packed, Client, Packet};
 use super::server::Fixture;
 
+#[path = "environment.rs"]
+mod environment;
+
 fn frames(packets: &[Packet], id: i32) -> impl DoubleEndedIterator<Item = &[u8]> {
     packets
         .iter()

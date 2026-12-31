@@ -18,6 +18,8 @@ pub(crate) struct BlockOwner {
     pub(super) inventories: BTreeMap<PlayerId, Inventory>,
     pub(super) mining: BTreeMap<PlayerId, Mining>,
     pub(super) drops: Drops,
+    /// Runtime ignition draws are independent of terrain, features and loot.
+    pub(super) fire_random: bcore_worldgen::loot::LegacyRandom,
     acks: BTreeMap<PlayerId, i32>,
     light_updates: BTreeSet<bcore_core::ChunkPos>,
     deferred: Option<super::queue::QueuedAction>,
@@ -31,6 +33,7 @@ impl BlockOwner {
             inventories: BTreeMap::new(),
             mining: BTreeMap::new(),
             drops: Drops::default(),
+            fire_random: bcore_worldgen::loot::LegacyRandom::new(server.world().seed()),
             acks: BTreeMap::new(),
             light_updates: BTreeSet::new(),
             deferred: None,

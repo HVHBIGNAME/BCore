@@ -97,16 +97,8 @@ fn progress(
     updates: &PublishedBlocks<'_>,
     ticks: i64,
 ) -> f32 {
-    let [x, y, z] = context.position;
-    let eye = BlockPos::new(
-        x.floor() as i32,
-        (y + context.eye_height()).floor() as i32,
-        z.floor() as i32,
-    );
     let version = updates.version();
-    let submerged = updates
-        .loaded_block(eye)
-        .is_some_and(|id| collision::contains_fluid(version, id));
+    let submerged = context.contact(updates).is_some_and(|c| c.submerged);
     let ground = collision::sweep(
         version,
         |p| updates.loaded_block(p),

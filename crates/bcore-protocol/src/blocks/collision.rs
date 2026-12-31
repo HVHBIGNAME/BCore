@@ -5,11 +5,13 @@ use std::sync::OnceLock;
 use bcore_core::BlockPos;
 use serde::Deserialize;
 
+use super::contact::Hazard;
 use crate::chunk::{MAX_Y, MIN_Y};
 use crate::chunk_store::ChunkStoreVersion;
 
 const EPSILON: f64 = 1.0e-7;
 const CAPTURE: &[u8] = include_bytes!("../../data/collision_26_3.json");
+pub(super) const ENVIRONMENT: &[u8] = include_bytes!("../../data/environment_26_3.json");
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 pub(super) struct Aabb([f64; 6]);
@@ -32,11 +34,44 @@ impl Aabb {
         (0..3).all(|a| self.overlaps(a, other))
     }
 
+    pub fn cells(self) -> impl Iterator<Item = BlockPos> {
+        let [x, y, z, end_x, end_y, end_z] = self.0;
+        (y.floor() as i32..end_y.ceil() as i32).flat_map(move |by| {
+            (z.floor() as i32..end_z.ceil() as i32).flat_map(move |bz| {
+                (x.floor() as i32..end_x.ceil() as i32).map(move |bx| BlockPos::new(bx, by, bz))
+            })
+        })
+    }
+
+    pub fn intersects_cell(self, pos: BlockPos) -> bool {
+        self.intersects(Self([0., 0., 0., 1., 1., 1.]).translated(pos))
+    }
+
+    pub fn swept_axis(mut self, axis: usize, distance: f64) -> Self {
+        self.0[axis] += distance.min(0.);
+        self.0[axis + 3] += distance.max(0.);
+        self
+    }
+
+    pub fn bottom(self) -> f64 {
+        self.0[1]
+    }
+
+    pub fn entry_distance(self, pos: BlockPos, axis: usize, delta: f64, height: f32) -> f64 {
+        let min = f64::from([pos.x, pos.y, pos.z][axis]);
+        let gap = if delta > 0. {
+            min - self.0[axis + 3]
+        } else {
+            self.0[axis] - (min + if axis == 1 { f64::from(height) } else { 1. })
+        };
+        gap.max(0.)
+    }
+
     fn overlaps(self, axis: usize, other: Self) -> bool {
         self.0[axis + 3] > other.0[axis] + EPSILON && self.0[axis] < other.0[axis + 3] - EPSILON
     }
 
-    fn offset(mut self, axis: usize, distance: f64) -> Self {
+    pub fn offset(mut self, axis: usize, distance: f64) -> Self {
         self.0[axis] += distance;
         self.0[axis + 3] += distance;
         self
@@ -90,10 +125,28 @@ struct Capture {
     new: NativeStates,
 }
 
+#[derive(Deserialize)]
+struct Environment {
+    jar_sha256: String,
+    predicates: Vec<(usize, u8)>,
+}
+
 #[derive(Clone, Copy, Default)]
-struct Cell {
+pub(super) struct Cell {
     shape: i16,
-    fluid: bool,
+    pub fluid: bool,
+    pub hazard: Hazard,
+    suffocating: bool,
+}
+
+impl Cell {
+    pub fn suffocates(self, pos: BlockPos, eyes: Aabb) -> bool {
+        self.suffocating
+            && catalog()
+                .boxes(self)
+                .iter()
+                .any(|shape| eyes.intersects(shape.translated(pos)))
+    }
 }
 
 struct Catalog {
@@ -103,7 +156,14 @@ struct Catalog {
 }
 
 impl NativeStates {
-    fn expand(self, size: usize, shapes: usize) -> Vec<Cell> {
+    fn expand(
+        self,
+        registry: &bcore_registry::VanillaRegistries,
+        env: &Environment,
+        shapes: usize,
+    ) -> Vec<Cell> {
+        assert_eq!(env.jar_sha256, registry.jar_sha256);
+        let size = registry.states.len();
         assert_eq!(self.item, [0.25, 0.25]);
         let mut cells = Vec::with_capacity(size);
         for (last, shape) in self.runs {
@@ -112,7 +172,7 @@ impl NativeStates {
                 last + 1,
                 Cell {
                     shape,
-                    fluid: false,
+                    ..Cell::default()
                 },
             );
         }
@@ -120,6 +180,16 @@ impl NativeStates {
         for state in self.fluids {
             cells[state].fluid = true;
         }
+        let mut start = 0;
+        for &(last, flags) in &env.predicates {
+            assert!(last >= start && last < size && flags <= 3);
+            for i in start..=last {
+                cells[i].suffocating = flags & 1 != 0;
+                cells[i].hazard = Hazard::from_state(&registry.states[i]);
+            }
+            start = last + 1;
+        }
+        assert_eq!(start, size);
         cells
     }
 }
@@ -131,8 +201,16 @@ fn catalog() -> &'static Catalog {
             serde_json::from_slice(CAPTURE).expect("static collision capture");
         assert_eq!(old.jar_sha256, bcore_registry::SERVER_JAR_SHA256);
         assert_eq!(new.jar_sha256, bcore_registry::SERVER_JAR_SHA256_26_3);
-        let legacy = old.expand(bcore_registry::BLOCK_STATE_COUNT, shapes.len());
-        let native = new.expand(bcore_registry::BLOCK_STATE_COUNT_26_3, shapes.len());
+        #[derive(Deserialize)]
+        struct Environments {
+            #[serde(rename = "26.2")]
+            old: Environment,
+            #[serde(rename = "26.3")]
+            new: Environment,
+        }
+        let env: Environments = serde_json::from_slice(ENVIRONMENT).expect("contact predicates");
+        let legacy = old.expand(bcore_registry::vanilla(), &env.old, shapes.len());
+        let native = new.expand(bcore_registry::vanilla_26_3(), &env.new, shapes.len());
         let current = (0..bcore_registry::WORLDGEN_STATE_COUNT)
             .map(|id| {
                 let native_id = bcore_registry::remap_worldgen_state_to_26_3(id as u32)
@@ -166,16 +244,27 @@ impl Catalog {
     }
 }
 
-pub(super) fn contains_fluid(version: ChunkStoreVersion, id: u32) -> bool {
-    catalog().cell(version, id).is_some_and(|cell| cell.fluid)
+pub(super) fn cell(version: ChunkStoreVersion, id: u32) -> Option<Cell> {
+    catalog().cell(version, id)
 }
 
 #[derive(Debug)]
 pub(super) struct Motion {
     pub delta: [f64; 3],
+    /// Clipping can change which horizontal component is larger. Contact
+    /// queries must walk the axes in the original resolution order.
+    pub order: [usize; 3],
     pub grounded: bool,
     pub support: Option<u32>,
     pub inside: bool,
+}
+
+pub(super) fn axis_order(delta: [f64; 3]) -> [usize; 3] {
+    if delta[0].abs() < delta[2].abs() {
+        [1, 2, 0]
+    } else {
+        [1, 0, 2]
+    }
 }
 
 /// Resolve Y first, then the larger horizontal component. Missing Level cells
@@ -198,8 +287,7 @@ pub(super) fn sweep(
     let mut max = [0; 3];
     let mut swept = body;
     for a in 0..3 {
-        swept.0[a] += desired[a].min(0.0);
-        swept.0[a + 3] += desired[a].max(0.0);
+        swept = swept.swept_axis(a, desired[a]);
         // Fences extend up to y + 1.5; other shapes extend by up to 0.25.
         let extra = if a == 1 { 0.5 } else { 0.25 };
         min[a] = (swept.0[a] - extra - EPSILON).floor() as i32;
@@ -213,8 +301,7 @@ pub(super) fn sweep(
             for x in min[0]..=max[0] {
                 let pos = BlockPos::new(x, y, z);
                 let Some(id) = block(pos) else {
-                    let cell = Aabb([0., 0., 0., 1., 1., 1.]).translated(pos);
-                    if swept.intersects(cell) {
+                    if swept.intersects_cell(pos) {
                         return None;
                     }
                     continue;
@@ -228,11 +315,7 @@ pub(super) fn sweep(
         }
     }
     let mut delta = desired;
-    let order = if desired[0].abs() < desired[2].abs() {
-        [1, 2, 0]
-    } else {
-        [1, 0, 2]
-    };
+    let order = axis_order(desired);
     for a in order {
         if delta[a] != 0.0 {
             delta[a] = body.clip(&obstacles, a, delta[a]);
@@ -253,6 +336,7 @@ pub(super) fn sweep(
         .map(|(_, state)| state);
     Some(Motion {
         delta,
+        order,
         grounded: support.is_some(),
         support,
         inside: obstacles.iter().any(|b| body.intersects(*b)),

@@ -14,8 +14,9 @@ public final class SurvivalReference {
     private static final String GAME = "network.protocol.game.";
     private static final String ATTR = "world.entity.ai.attributes.";
     private static final String COMPONENTS = "core.component.DataComponents";
-    private static Object registries, level, player, rules, difficulty;
-    private static float health, damage;
+    private static Object registries, rules, difficulty;
+    static Object level, player;
+    static float health, damage;
     private static boolean sprinting, airborne, suppressBounce;
     private static List<Object> landing;
 
@@ -57,12 +58,12 @@ public final class SurvivalReference {
         return MethodTypeDesc.ofDescriptor(MethodType.methodType(m.getReturnType(), m.getParameterTypes()).descriptorString());
     }
 
-    private static void override(Object builder, Method method) throws Exception {
+    private static void override(Object builder, Method method, Class<?> inputsFrom) throws Exception {
         String name = method.getName();
         Class<?>[] inputs = method.getParameterTypes();
         Class<?> output = method.getReturnType();
         for (int i = 0; i < inputs.length; i++) if (!inputs[i].isPrimitive()) inputs[i] = Object.class;
-        Method bridge = SurvivalReference.class.getMethod(name, inputs);
+        Method bridge = inputsFrom.getMethod(name, inputs);
         Consumer<Object> body = target -> {
             try {
                 int slot = 1;
@@ -72,28 +73,35 @@ public final class SurvivalReference {
                     code(target, op, slot);
                     slot += input == double.class ? 2 : 1;
                 }
-                code(target, "invokestatic", ClassDesc.of("SurvivalReference"), name, signature(bridge));
+                code(target, "invokestatic", ClassDesc.of(inputsFrom.getName()), name, signature(bridge));
                 if (!output.isPrimitive()) code(target, "checkcast", ClassDesc.of(output.getName()));
                 code(target, output == void.class ? "return_" : output == float.class ? "freturn" :
-                    output == boolean.class ? "ireturn" : "areturn");
+                    output == boolean.class || output == int.class ? "ireturn" : "areturn");
             } catch (Exception error) { throw new IllegalStateException(error); }
         };
         NativeEntityLevel.api("java.lang.classfile.ClassBuilder", builder, "withMethodBody", name,
             signature(method), Modifier.PUBLIC, body);
     }
 
-    private static Object fixture(String parent, List<String> methods) throws Exception {
+    private static Object fixture(String parent, List<String> methods, Class<?> extra) throws Exception {
         Class<?> base = NativeAccess.type(parent);
+        Map<String, Class<?>> sources = new LinkedHashMap<>();
+        for (String method : methods) sources.put(method, SurvivalReference.class);
+        if (extra != null) for (Method method : extra.getDeclaredMethods()) {
+            if (Modifier.isPublic(method.getModifiers()) && !method.getName().equals("main")) {
+                sources.put(method.getName(), extra);
+            }
+        }
         Consumer<Object> build = builder -> {
             try {
                 NativeEntityLevel.api("java.lang.classfile.ClassBuilder", builder, "withFlags", Modifier.PUBLIC);
                 NativeEntityLevel.api("java.lang.classfile.ClassBuilder", builder, "withSuperclass", ClassDesc.of(base.getName()));
-                for (String name : methods) {
+                for (String name : sources.keySet()) {
                     Method target = Arrays.stream(base.getMethods()).filter(m -> m.getName().equals(name)
                         && !m.isBridge() && (!name.equals("playSound") || m.getParameterCount() == 3)
                         && (!name.equals("awardStat") || (m.getParameterCount() == 2
                         && m.getParameterTypes()[0].getSimpleName().equals("Stat")))).findFirst().orElseThrow();
-                    override(builder, target);
+                    override(builder, target, sources.get(name));
                 }
             } catch (Exception error) { throw new IllegalStateException(error); }
         };
@@ -113,19 +121,19 @@ public final class SurvivalReference {
         return NativeAccess.make(owner, args);
     }
 
-    private static void bootstrap() throws Exception {
+    static void bootstrap(Class<?> extraPlayerInputs) throws Exception {
         call(NativeAccess.type("SharedConstants"), "tryDetectVersion");
         call(NativeAccess.type("server.Bootstrap"), "bootStrap");
         Method load = BlockActionReference.class.getDeclaredMethod("registries");
         load.setAccessible(true);
         registries = load.invoke(null);
-        level = fixture(LEVEL, List.of("getGameRules", "getDifficulty", "getBlockState", "broadcastEntityEvent"));
+        level = fixture(LEVEL, List.of("getGameRules", "getDifficulty", "getBlockState", "broadcastEntityEvent"), null);
         rules = make("world.level.gamerules.GameRules", field("world.flag.FeatureFlags", "VANILLA_SET"));
         difficulty = field("world.Difficulty", "NORMAL");
         TreeEffectReference.setField(level, "world.level.Level", "damageSources", make("world.damagesource.DamageSources", registries));
         player = fixture("server.level.ServerPlayer", List.of("getHealth", "setHealth", "hurtServer", "increaseScore",
             "awardStat", "onGround", "isSprinting", "isCrouching", "isSwimming", "isInWater", "isEyeInFluid", "onClimbable",
-            "isNoGravity", "playSound", "move", "causeFallDamage", "isSuppressingBounce"));
+            "isNoGravity", "playSound", "move", "causeFallDamage", "isSuppressingBounce"), extraPlayerInputs);
         Object type = field("world.entity.EntityTypes", "PLAYER");
         TreeEffectReference.setField(player, "world.entity.Entity", "type", type);
         TreeEffectReference.setField(player, "world.entity.Entity", "level", level);
@@ -310,9 +318,9 @@ public final class SurvivalReference {
         return rows;
     }
 
-    private static final Map<String, Object> packets = new TreeMap<>();
+    static final Map<String, Object> packets = new TreeMap<>();
     private static final Map<String, Object> ids = new HashMap<>();
-    private static void packet(String key, String type, Object... args) throws Exception {
+    static void packet(String key, String type, Object... args) throws Exception {
         String direction = type.startsWith("Clientbound") ? "clientbound" : "serverbound";
         if (!ids.containsKey(direction)) {
             Method load = ProtocolSchema.class.getDeclaredMethod("packetIds", String.class, String.class);
@@ -385,7 +393,7 @@ public final class SurvivalReference {
     }
 
     public static void main(String[] args) throws Exception {
-        bootstrap();
+        bootstrap(null);
         Map<String, Object> capture = new TreeMap<>();
         capture.put("motion", motion(args[0].equals("26.3")));
         capture.put("falls", falls());

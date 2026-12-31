@@ -1,8 +1,6 @@
 //! Only the owner of a gameplay tick commits a move. The socket advertises
 //! desired coordinates and receives absolute corrections with a fresh ID.
-use bcore_core::BlockPos;
-
-use super::{bindings, collision, life::Damage, PlayerContext};
+use super::{bindings, collision, contact::Travel, life::Damage, PlayerContext};
 use crate::gameplay::GameMode;
 use crate::shared::PlayerHandle;
 use crate::world::{chunk_coord, encode_position, Movement};
@@ -15,7 +13,7 @@ const GRAVITY_GRACE: u8 = 6;
 
 #[derive(Debug, Clone, Default)]
 pub(super) struct PlayerMotion {
-    shift: bool,
+    pub shift: bool,
     crouching: bool,
     pub sprinting: bool,
     fall: f64,
@@ -23,11 +21,18 @@ pub(super) struct PlayerMotion {
     rise: f64,
     stalled: u8,
     tick_start: Option<[f64; 3]>,
+    pub travel: Travel,
 }
 
 impl PlayerMotion {
     pub fn sneaking(&self) -> bool {
         self.crouching
+    }
+
+    pub fn in_lava(&mut self) {
+        self.fall *= 0.5;
+        self.rise = 0.;
+        self.stalled = 0;
     }
 
     fn landed(&mut self) {
@@ -151,6 +156,7 @@ impl PlayerContext {
         if self.game_mode == GameMode::Spectator {
             return Some(collision::Motion {
                 delta,
+                order: collision::axis_order(delta),
                 grounded: false,
                 support: None,
                 inside: false,
@@ -170,15 +176,8 @@ impl PlayerContext {
         )
     }
 
-    fn in_water(&self, blocks: &PublishedBlocks<'_>) -> bool {
-        let [x, y, z] = self.position;
-        let pos = BlockPos::new(x.floor() as i32, y.floor() as i32, z.floor() as i32);
-        blocks.loaded_block(pos).is_some_and(|id| {
-            collision::contains_fluid(blocks.version(), id)
-                && bcore_worldgen::block_predicate::catalog()
-                    .in_fluid_tag(id, "water")
-                    .unwrap_or(false)
-        })
+    fn in_liquid(&self, blocks: &PublishedBlocks<'_>) -> bool {
+        self.contact(blocks).is_some_and(|here| here.body.liquid())
     }
 
     pub(super) fn move_player(
@@ -206,7 +205,7 @@ impl PlayerContext {
             self.correct_motion(player);
             return;
         };
-        if self.game_mode.takes_damage() && step.delta[1] > EPSILON && !self.in_water(blocks) {
+        if self.game_mode.takes_damage() && step.delta[1] > EPSILON && !self.in_liquid(blocks) {
             let max_rise = if self.grounded && step.grounded {
                 MAX_STEP
             } else {
@@ -231,6 +230,14 @@ impl PlayerContext {
         player: &PlayerHandle,
     ) {
         let was_grounded = self.grounded;
+        let body = self.body();
+        let wet = if self.game_mode == GameMode::Spectator {
+            false
+        } else if step.delta == [0.; 3] {
+            self.contact(blocks).is_some_and(|here| here.body.water)
+        } else {
+            self.motion.travel.sweep(blocks, body, &step)
+        };
         self.grounded = step.grounded;
         for (at, d) in self.position.iter_mut().zip(step.delta) {
             *at += d;
@@ -246,7 +253,7 @@ impl PlayerContext {
         } else if was_grounded && dy > EPSILON {
             self.life.exhaust(jump_cost(sprint));
         }
-        if self.in_water(blocks) {
+        if wet {
             self.motion.landed();
             return;
         }
@@ -290,7 +297,7 @@ impl PlayerContext {
         let Some(support) = self.sweep(blocks, [0.; 3]) else {
             return;
         };
-        if support.grounded || self.in_water(blocks) {
+        if support.grounded || self.in_liquid(blocks) {
             self.commit_move(support, blocks, player);
             return;
         }

@@ -22,11 +22,21 @@ fn entity() -> Vec<u8> {
 pub(super) fn damage(kind: Damage) -> Vec<u8> {
     // The synchronized minecraft:damage_type order is equal in both captures.
     let id = match kind {
+        Damage::Cactus => 2,
+        Damage::Campfire => 3,
+        Damage::Drown => 6,
         Damage::Fall => 10,
+        Damage::Freeze => 17,
         Damage::Kill => 19,
+        Damage::HotFloor => 20,
+        Damage::InFire => 21,
+        Damage::InWall => 22,
+        Damage::Lava => 24,
         Damage::Magic => 27,
+        Damage::OnFire => 31,
         Damage::Void => 32,
         Damage::Starve => 40,
+        Damage::SweetBerryBush => 43,
         Damage::Wither => 49,
     };
     let mut data = entity();
@@ -74,16 +84,35 @@ pub(super) fn held(slot: u8) -> Vec<u8> {
     frame(Packet::PlaySetHeldSlot, &[slot])
 }
 
-pub(super) fn using(hand: Option<u8>) -> Vec<u8> {
-    let flags = hand.map_or(0, |h| 1 | h << 1);
+fn metadata(index: u8, type_id: i32, value: Vec<u8>) -> Vec<u8> {
     encode_entity_metadata(
         PLAYER,
         &[MetadataEntry {
-            index: 8,
-            type_id: 0,
-            value: vec![flags],
+            index,
+            type_id,
+            value,
         }],
     )
+}
+
+pub(super) fn using(hand: Option<u8>) -> Vec<u8> {
+    metadata(8, 0, vec![hand.map_or(0, |h| 1 | h << 1)])
+}
+
+pub(super) fn flags(value: u8) -> Vec<u8> {
+    metadata(0, 0, vec![value])
+}
+
+pub(super) fn air(ticks: i32) -> Vec<u8> {
+    let mut value = Vec::new();
+    encode_varint(ticks, &mut value);
+    metadata(1, 1, value)
+}
+
+pub(super) fn frozen(ticks: u8) -> Vec<u8> {
+    let mut value = Vec::new();
+    encode_varint(i32::from(ticks), &mut value);
+    metadata(7, 1, value)
 }
 
 pub(super) fn xp(progress: f32, level: i32, total: i32) -> Vec<u8> {
