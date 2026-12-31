@@ -8,7 +8,7 @@ pub type Components = BTreeMap<String, Value>;
 static EMPTY_COMPONENTS: Components = BTreeMap::new();
 
 /// One shared native item definition. IDs belong to its source catalog version.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct ItemDefinition {
     pub(super) key: String,
     pub(super) numeric_id: u32,
@@ -31,7 +31,7 @@ impl ItemDefinition {
 
 /// An item identity, count and persistent component patch. Definitions are shared
 /// across all fills; clones/splits share patches until a function changes them.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ItemStack {
     pub(super) item: Arc<ItemDefinition>,
     pub(super) count: i32,
@@ -80,6 +80,12 @@ impl ItemStack {
         } else {
             &self.patch
         }
+    }
+
+    /// Counts differ when merging stacks. Effective defaults are shared by
+    /// definition, and explicitly setting a default removes it from the patch.
+    pub fn same_item_and_components(&self, other: &Self) -> bool {
+        self.item == other.item && self.patch == other.patch
     }
 
     pub fn component(&self, key: &str) -> Option<&Value> {

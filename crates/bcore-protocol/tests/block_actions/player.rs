@@ -16,6 +16,8 @@ use serde_json::{json, Value};
 use super::client::{packed, Client, Packet};
 use super::server::Fixture;
 
+#[path = "chest.rs"]
+mod chest;
 #[path = "environment.rs"]
 mod environment;
 

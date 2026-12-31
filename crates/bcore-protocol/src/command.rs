@@ -141,7 +141,7 @@ pub const HELP_LINES: &[&str] = &[
     "/say <сообщение> — сообщение от сервера",
     "/spawn — телепорт на точку появления",
     "/gamemode <режим> [игрок] — сменить режим игры",
-    "/tp [игрок] <x> <y> <z> — телепорт",
+    "/tp [игрок] <x> <y> <z> [yaw pitch] — телепорт",
     "/data get entity <игрок> [поле] — прочитать состояние игрока",
     "/give <игрок> <предмет> [число] — выдать предмет",
     "/clear [игрок] [предмет] [число] — очистить инвентарь",
@@ -733,6 +733,13 @@ mod tests {
             outcome.effects,
             vec![own(PlayerCommand::Teleport([1., 2., 3.]))]
         );
+        assert_eq!(
+            execute("tp 9.5 -47 8.5 -450 120", &ctx(&online)).effects,
+            vec![own(PlayerCommand::TeleportFacing(
+                [9.5, -47., 8.5],
+                [-90., 90.]
+            ))]
+        );
     }
 
     #[test]
@@ -746,6 +753,8 @@ mod tests {
             "tp a b c",
             "tp 1 NaN 3",
             "tp 1 inf 3",
+            "tp 1 2 3 90 NaN",
+            "tp 1 2 3 inf 10",
         ] {
             let outcome = execute(command, &ctx(&online));
             assert!(outcome.effects.is_empty(), "{command} must not teleport");

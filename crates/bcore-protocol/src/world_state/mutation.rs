@@ -6,6 +6,7 @@ use std::sync::{Arc, RwLockReadGuard, RwLockWriteGuard, TryLockError};
 use std::thread::{self, ThreadId};
 
 use bcore_core::{BlockPos, ChunkPos};
+use bcore_worldgen::block_entity::{ChestInventory, ChestSlots};
 #[cfg(test)]
 use bcore_worldgen::generation::{ChunkAccessKind, ChunkStatus};
 use bcore_worldgen::generation::{LevelAccess, LevelBlockEdit};
@@ -50,13 +51,11 @@ impl WorldUpdates<'_> {
         self.access.block(pos)
     }
 
-    pub(crate) fn edit_block(
+    fn with_unpinned_level<R>(
         &mut self,
-        pos: BlockPos,
-        expected: u32,
-        after: u32,
-    ) -> Result<Option<LevelBlockEdit>, WorldError> {
-        let key = pos.chunk();
+        key: ChunkPos,
+        edit: impl FnOnce(&mut LevelAccess<'_>) -> R,
+    ) -> R {
         // Drop the physics pin before writing to avoid cloning an entire column
         // on each edit. Even a rejected comparison must restore that pin.
         let published = self
@@ -67,7 +66,7 @@ impl WorldUpdates<'_> {
             .expect("published levels")
             .remove(&key)
             .is_some();
-        let result = self.access.edit_block(pos, expected, after);
+        let result = edit(&mut self.access);
         if published {
             let current = self
                 .access
@@ -80,7 +79,48 @@ impl WorldUpdates<'_> {
                 .expect("published levels")
                 .insert(key, current);
         }
-        let edited = result?;
+        result
+    }
+
+    pub(crate) fn open_chest(
+        &mut self,
+        pos: BlockPos,
+        spectator: bool,
+    ) -> Result<Option<ChestInventory>, WorldError> {
+        let mut changed = false;
+        let result = self.with_unpinned_level(pos.chunk(), |access| {
+            access.open_chest(pos, spectator, || changed = true)
+        });
+        if changed {
+            self.world.record_edit(&[pos.chunk()]);
+        }
+        Ok(result?)
+    }
+
+    pub(crate) fn replace_chest_slots(
+        &mut self,
+        pos: BlockPos,
+        before: &ChestSlots,
+        slots: ChestSlots,
+    ) -> Result<bool, WorldError> {
+        let changed = self.with_unpinned_level(pos.chunk(), |access| {
+            access.replace_chest_slots(pos, before, slots)
+        })?;
+        if changed {
+            self.world.record_edit(&[pos.chunk()]);
+        }
+        Ok(changed)
+    }
+
+    pub(crate) fn edit_block(
+        &mut self,
+        pos: BlockPos,
+        expected: u32,
+        after: u32,
+    ) -> Result<Option<LevelBlockEdit>, WorldError> {
+        let key = pos.chunk();
+        let edited =
+            self.with_unpinned_level(key, |access| access.edit_block(pos, expected, after))?;
         if let Some(edit) = &edited {
             // Lighting can detach a neighbour from its previous shared snapshot.
             let mut levels = self.world.inner.levels.write().expect("published levels");
@@ -95,7 +135,7 @@ impl WorldUpdates<'_> {
                 }
             }
             drop(levels);
-            self.world.record_edit(edit);
+            self.world.record_edit(&edit.changed_chunks);
         }
         Ok(edited)
     }
@@ -239,11 +279,11 @@ impl World {
         updates.edit_block(pos, expected, state)
     }
 
-    fn record_edit(&self, edit: &LevelBlockEdit) {
+    fn record_edit(&self, changed_chunks: &[ChunkPos]) {
         let revision = self.inner.mutation_revision.fetch_add(1, Ordering::Relaxed);
         assert_ne!(revision, u64::MAX, "world mutation revision exhausted");
         let mut dirty = self.inner.dirty_chunks.lock().expect("dirty chunk lock");
-        for pos in &edit.changed_chunks {
+        for pos in changed_chunks {
             self.inner.payloads[payload_shard(pos.x, pos.z)]
                 .write()
                 .expect("payload shard lock")
@@ -289,6 +329,59 @@ mod tests {
             .admit_saved_chunks(vec![column.clone().into_saved_data(ChunkPos::new(0, 0))])
             .unwrap();
         (world, column)
+    }
+
+    #[test]
+    fn chest_promotion_and_slot_writes_replace_the_pin_and_survive_older_save_completions() {
+        use bcore_worldgen::loot::LootEngine;
+        let (world, _) = world();
+        let pos = BlockPos::new(3, 70, 3);
+        let key = pos.chunk();
+        let owner = world.bind_mutations().unwrap();
+        world.try_chunk_payload(0, 0).unwrap();
+        let snapshot = {
+            let mut batch = world.try_updates(&owner).unwrap().unwrap();
+            let chest = batch.open_chest(pos, false).unwrap().unwrap();
+            assert!(chest.slots().iter().all(Option::is_none));
+            assert!(world.cached_chunk(0, 0).is_none());
+            assert!(world.has_dirty_chunks());
+            assert!(world.blocks().levels[&key]
+                .pending_block_entities()
+                .is_empty());
+            batch.dirty_snapshot().unwrap()
+        };
+        world.try_chunk_payload(0, 0).unwrap();
+        let mut batch = world.try_updates(&owner).unwrap().unwrap();
+        let before = batch.open_chest(pos, false).unwrap().unwrap();
+        assert!(world.cached_chunk(0, 0).is_some());
+        let mut slots = before.slots().clone();
+        slots[5] = Some(
+            LootEngine::vanilla()
+                .unwrap()
+                .item_stack("minecraft:egg", 16)
+                .unwrap(),
+        );
+        assert!(batch
+            .replace_chest_slots(pos, before.slots(), slots.clone())
+            .unwrap());
+        assert!(world.cached_chunk(0, 0).is_none());
+        assert!(Arc::ptr_eq(
+            &world.blocks().levels[&key],
+            &batch.access.shared_chunk(key).unwrap()
+        ));
+        world.complete_dirty_save(&owner, &snapshot).unwrap();
+        assert!(world.has_dirty_chunks());
+        world
+            .complete_dirty_save(&owner, &batch.dirty_snapshot().unwrap())
+            .unwrap();
+        assert!(!batch
+            .replace_chest_slots(pos, before.slots(), slots.clone())
+            .unwrap());
+        assert_eq!(
+            batch.open_chest(pos, false).unwrap().unwrap().slots(),
+            &slots
+        );
+        assert!(!world.has_dirty_chunks());
     }
 
     #[test]

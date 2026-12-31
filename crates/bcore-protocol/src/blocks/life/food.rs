@@ -177,11 +177,12 @@ impl BlockOwner {
         let Some(stack) = inventory.get(slot) else {
             return;
         };
-        let Some(rule) = food(stack.item) else { return };
+        let item = stack.numeric_id();
+        let Some(rule) = food(item) else { return };
         if context.life.vitals.food >= 20 && context.game_mode != GameMode::Creative {
             player
                 .outbox
-                .push(&packets::encode_inventory(slot, Some(stack)));
+                .push(&packets::inventory_slot(slot, Some(stack)));
             return;
         }
         self.cancel_mining(server, player.id);
@@ -189,7 +190,7 @@ impl BlockOwner {
             epoch: context.interaction_epoch,
             hand,
             slot,
-            item: stack.item,
+            item,
             remaining: rule.ticks,
         });
         player.outbox.push(&wire::using(Some(hand)));
@@ -207,7 +208,7 @@ impl BlockOwner {
             || context.interaction_epoch != use_item.epoch
             || !self.inventories.get(&player.id).is_some_and(|inv| {
                 inv.hand(use_item.hand) == use_item.slot
-                    && inv.get(use_item.slot).map(|s| s.item) == Some(use_item.item)
+                    && inv.get(use_item.slot).map(|s| s.numeric_id()) == Some(use_item.item)
             })
         {
             context.life.stop_eating(player);
@@ -234,6 +235,6 @@ impl BlockOwner {
         context.life.stop_eating(player);
         player
             .outbox
-            .push(&packets::encode_inventory(slot, inv.get(slot)));
+            .push(&packets::inventory_slot(slot, inv.get(slot)));
     }
 }

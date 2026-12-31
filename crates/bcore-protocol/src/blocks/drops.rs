@@ -4,14 +4,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{
     collision::{self, Aabb},
     inventory::Inventory,
-    packets::{self, SimpleStack},
-    PlayerContext,
+    stack, PlayerContext,
 };
 use crate::entity::{self, ItemEntity, MetadataEntry, Position};
 use crate::gameplay::GameMode;
 use crate::shared::{PlayerHandle, PlayerId, ServerState};
 use crate::world_state::PublishedBlocks;
 use bcore_core::BlockPos;
+use bcore_worldgen::loot::ItemStack;
 
 const ITEM_LIFETIME: i16 = 6000;
 const DROP_LIMIT: usize = 1024;
@@ -22,14 +22,14 @@ pub(super) struct Drops(Vec<Drop>);
 
 struct Drop {
     entity: ItemEntity,
-    stack: SimpleStack,
+    stack: ItemStack,
     motion: [f64; 3],
     delay: u8,
     viewers: BTreeSet<PlayerId>,
 }
 
 impl Drop {
-    fn new(position: Position, motion: [f64; 3], stack: SimpleStack, delay: u8) -> Self {
+    fn new(position: Position, motion: [f64; 3], stack: ItemStack, delay: u8) -> Self {
         Self {
             entity: ItemEntity::new(entity::next_runtime_id(), position),
             stack,
@@ -46,7 +46,7 @@ impl Drop {
 
     fn metadata(&self) -> Vec<u8> {
         let mut value = Vec::new();
-        packets::write_stack(&mut value, Some(self.stack));
+        stack::write(&mut value, Some(&self.stack));
         entity::encode_entity_metadata(
             self.entity.id,
             &[MetadataEntry {
@@ -155,11 +155,11 @@ impl Drop {
                 continue;
             }
             let inventory = inventories.entry(player.id).or_default();
-            let taken = inventory.insert(self.stack);
+            let taken = inventory.insert(self.stack.clone());
             if taken == 0 {
                 continue;
             }
-            self.stack.count -= taken;
+            self.stack = self.stack.with_count(self.stack.count() - i32::from(taken));
             // Each connection currently has a local player entity ID. Only
             // that connection can correctly animate its own pickup.
             player.outbox.push(&entity::encode_take_item(
@@ -167,8 +167,8 @@ impl Drop {
                 crate::join::PLAY_LOGIN_ENTITY_ID,
                 taken,
             ));
-            player.outbox.push(&inventory.content());
-            let update = if self.stack.count == 0 {
+            inventory.sync_player_slots(player);
+            let update = if self.stack.is_empty() {
                 entity::encode_remove_entities(&[id])
             } else {
                 self.metadata()
@@ -176,7 +176,7 @@ impl Drop {
             for &viewer in &self.viewers {
                 server.send_to(viewer, &update);
             }
-            if self.stack.count == 0 {
+            if self.stack.is_empty() {
                 return false;
             }
         }
@@ -207,7 +207,22 @@ impl Drops {
             && updates.loaded_block(pos).is_some()
     }
 
-    pub fn throw(&mut self, context: &PlayerContext, stack: SimpleStack) {
+    /// On an explicit close, return as much as fits before throwing the excess.
+    /// A missing column or a full drop queue leaves the remainder on the cursor.
+    pub fn drop_remainder(
+        &mut self,
+        inv: &mut Inventory,
+        context: &PlayerContext,
+        server: &ServerState,
+    ) {
+        if self.can_throw(context, &server.world().blocks()) {
+            if let Some(stack) = inv.take_cursor() {
+                self.throw(context, stack);
+            }
+        }
+    }
+
+    pub fn throw(&mut self, context: &PlayerContext, stack: ItemStack) {
         let [x, y, z] = context.position;
         let [yaw, pitch] = context.rotation.map(|angle| f64::from(angle).to_radians());
         let motion = [
@@ -236,12 +251,12 @@ impl Drops {
         self.0.push(Drop::new(
             position,
             [0., 0.2, 0.],
-            SimpleStack { item, count: 1 },
+            stack::plain(item, 1).expect("validated mining binding"),
             10,
         ));
     }
 
-    pub fn on_death(&mut self, [x, y, z]: [f64; 3], stack: SimpleStack) -> bool {
+    pub fn on_death(&mut self, [x, y, z]: [f64; 3], stack: ItemStack) -> bool {
         if !self.has_room() {
             return false;
         }
@@ -288,10 +303,7 @@ mod tests {
 
     #[test]
     fn item_encoders_match_independent_java_packets() {
-        let stack = SimpleStack {
-            item: 127,
-            count: 7,
-        };
+        let stack = stack::plain(127, 7).unwrap();
         let p = Position {
             x: -0.5,
             y: 65.25,
@@ -327,14 +339,14 @@ mod tests {
 
     #[test]
     fn death_at_entity_limit_keeps_every_unpublished_stack_including_the_cursor() {
-        use packets::{Click, ClickKind};
+        use crate::blocks::packets::{Click, ClickKind};
         let mut drops = Drops::default();
         for _ in 1..DROP_LIMIT {
             drops.mined(BlockPos::new(1, 65, 1), 1);
         }
         let mut inv = Inventory::default();
         for (slot, count) in [(0, 3), (1, 7), (40, 9)] {
-            inv.set(slot, Some(SimpleStack { item: 1, count }));
+            inv.set(slot, stack::plain(1, count));
         }
         inv.click(
             Click {
@@ -350,11 +362,11 @@ mod tests {
         assert_eq!(inv.get(0), None);
         inv.drop_on_death(|stack| drops.on_death([1., 65., 1.], stack));
         assert_eq!(drops.0.len(), DROP_LIMIT);
-        assert_eq!(drops.0.last().unwrap().stack.count, 7);
+        assert_eq!(drops.0.last().unwrap().stack.count(), 7);
         assert_eq!(inv.clear(None, 0), 12);
-        assert_eq!(inv.get(40).unwrap().count, 9);
+        assert_eq!(inv.get(40).unwrap().count(), 9);
         inv.close();
-        assert_eq!(inv.get(40).unwrap().count, 12);
+        assert_eq!(inv.get(40).unwrap().count(), 12);
         assert_eq!(inv.clear(None, 0), 12);
     }
 

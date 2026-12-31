@@ -290,11 +290,20 @@ pub fn bcore_command_tree() -> CommandTree {
         tree.child_literal(gamemode, mode, true);
     }
 
-    // /tp <x> <y> <z>
+    // /tp [player] <x> <y> <z> [yaw pitch]
     let tp = tree.literal("tp", false);
-    let tp_x = tree.argument(tp, "x", Parser::Double, false);
-    let tp_y = tree.argument(tp_x, "y", Parser::Double, false);
-    tree.argument(tp_y, "z", Parser::Double, true);
+    for targeted in [false, true] {
+        let parent = if targeted {
+            tree.argument(tp, "player", Parser::Player, false)
+        } else {
+            tp
+        };
+        let x = tree.argument(parent, "x", Parser::Double, false);
+        let y = tree.argument(x, "y", Parser::Double, false);
+        let z = tree.argument(y, "z", Parser::Double, true);
+        let yaw = tree.argument(z, "yaw", Parser::Double, false);
+        tree.argument(yaw, "pitch", Parser::Double, true);
+    }
 
     // /seed
     tree.literal("seed", true);
@@ -669,9 +678,12 @@ mod tests {
             assert!(decoded.nodes[i as usize].executable);
         }
 
-        // /tp chains x -> y -> z and only z executes.
+        // /tp accepts a position with optional target and rotation.
         let tp = &decoded.nodes[find("tp")];
-        assert_eq!(tp.children.len(), 1);
+        assert_eq!(tp.children.len(), 2);
+        let player = &decoded.nodes[tp.children[1] as usize];
+        assert_eq!(player.name.as_deref(), Some("player"));
+        assert!(!player.executable);
         let x = &decoded.nodes[tp.children[0] as usize];
         assert_eq!(x.name.as_deref(), Some("x"));
         assert!(!x.executable);
@@ -681,6 +693,9 @@ mod tests {
         let z = &decoded.nodes[y.children[0] as usize];
         assert_eq!(z.name.as_deref(), Some("z"));
         assert!(z.executable, "the last coordinate runs the command");
+        let yaw = &decoded.nodes[z.children[0] as usize];
+        let pitch = &decoded.nodes[yaw.children[0] as usize];
+        assert!(!yaw.executable && pitch.executable);
 
         // /time set <when>
         let time = &decoded.nodes[find("time")];

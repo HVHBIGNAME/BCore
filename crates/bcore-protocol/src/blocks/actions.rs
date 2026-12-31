@@ -67,7 +67,9 @@ impl BlockOwner {
         let Some(stack) = inventory.get(slot) else {
             return Ok(());
         };
-        let Some(after) = bindings::placement_state(stack.item, stack.count, hit.face) else {
+        let Some(after) =
+            bindings::placement_state(stack.numeric_id(), stack.count() as u8, hit.face)
+        else {
             return Ok(());
         };
         let Some(before) = updates.loaded_block(pos) else {

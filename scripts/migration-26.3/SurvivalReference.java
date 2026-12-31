@@ -14,8 +14,8 @@ public final class SurvivalReference {
     private static final String GAME = "network.protocol.game.";
     private static final String ATTR = "world.entity.ai.attributes.";
     private static final String COMPONENTS = "core.component.DataComponents";
-    private static Object registries, rules, difficulty;
-    static Object level, player;
+    private static Object rules, difficulty;
+    static Object level, player, registries;
     static float health, damage;
     private static boolean sprinting, airborne, suppressBounce;
     private static List<Object> landing;
@@ -24,6 +24,8 @@ public final class SurvivalReference {
     // while the probes compile on JDK 21 without the game on the compiler classpath.
     public static Object getDifficulty() { return difficulty; }
     public static Object getGameRules() { return rules; }
+    public static Object enabledFeatures() throws Exception { return field("world.flag.FeatureFlags", "VANILLA_SET"); }
+    public static Object registryAccess() { return registries; }
     public static float getHealth() { return health; }
     public static void setHealth(float value) { health = Math.min(20f, Math.max(0f, value)); }
     public static boolean hurtServer(Object level, Object source, float amount) {
@@ -83,7 +85,7 @@ public final class SurvivalReference {
             signature(method), Modifier.PUBLIC, body);
     }
 
-    private static Object fixture(String parent, List<String> methods, Class<?> extra) throws Exception {
+    static Object fixture(String parent, List<String> methods, Class<?> extra) throws Exception {
         Class<?> base = NativeAccess.type(parent);
         Map<String, Class<?>> sources = new LinkedHashMap<>();
         for (String method : methods) sources.put(method, SurvivalReference.class);
@@ -122,12 +124,17 @@ public final class SurvivalReference {
     }
 
     static void bootstrap(Class<?> extraPlayerInputs) throws Exception {
+        bootstrap(extraPlayerInputs, null);
+    }
+
+    static void bootstrap(Class<?> extraPlayerInputs, Class<?> levelInputs) throws Exception {
         call(NativeAccess.type("SharedConstants"), "tryDetectVersion");
         call(NativeAccess.type("server.Bootstrap"), "bootStrap");
         Method load = BlockActionReference.class.getDeclaredMethod("registries");
         load.setAccessible(true);
         registries = load.invoke(null);
-        level = fixture(LEVEL, List.of("getGameRules", "getDifficulty", "getBlockState", "broadcastEntityEvent"), null);
+        level = fixture(LEVEL, List.of("getGameRules", "getDifficulty", "getBlockState", "broadcastEntityEvent",
+            "enabledFeatures", "registryAccess"), levelInputs);
         rules = make("world.level.gamerules.GameRules", field("world.flag.FeatureFlags", "VANILLA_SET"));
         difficulty = field("world.Difficulty", "NORMAL");
         TreeEffectReference.setField(level, "world.level.Level", "damageSources", make("world.damagesource.DamageSources", registries));

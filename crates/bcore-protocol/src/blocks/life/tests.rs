@@ -1,5 +1,6 @@
 use super::*;
-use crate::blocks::packets::{parse, BlockPacket, SimpleStack, SB_CLIENT_COMMAND};
+use crate::blocks::packets::{parse, BlockPacket, SB_CLIENT_COMMAND};
+use crate::blocks::stack::plain;
 use crate::command::PlayerCommand;
 use crate::packet::read_frame;
 use crate::protocol::{Packet, ProtocolVersion};
@@ -409,13 +410,13 @@ fn eating_counts_ticks_per_hand_and_cancels_on_selection_or_teleport() {
     let mut ctx = player.context();
     ctx.player_loaded = true;
     let item = bcore_registry::registry_id("ITEM", "minecraft:dried_kelp").unwrap();
-    let stack = SimpleStack { item, count: 2 };
+    let stack = plain(item, 2).unwrap();
     for (slot, hand) in [(0, 0), (40, 1)] {
         owner
             .inventories
             .entry(player.id)
             .or_default()
-            .set(slot, Some(stack));
+            .set(slot, Some(stack.clone()));
         ctx.life.vitals.food = 20;
         owner.start_eating(&server, &player, &mut ctx, hand);
         assert!(ctx.life.eating.is_none());
@@ -424,13 +425,13 @@ fn eating_counts_ticks_per_hand_and_cancels_on_selection_or_teleport() {
         for _ in 0..15 {
             owner.tick_eating(&player, &mut ctx);
         }
-        assert_eq!(owner.inventories[&player.id].get(slot), Some(stack));
+        assert_eq!(owner.inventories[&player.id].get(slot), Some(&stack));
         owner.tick_eating(&player, &mut ctx);
         assert!(ctx.life.eating.is_none());
         assert_eq!(ctx.life.vitals.food, 19);
         assert_eq!(
             owner.inventories[&player.id].get(slot),
-            Some(SimpleStack { item, count: 1 })
+            plain(item, 1).as_ref()
         );
     }
     owner.start_eating(&server, &player, &mut ctx, 0);
@@ -493,7 +494,7 @@ fn death_is_published_once_respawn_invalidates_delivery_and_resets_life() {
         .inventories
         .entry(player.id)
         .or_default()
-        .set(0, Some(SimpleStack { item: 1, count: 4 }));
+        .set(0, plain(1, 4));
     ctx.life
         .hurt(GameMode::Survival, Damage::Fall, 21., &player);
     owner.publish_player(&server, &player, ctx);

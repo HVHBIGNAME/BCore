@@ -5,11 +5,13 @@ use crate::loot::{
 use crate::structure::template::Nbt;
 use std::collections::BTreeMap;
 
+pub type ChestSlots = [Option<ItemStack>; 27];
+
 /// A 27-slot chest inventory. The canonical owner supplies the chest's base NBT,
 /// validates its single-chest block state, and owns synchronization/persistence.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChestInventory {
-    slots: [Option<ItemStack>; 27],
+    slots: ChestSlots,
     loot_table: Option<String>,
     loot_seed: i64,
 }
@@ -52,7 +54,7 @@ impl ChestInventory {
     /// A retained seed without a key is permitted but will not be saved.
     pub fn with_slots(
         engine: &LootEngine,
-        slots: [Option<ItemStack>; 27],
+        slots: ChestSlots,
         loot_table: Option<&str>,
         loot_seed: i64,
     ) -> loot::Result<Self> {
@@ -78,8 +80,12 @@ impl ChestInventory {
         Ok(inventory)
     }
 
-    pub fn slots(&self) -> &[Option<ItemStack>; 27] {
+    pub fn slots(&self) -> &ChestSlots {
         &self.slots
+    }
+
+    pub fn into_slots(self) -> ChestSlots {
+        self.slots
     }
 
     pub fn loot_table(&self) -> Option<&str> {
@@ -228,7 +234,7 @@ fn table_key(key: &str) -> loot::Result<String> {
     Ok(format!("{namespace}:{name}"))
 }
 
-fn read_items(engine: &LootEngine, value: Option<&Nbt>) -> loot::Result<[Option<ItemStack>; 27]> {
+fn read_items(engine: &LootEngine, value: Option<&Nbt>) -> loot::Result<ChestSlots> {
     let mut slots = std::array::from_fn(|_| None);
     let Some(value) = value else {
         return Ok(slots);

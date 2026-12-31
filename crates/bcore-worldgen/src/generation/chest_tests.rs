@@ -21,7 +21,11 @@ fn nbt(fixture: &Value, digest: &Value) -> Nbt {
 }
 
 fn world(tag: &Nbt, pending: bool) -> Arc<GenerationWorld> {
-    let world = Arc::new(GenerationWorld::new(846692123413862008));
+    fixture_world(GenerationWorld::new(846692123413862008), tag, pending)
+}
+
+fn fixture_world(generator: GenerationWorld, tag: &Nbt, pending: bool) -> Arc<GenerationWorld> {
+    let world = Arc::new(generator);
     let mut state = world.state.lock().unwrap();
     let mut holder = ChunkHolder::new(POS);
     for status in ChunkStatus::ALL.into_iter().take(ChunkStatus::Full.index()) {
@@ -196,6 +200,101 @@ fn deferred(table: &str, seed: i64) -> Nbt {
         ("LootTable".into(), Nbt::String(table.into())),
         ("LootTableSeed".into(), Nbt::Long(seed)),
     ]))
+}
+
+const MENU_POS: BlockPos = BlockPos::new(8, 80, 8);
+
+#[test]
+fn level_batch_commits_only_matching_slots_preserving_seed_and_component_widths() {
+    for pending in [true, false] {
+        let seed = -7254086727650229488;
+        let tag = deferred("minecraft:chests/ancient_city", seed);
+        let world = fixture_world(GenerationWorld::new_26_3(3), &tag, pending);
+        convert(&world);
+        let mut batch = world.try_level_access().unwrap().unwrap();
+        let before = batch.snapshot(POS).unwrap();
+        let no_write = || panic!("read-only request dirtied the chest");
+        assert!(batch
+            .open_chest(MENU_POS, true, no_write)
+            .unwrap()
+            .is_none());
+        assert_eq!(batch.snapshot(POS).unwrap(), before);
+        let mut changes = 0;
+        let first = batch
+            .open_chest(MENU_POS, false, || changes += 1)
+            .unwrap()
+            .unwrap();
+        assert_eq!(changes, 1);
+        assert_eq!(
+            batch.open_chest(MENU_POS, true, no_write).unwrap(),
+            Some(first.clone())
+        );
+        assert_eq!(first.loot_seed(), seed);
+        let mut slots = first.slots().clone();
+        slots.swap(0, 3);
+        assert_eq!(
+            slots[0].as_ref().unwrap().persistent_patch()["minecraft:enchantments"],
+            json!({"minecraft:unbreaking":3,"minecraft:protection":3})
+        );
+        assert!(batch
+            .replace_chest_slots(MENU_POS, first.slots(), slots.clone())
+            .unwrap());
+        let committed = batch.snapshot(POS).unwrap();
+        let empty = std::array::from_fn(|_| None);
+        assert!(!batch
+            .replace_chest_slots(MENU_POS, first.slots(), empty)
+            .unwrap());
+        let mut invalid = slots.clone();
+        invalid[0] = Some(invalid[0].as_ref().unwrap().with_count(2));
+        assert!(!batch
+            .replace_chest_slots(MENU_POS, &slots, invalid)
+            .unwrap());
+        assert_eq!(batch.snapshot(POS).unwrap(), committed);
+        let current = batch
+            .open_chest(MENU_POS, false, no_write)
+            .unwrap()
+            .unwrap();
+        assert_eq!(current.slots(), &slots);
+        assert_eq!(current.loot_seed(), seed);
+        assert_eq!(before.states(), committed.states());
+        assert_eq!(before.light(), committed.light());
+        drop(batch);
+        let tag = saved_tag(&world);
+        assert_eq!(tag.get("LootTableSeed"), None);
+        assert_eq!(tag.get("LootTable"), None);
+        let reopened = self::world(&tag, true);
+        convert(&reopened);
+        assert_eq!(read_again(&reopened).slots(), &slots);
+    }
+}
+
+#[test]
+fn menu_rejections_never_promote_or_consume_deferred_tables() {
+    for (key, seed) in [
+        ("minecraft:chests/shipwreck_map", 7),
+        ("minecraft:chests/underwater_ruin_big", 7),
+        ("minecraft:chests/underwater_ruin_small", 7),
+        ("minecraft:chests/abandoned_camp_common_chest", 7),
+        ("minecraft:chests/abandoned_camp_secret_chest", 7),
+        ("minecraft:chests/abandoned_mineshaft", 7), // no quart biomes
+        ("minecraft:chests/ancient_city", 0),
+        ("example:unknown", 42),
+    ] {
+        let world = fixture_world(GenerationWorld::new_26_3(1), &deferred(key, seed), true);
+        convert(&world);
+        let mut batch = world.level_access().unwrap();
+        let before = batch.snapshot(POS).unwrap();
+        assert!(batch
+            .open_chest(MENU_POS, false, || panic!("unexpected commit"))
+            .unwrap()
+            .is_none());
+        assert_eq!(batch.snapshot(POS).unwrap(), before);
+        drop(batch);
+        if key.contains("abandoned_camp") || key.starts_with("example:") {
+            assert!(world.unpack_chest(POS, LOCAL).is_err());
+            assert_eq!(world.chunk_snapshot(POS).unwrap().unwrap(), before);
+        }
+    }
 }
 
 fn block_storage(world: &GenerationWorld) -> usize {

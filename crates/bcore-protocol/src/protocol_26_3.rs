@@ -725,6 +725,19 @@ fn remap_block_update_payload_26_3(payload: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+fn remap_block_event(payload: &[u8]) -> Option<Vec<u8>> {
+    // Packed position, event and parameter precede a BLOCK registry ID.
+    let mut out = payload.get(..10)?.to_vec();
+    let mut input = Cursor::new(&payload[10..]);
+    let id = u32::try_from(read_varint(&mut input).ok()?).ok()?;
+    if input.position() as usize != input.get_ref().len() {
+        return None;
+    }
+    let mapped = bcore_registry::remap_registry_id_26_2_to_26_3("BLOCK", id)?;
+    encode_varint(mapped as i32, &mut out);
+    Some(out)
+}
+
 /// The shared update encoder writes four long arrays. Protocol 777 encodes
 /// each BitSet as the minimal byte array, least significant byte first.
 fn remap_light_update(payload: &[u8]) -> Option<Vec<u8>> {
@@ -943,6 +956,8 @@ pub fn translate_outbound_play_packet_26_2_to_26_3(
     )?;
     let payload = match packet {
         Some(Packet::PlayBlockUpdate) => remap_block_update_payload_26_3(payload)?,
+        Some(Packet::PlayBlockEvent) => remap_block_event(payload)?,
+        Some(Packet::PlaySound) => crate::item_components::sound_packet_26_3(payload)?,
         Some(Packet::PlayLightUpdate) => remap_light_update(payload)?,
         Some(Packet::PlayLevelParticles) => crate::item_components::level_particles_26_3(payload)?,
         Some(Packet::PlayRespawn) => remap_respawn(payload)?,

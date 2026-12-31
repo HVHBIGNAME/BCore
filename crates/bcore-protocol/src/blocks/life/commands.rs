@@ -1,5 +1,5 @@
 use super::{BlockOwner, Damage, PlayerContext, PlayerHandle, ServerState};
-use crate::blocks::{bindings, packets::SimpleStack};
+use crate::blocks::stack;
 use crate::command::{PlayerCommand, XpChange, XpUnit};
 use crate::gameplay::GameMode;
 use crate::shared::PlayerId;
@@ -33,9 +33,10 @@ impl BlockOwner {
             .chain([40])
             .filter_map(|index| {
                 let stack = inv?.get(index)?;
-                let item = bcore_registry::registry_key("ITEM", stack.item).expect("admitted item");
                 let slot = if index == 40 { -106 } else { i32::from(index) };
-                Some(json!({"Slot": slot, "id": item, "count": stack.count}))
+                let mut row = stack.to_json();
+                row["Slot"] = json!(slot);
+                Some(row)
             })
             .collect();
         let data = json!({
@@ -52,7 +53,12 @@ impl BlockOwner {
             Some(field) => data.get(field).ok_or("Нет такого поля игрока")?,
             None => &data,
         };
-        Ok(format!("{}: {value}", player.name))
+        let reply = format!("{}: {value}", player.name);
+        // A list of component-rich stacks can exceed a single NBT string.
+        if reply.len() > 32_767 {
+            return Err("Слишком большой ответ /data");
+        }
+        Ok(reply)
     }
 
     pub(in crate::blocks) fn command_reply(
@@ -102,17 +108,12 @@ impl BlockOwner {
                 Ok(format!("Сложность: {:?}", server.difficulty()))
             }
             _ if !context.life.alive() => Err("Игрок мёртв"),
-            PlayerCommand::Spawn | PlayerCommand::Teleport(_) => {
-                let to = if let PlayerCommand::Teleport(to) = command {
-                    to
-                } else {
-                    context.spawn
-                };
-                self.cancel_mining(server, player.id);
-                player.outbox.push(&context.teleport(to));
-                let [x, y, z] = to;
-                Ok(format!("{name}: телепортация в {x}, {y}, {z}"))
+            PlayerCommand::TeleportFacing(to, rotation) => {
+                context.rotation = rotation;
+                self.teleport_player(server, player, context, to)
             }
+            PlayerCommand::Spawn => self.teleport_player(server, player, context, context.spawn),
+            PlayerCommand::Teleport(to) => self.teleport_player(server, player, context, to),
             PlayerCommand::Mode(mode) => {
                 self.change_mode(server, player, context, mode);
                 Ok(format!("{name}: режим игры {}", mode.name()))
@@ -125,24 +126,22 @@ impl BlockOwner {
                 Ok(format!("Игрок {name} убит"))
             }
             PlayerCommand::Give { item, count } => {
-                if !bindings::supported_item(item, 1) {
-                    return Err("Этот предмет пока не поддерживается");
-                }
+                let stack = stack::plain(item, 1).ok_or("Этот предмет пока не поддерживается")?;
                 let inventory = self.inventories.entry(player.id).or_default();
                 // Simulate the insertion first. The command is atomic even at
                 // the item-entity cap or when the last slot only partly fits.
                 let mut after = inventory.clone();
                 let mut left = count;
                 while left > 0 {
-                    let size = left.min(64) as u8;
-                    let taken = after.insert(SimpleStack { item, count: size });
+                    let size = left.min(stack.max_stack_size() as u32) as u8;
+                    let taken = after.insert(stack.with_count(size.into()));
                     if taken != size {
                         return Err("В инвентаре недостаточно места");
                     }
                     left -= u32::from(taken);
                 }
                 *inventory = after;
-                player.outbox.push(&inventory.content());
+                inventory.sync_player_slots(player);
                 let key = bcore_registry::registry_key("ITEM", item).expect("admitted item");
                 Ok(format!("{name}: выдано {count} × {key}"))
             }
@@ -155,7 +154,7 @@ impl BlockOwner {
                 if limit == 0 {
                     return Ok(format!("{name}: найдено предметов: {n}"));
                 }
-                player.outbox.push(&inventory.content());
+                inventory.sync_player_slots(player);
                 Ok(format!("{name}: удалено предметов: {n}"))
             }
             PlayerCommand::Experience { change, unit } => {
@@ -208,5 +207,19 @@ impl BlockOwner {
                 Ok(format!("{name}: снято эффектов: {count}"))
             }
         }
+    }
+
+    fn teleport_player(
+        &mut self,
+        server: &ServerState,
+        player: &PlayerHandle,
+        context: &mut PlayerContext,
+        to: [f64; 3],
+    ) -> Reply {
+        self.cancel_mining(server, player.id);
+        self.close_chest(server, player.id, true);
+        player.outbox.push(&context.teleport(to));
+        let [x, y, z] = to;
+        Ok(format!("{}: телепортация в {x}, {y}, {z}", player.name))
     }
 }

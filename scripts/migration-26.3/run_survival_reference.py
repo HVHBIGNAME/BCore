@@ -44,7 +44,8 @@ def capture(preparation: Path, version: str, probe: str = "SurvivalReference") -
                 raise ValueError(f"{version} {probe} captures differ")
             previous = data
     core.environment(preparation, version)
-    print(version, probe, "two matching runs", {k: len(v) for k, v in data.items()}, flush=True)
+    summary = {k: len(v) if isinstance(v, (dict, list)) else v for k, v in data.items()}
+    print(version, probe, "two matching runs", summary, flush=True)
     return release["jar"]["sha256"], data
 
 

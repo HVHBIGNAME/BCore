@@ -71,7 +71,7 @@ impl LocationCheck {
         let Some(biome) = location.world.biome_if_loaded(pos)? else {
             return Ok(false);
         };
-        if biome as usize >= bcore_registry::BIOME_COUNT {
+        if biome as usize >= bcore_registry::WORLDGEN_BIOME_COUNT {
             return Err(LootError::UnsupportedContext("unregistered location biome"));
         }
         Ok(biomes.contains(&biome))

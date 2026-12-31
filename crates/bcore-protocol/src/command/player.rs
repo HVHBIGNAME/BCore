@@ -22,6 +22,7 @@ pub enum PlayerCommand {
     Mode(GameMode),
     Difficulty(Option<Difficulty>),
     Teleport([f64; 3]),
+    TeleportFacing([f64; 3], [f32; 2]),
     Inspect(Option<&'static str>),
     Give {
         item: u32,
@@ -73,6 +74,16 @@ fn teleport(coords: &[&str]) -> Result<PlayerCommand> {
     }
     if !crate::world::valid_position(destination) {
         return Err("Координаты за границами мира");
+    }
+    if let [_, _, _, yaw, pitch] = coords {
+        let angle = |text: &str| {
+            text.parse::<f32>()
+                .ok()
+                .filter(|n| n.is_finite())
+                .ok_or("Некорректный угол")
+        };
+        let rotation = [angle(yaw)? % 360., angle(pitch)?.clamp(-90., 90.)];
+        return Ok(PlayerCommand::TeleportFacing(destination, rotation));
     }
     Ok(PlayerCommand::Teleport(destination))
 }
@@ -171,8 +182,10 @@ fn intent<'a>(name: &str, args: &[&'a str]) -> Result<(&'a str, PlayerCommand)> 
         ("gamemode" | "gm", _) => {
             Err("Usage: /gamemode <survival|creative|adventure|spectator> [player]")
         }
-        ("tp" | "teleport", [_, _, _]) => Ok(("@s", teleport(args)?)),
-        ("tp" | "teleport", [who, _, _, _]) => Ok((who, teleport(&args[1..])?)),
+        ("tp" | "teleport", [_, _, _] | [_, _, _, _, _]) => Ok(("@s", teleport(args)?)),
+        ("tp" | "teleport", [who, _, _, _] | [who, _, _, _, _, _]) => {
+            Ok((who, teleport(&args[1..])?))
+        }
         ("data", ["get", "entity", who]) => Ok((who, PlayerCommand::Inspect(None))),
         ("data", ["get", "entity", who, field]) => {
             let key = DATA_FIELDS

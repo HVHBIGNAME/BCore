@@ -1,20 +1,40 @@
-//! Player menu 0, owned by the gameplay tick. Slots 0..9 are reserved for
-//! crafting and armour; only ordinary storage, the hotbar and offhand can change.
-use super::packets::{self, Click, ClickKind, SimpleStack, PLAYER_MENU_SLOTS};
+//! Tick-owned player slots and the active window. A chest view is an immutable
+//! snapshot; only the gameplay owner can publish a transfer to the Level.
+use std::sync::Arc;
+
+use bcore_core::BlockPos;
+use bcore_worldgen::block_entity::ChestSlots;
+use bcore_worldgen::loot::ItemStack;
+
+use super::packets::{self, Click, ClickKind, PLAYER_MENU_SLOTS};
+use super::stack::Slot;
 use crate::gameplay::GameMode;
 
 const MAIN: std::ops::Range<usize> = 9..36;
 const HOTBAR: std::ops::Range<usize> = 36..45;
 const OFFHAND: usize = 45;
-const STORAGE: std::ops::RangeInclusive<usize> = 9..=OFFHAND;
+const CHEST: usize = 27;
+const CHEST_MENU: usize = CHEST + 36;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct ChestView {
+    pub pos: BlockPos,
+    pub window: i32,
+    pub epoch: u64,
+    pub spectator: bool,
+    pub slots: Arc<ChestSlots>,
+    state: i32,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Inventory {
     pub selected: u8,
-    slots: [Option<SimpleStack>; PLAYER_MENU_SLOTS],
-    cursor: Option<SimpleStack>,
+    slots: [Slot; PLAYER_MENU_SLOTS],
+    cursor: Slot,
     state: i32,
     drag: Option<Drag>,
+    chest: Option<ChestView>,
+    counter: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,10 +47,12 @@ impl Default for Inventory {
     fn default() -> Self {
         Self {
             selected: 0,
-            slots: [None; PLAYER_MENU_SLOTS],
+            slots: std::array::from_fn(|_| None),
             cursor: None,
             state: packets::INITIAL_STATE_ID,
             drag: None,
+            chest: None,
+            counter: 0,
         }
     }
 }
@@ -44,43 +66,119 @@ fn menu_slot(index: u8) -> Option<usize> {
     }
 }
 
-/// Move up to `limit` items between two compatible stacks. A zero count is
-/// never stored. All block items admitted by the current bindings stack to 64.
-fn transfer(from: &mut Option<SimpleStack>, to: &mut Option<SimpleStack>, limit: u8) {
-    let Some(source) = *from else { return };
-    if to.is_some_and(|s| s.item != source.item) {
+fn transfer(from: &mut Slot, to: &mut Slot, limit: i32) {
+    let Some(source) = from.as_ref() else { return };
+    if to
+        .as_ref()
+        .is_some_and(|s| !s.same_item_and_components(source))
+    {
         return;
     }
-    let count = to.map_or(0, |s| s.count);
-    let moved = source.count.min(limit).min(64 - count);
-    if moved == 0 {
+    let count = to.as_ref().map_or(0, ItemStack::count);
+    let moved = source
+        .count()
+        .min(limit)
+        .min(source.max_stack_size() - count);
+    if moved <= 0 {
         return;
     }
-    *to = Some(SimpleStack {
-        item: source.item,
-        count: count + moved,
-    });
-    *from = (source.count > moved).then_some(SimpleStack {
-        count: source.count - moved,
-        ..source
-    });
+    *to = Some(source.with_count(count + moved));
+    *from = (source.count() > moved).then(|| source.with_count(source.count() - moved));
+}
+
+fn distribute(slots: &mut [Slot], stack: &mut Slot, order: impl Iterator<Item = usize> + Clone) {
+    for occupied in [true, false] {
+        for i in order.clone() {
+            if stack.is_none() {
+                return;
+            }
+            if slots[i].is_some() == occupied {
+                transfer(stack, &mut slots[i], i32::MAX);
+            }
+        }
+    }
 }
 
 impl Inventory {
+    pub fn chest(&self) -> Option<&ChestView> {
+        self.chest.as_ref()
+    }
+
+    pub fn open_chest(
+        &mut self,
+        pos: BlockPos,
+        slots: Arc<ChestSlots>,
+        epoch: u64,
+        spectator: bool,
+    ) -> i32 {
+        debug_assert!(self.chest.is_none());
+        self.drag = None;
+        self.counter = self.counter % 100 + 1;
+        self.chest = Some(ChestView {
+            pos,
+            window: self.counter,
+            epoch,
+            spectator,
+            slots,
+            state: packets::INITIAL_STATE_ID,
+        });
+        self.counter
+    }
+
+    pub fn update_chest(&mut self, slots: Arc<ChestSlots>) {
+        self.chest.as_mut().expect("open window").slots = slots;
+        self.advance();
+    }
+
+    pub fn window(&self) -> i32 {
+        self.chest().map_or(0, |view| view.window)
+    }
+
+    fn menu_state(&self) -> i32 {
+        self.chest().map_or(self.state, |view| view.state)
+    }
+
+    fn visible(&self) -> impl Iterator<Item = &Slot> {
+        let (prefix, player) = match self.chest() {
+            Some(view) => (&view.slots[..], &self.slots[MAIN.start..OFFHAND]),
+            None => (&[][..], &self.slots[..]),
+        };
+        prefix.iter().chain(player)
+    }
+
     pub fn content(&self) -> Vec<u8> {
-        packets::encode_content(self.state, &self.slots, self.cursor)
+        packets::menu_content(
+            self.window(),
+            self.menu_state(),
+            self.visible(),
+            self.cursor.as_ref(),
+        )
+    }
+
+    /// Pickup and commands can touch the offhand, which is outside a chest's
+    /// 63 slots. Send it separately when publishing those inventory changes.
+    pub fn sync_player_slots(&self, player: &crate::shared::PlayerHandle) {
+        let mut frames = self.content();
+        if self.chest.is_some() {
+            frames.extend(packets::inventory_slot(40, self.get(40)));
+        }
+        player.outbox.push(&frames);
     }
 
     fn advance(&mut self) {
-        self.state = (self.state + 1) & 0x7fff;
+        let state = match &mut self.chest {
+            Some(view) => &mut view.state,
+            None => &mut self.state,
+        };
+        *state = (*state + 1) & 0x7fff;
         self.drag = None;
     }
 
-    pub fn get(&self, index: u8) -> Option<SimpleStack> {
-        self.slots[menu_slot(index)?]
+    pub fn get(&self, index: u8) -> Option<&ItemStack> {
+        self.slots[menu_slot(index)?].as_ref()
     }
 
-    pub fn set(&mut self, index: u8, stack: Option<SimpleStack>) {
+    pub fn set(&mut self, index: u8, stack: Slot) {
         if let Some(slot) = menu_slot(index) {
             self.slots[slot] = stack;
             self.drag = None;
@@ -101,67 +199,57 @@ impl Inventory {
         self.advance();
     }
 
-    pub fn take(&mut self, index: u8, count: u8) -> Option<SimpleStack> {
+    pub fn take(&mut self, index: u8, count: u8) -> Slot {
         let mut taken = None;
-        transfer(&mut self.slots[menu_slot(index)?], &mut taken, count);
+        transfer(&mut self.slots[menu_slot(index)?], &mut taken, count.into());
         if taken.is_some() {
             self.drag = None;
         }
         taken
     }
 
-    fn distribute(
-        &mut self,
-        stack: &mut Option<SimpleStack>,
-        slots: impl Iterator<Item = usize> + Clone,
-    ) {
-        for occupied in [true, false] {
-            for i in slots.clone() {
-                if stack.is_none() {
-                    return;
-                }
-                if self.slots[i].is_some() == occupied {
-                    transfer(stack, &mut self.slots[i], 64);
-                }
-            }
-        }
-    }
-
     /// Returns the amount accepted. Automatic pickup merges into the selected
     /// hand and an existing offhand stack before using normal storage.
-    pub fn insert(&mut self, stack: SimpleStack) -> u8 {
+    pub fn insert(&mut self, stack: ItemStack) -> u8 {
+        let count = stack.count();
         let mut rest = Some(stack);
         for i in [HOTBAR.start + self.selected as usize, OFFHAND] {
             if self.slots[i].is_some() {
-                transfer(&mut rest, &mut self.slots[i], 64);
+                transfer(&mut rest, &mut self.slots[i], i32::MAX);
             }
         }
-        self.distribute(&mut rest, HOTBAR.chain(MAIN));
-        let accepted = stack.count - rest.map_or(0, |s| s.count);
+        distribute(&mut self.slots, &mut rest, HOTBAR.chain(MAIN));
+        let accepted = count - rest.as_ref().map_or(0, ItemStack::count);
         if accepted != 0 {
             self.advance();
         }
-        accepted
+        accepted as u8
     }
 
     pub fn close(&mut self) {
+        if self.chest.take().is_some() {
+            self.advance();
+        }
         self.drag = None;
         if let Some(stack) = self.cursor.take() {
-            let accepted = self.insert(stack);
-            if accepted < stack.count {
-                self.cursor = Some(SimpleStack {
-                    count: stack.count - accepted,
-                    ..stack
-                });
+            let accepted = i32::from(self.insert(stack.clone()));
+            if accepted < stack.count() {
+                self.cursor = Some(stack.with_count(stack.count() - accepted));
             }
         }
+    }
+
+    pub fn take_cursor(&mut self) -> Slot {
+        let stack = self.cursor.take()?;
+        self.advance();
+        Some(stack)
     }
 
     /// Walk the cursor and every slot exactly once. A stack that cannot be
     /// published at the entity cap stays with the player through respawn.
-    pub fn drop_on_death(&mut self, mut spawn: impl FnMut(SimpleStack) -> bool) {
+    pub fn drop_on_death(&mut self, mut spawn: impl FnMut(ItemStack) -> bool) {
         for slot in self.slots.iter_mut().chain([&mut self.cursor]) {
-            if slot.is_some_and(&mut spawn) {
+            if slot.clone().is_some_and(&mut spawn) {
                 *slot = None;
             }
         }
@@ -173,19 +261,17 @@ impl Inventory {
         let mut removed = 0;
         for slot in self.slots.iter_mut().chain([&mut self.cursor]) {
             let Some(stack) = slot else { continue };
-            if filter.is_some_and(|id| stack.item != id) {
+            if filter.is_some_and(|id| stack.numeric_id() != id) {
                 continue;
             }
             if limit == 0 {
-                removed += u32::from(stack.count);
+                removed += stack.count() as u32;
                 continue;
             }
-            let count = (limit - removed).min(u32::from(stack.count));
-            stack.count -= count as u8;
+            let count = (limit - removed).min(stack.count() as u32);
             removed += count;
-            if stack.count == 0 {
-                *slot = None;
-            }
+            let left = stack.count() - count as i32;
+            *slot = (left > 0).then(|| stack.with_count(left));
             if removed == limit {
                 break;
             }
@@ -196,49 +282,116 @@ impl Inventory {
         removed
     }
 
+    /// Predictions never supply stacks. Apply one intent to an isolated copy of
+    /// the visible slots, with the offhand appended for number-key swaps only.
+    pub fn click(&mut self, click: Click, mode: GameMode, can_drop: bool) -> Slot {
+        if click.window != self.window()
+            || click.state != self.menu_state()
+            || mode == GameMode::Spectator
+        {
+            self.drag = None;
+            return None;
+        }
+        let chest = self.chest.is_some();
+        let mut slots: Vec<_> = self.visible().cloned().collect();
+        if chest {
+            slots.push(self.slots[OFFHAND].clone());
+        }
+        let mut menu = Menu {
+            slots,
+            cursor: self.cursor.clone(),
+            drag: self.drag.take(),
+            chest,
+        };
+        let dropped = menu.click(click, mode, can_drop);
+        self.drag = menu.drag;
+        let offset = if chest { CHEST } else { MAIN.start };
+        let changed = chest && self.chest().unwrap().slots[..] != menu.slots[..CHEST];
+        if changed || self.slots[MAIN.start..] != menu.slots[offset..] || self.cursor != menu.cursor
+        {
+            if changed {
+                self.chest.as_mut().unwrap().slots =
+                    Arc::new(std::array::from_fn(|i| menu.slots[i].take()));
+            }
+            self.slots[MAIN.start..].swap_with_slice(&mut menu.slots[offset..]);
+            self.cursor = menu.cursor;
+            self.advance();
+        }
+        dropped
+    }
+}
+
+struct Menu {
+    slots: Vec<Slot>,
+    cursor: Slot,
+    drag: Option<Drag>,
+    chest: bool,
+}
+
+impl Menu {
+    fn storage(&self) -> std::ops::Range<usize> {
+        if self.chest {
+            0..CHEST_MENU
+        } else {
+            MAIN.start..PLAYER_MENU_SLOTS
+        }
+    }
+
     fn pickup(&mut self, i: usize, right: bool) {
         let slot = &mut self.slots[i];
-        match (*slot, self.cursor) {
+        match (slot.as_ref(), self.cursor.as_ref()) {
             (Some(stack), None) => {
                 let count = if right {
-                    stack.count.div_ceil(2)
+                    (stack.count() + 1) / 2
                 } else {
-                    stack.count
+                    stack.count()
                 };
                 transfer(slot, &mut self.cursor, count);
             }
-            (Some(stack), Some(held)) if stack.item != held.item => {
+            (Some(stack), Some(held)) if !stack.same_item_and_components(held) => {
                 std::mem::swap(slot, &mut self.cursor)
             }
-            _ => transfer(&mut self.cursor, slot, if right { 1 } else { 64 }),
+            _ => transfer(&mut self.cursor, slot, if right { 1 } else { i32::MAX }),
         }
     }
 
     fn quick_move(&mut self, i: usize) {
         let mut stack = self.slots[i].take();
-        if MAIN.contains(&i) {
-            self.distribute(&mut stack, HOTBAR);
+        if self.chest && i < CHEST {
+            distribute(&mut self.slots, &mut stack, (CHEST..CHEST_MENU).rev());
+        } else if self.chest {
+            distribute(&mut self.slots, &mut stack, 0..CHEST);
+        } else if MAIN.contains(&i) {
+            distribute(&mut self.slots, &mut stack, HOTBAR);
         } else if HOTBAR.contains(&i) {
-            self.distribute(&mut stack, MAIN);
+            distribute(&mut self.slots, &mut stack, MAIN);
         } else {
-            self.distribute(&mut stack, MAIN.chain(HOTBAR));
+            distribute(&mut self.slots, &mut stack, MAIN.chain(HOTBAR));
         }
         self.slots[i] = stack;
     }
 
     fn pickup_all(&mut self, reverse: bool) {
         for partial in [true, false] {
-            for n in STORAGE {
-                let i = if reverse { OFFHAND + MAIN.start - n } else { n };
-                if self.slots[i].is_some_and(|s| (s.count < 64) == partial) {
-                    transfer(&mut self.slots[i], &mut self.cursor, 64);
+            let range = self.storage();
+            for n in range.clone() {
+                let i = if reverse {
+                    range.end - 1 + range.start - n
+                } else {
+                    n
+                };
+                if self.slots[i]
+                    .as_ref()
+                    .is_some_and(|s| (s.count() < s.max_stack_size()) == partial)
+                {
+                    transfer(&mut self.slots[i], &mut self.cursor, i32::MAX);
                 }
             }
         }
     }
 
     fn quick_craft(&mut self, click: Click, creative: bool) {
-        let Some(cursor) = self.cursor else {
+        let Some(cursor) = self.cursor.clone() else {
             self.drag = None;
             return;
         };
@@ -256,10 +409,12 @@ impl Inventory {
             }
             (1, Some(mut drag)) if kind == drag.kind => {
                 let i = click.slot as usize;
-                if STORAGE.contains(&i)
+                if self.storage().contains(&i)
                     && !drag.slots.contains(&i)
-                    && (kind == 2 || drag.slots.len() < cursor.count as usize)
-                    && self.slots[i].is_none_or(|s| s.item == cursor.item && s.count < 64)
+                    && (kind == 2 || drag.slots.len() < cursor.count() as usize)
+                    && self.slots[i].as_ref().is_none_or(|s| {
+                        s.same_item_and_components(&cursor) && s.count() < s.max_stack_size()
+                    })
                 {
                     drag.slots.push(i);
                 }
@@ -269,16 +424,13 @@ impl Inventory {
                 if click.slot == -999 && kind == drag.kind && !drag.slots.is_empty() =>
             {
                 let amount = if kind == 0 {
-                    cursor.count / drag.slots.len() as u8
+                    cursor.count() / drag.slots.len() as i32
                 } else {
                     1
                 };
                 for i in drag.slots {
                     if kind == 2 {
-                        self.slots[i] = Some(SimpleStack {
-                            count: 64,
-                            ..cursor
-                        });
+                        self.slots[i] = Some(cursor.with_count(cursor.max_stack_size()));
                     } else {
                         transfer(&mut self.cursor, &mut self.slots[i], amount);
                     }
@@ -288,17 +440,10 @@ impl Inventory {
         }
     }
 
-    /// A stale request receives a full correction without replaying a transfer.
-    /// The state only advances when the slot or cursor contents actually change.
-    pub fn click(&mut self, click: Click, mode: GameMode, can_drop: bool) -> Option<SimpleStack> {
-        if click.window != 0 || click.state != self.state || mode == GameMode::Spectator {
-            self.drag = None;
-            return None;
-        }
+    fn click(&mut self, click: Click, mode: GameMode, can_drop: bool) -> Slot {
         if click.kind != ClickKind::QuickCraft {
             self.drag = None;
         }
-        let before = (self.slots, self.cursor);
         let mut dropped = None;
         let i = click.slot as usize;
         let button = click.button;
@@ -309,17 +454,20 @@ impl Inventory {
                 transfer(
                     &mut self.cursor,
                     &mut dropped,
-                    if button == 0 { 64 } else { 1 },
+                    if button == 0 { i32::MAX } else { 1 },
                 );
             }
-            _ if !STORAGE.contains(&i) => return None,
+            _ if !self.storage().contains(&i) => return None,
             ClickKind::Pickup if button <= 1 => self.pickup(i, button == 1),
             ClickKind::QuickMove if button <= 1 => self.quick_move(i),
             ClickKind::Swap if button <= 8 || button == 40 => {
-                self.slots.swap(i, menu_slot(button).unwrap());
+                let offset = if self.chest { CHEST - MAIN.start } else { 0 };
+                self.slots.swap(i, menu_slot(button).unwrap() + offset);
             }
             ClickKind::Clone if creative && button == 2 && self.cursor.is_none() => {
-                self.cursor = self.slots[i].map(|s| SimpleStack { count: 64, ..s });
+                self.cursor = self.slots[i]
+                    .as_ref()
+                    .map(|s| s.with_count(s.max_stack_size()));
             }
             ClickKind::PickupAll
                 if button <= 1 && self.cursor.is_some() && self.slots[i].is_none() =>
@@ -330,17 +478,18 @@ impl Inventory {
                 transfer(
                     &mut self.slots[i],
                     &mut dropped,
-                    if button == 0 { 1 } else { 64 },
+                    if button == 0 { 1 } else { i32::MAX },
                 );
             }
             _ => {}
         }
-        if before != (self.slots, self.cursor) {
-            self.advance();
-        }
         dropped
     }
 }
+
+#[cfg(test)]
+#[path = "inventory_chest_tests.rs"]
+mod chest_tests;
 
 #[cfg(test)]
 mod tests {
@@ -350,11 +499,8 @@ mod tests {
     use crate::protocol_26_3::gameplay_tests::sample;
     use std::io::Cursor;
 
-    fn diamond(count: u8) -> Option<SimpleStack> {
-        Some(SimpleStack {
-            item: bcore_registry::registry_id("ITEM", "minecraft:diamond_block").unwrap(),
-            count,
-        })
+    fn diamond(count: u8) -> Slot {
+        crate::blocks::stack::plain(bcore_registry::item::DIAMOND_BLOCK, count)
     }
 
     fn click(inv: &mut Inventory, slot: i16, button: u8, kind: ClickKind) {
@@ -394,25 +540,34 @@ mod tests {
         let mut inv = Inventory::default();
         inv.set(0, diamond(7));
         click(&mut inv, 36, 1, ClickKind::Pickup);
-        assert_eq!((inv.get(0), inv.cursor), (diamond(3), diamond(4)));
+        assert_eq!(
+            (inv.get(0).cloned(), inv.cursor.clone()),
+            (diamond(3), diamond(4))
+        );
         click(&mut inv, 9, 1, ClickKind::Pickup);
-        assert_eq!((inv.get(9), inv.cursor), (diamond(1), diamond(3)));
+        assert_eq!(
+            (inv.get(9).cloned(), inv.cursor.clone()),
+            (diamond(1), diamond(3))
+        );
         click(&mut inv, 9, 0, ClickKind::Pickup);
         click(&mut inv, 9, 0, ClickKind::QuickMove);
         assert_eq!(
-            (inv.get(0), inv.cursor, inv.get(9)),
+            (inv.get(0).cloned(), inv.cursor.clone(), inv.get(9).cloned()),
             (diamond(7), None, None)
         );
         click(&mut inv, 36, 40, ClickKind::Swap);
-        assert_eq!((inv.get(0), inv.get(40)), (None, diamond(7)));
+        assert_eq!((inv.get(0), inv.get(40)), (None, diamond(7).as_ref()));
         inv.swap_hands();
         click(&mut inv, 36, 0, ClickKind::Pickup);
         inv.close();
-        assert_eq!((inv.get(0), inv.cursor), (diamond(7), None));
+        assert_eq!(
+            (inv.get(0), inv.cursor.as_ref()),
+            (diamond(7).as_ref(), None)
+        );
         inv.set(9, diamond(63));
         click(&mut inv, 36, 0, ClickKind::Pickup);
         click(&mut inv, 9, 0, ClickKind::Pickup);
-        assert_eq!((inv.get(9), inv.cursor), (diamond(64), diamond(6)));
+        assert_eq!((inv.get(9).cloned(), inv.cursor), (diamond(64), diamond(6)));
     }
 
     #[test]
@@ -447,7 +602,7 @@ mod tests {
         assert_eq!(inv, before);
         inv.click(pick, GameMode::Survival, true);
         inv.click(pick, GameMode::Survival, true);
-        assert_eq!((inv.cursor, inv.state), (diamond(7), 2));
+        assert_eq!((inv.cursor.clone(), inv.state), (diamond(7), 2));
         inv.state = 32767;
         click(&mut inv, 9, 0, ClickKind::Pickup);
         assert_eq!(inv.state, 0);
@@ -466,13 +621,24 @@ mod tests {
         click(&mut inv, -999, 2, ClickKind::QuickCraft);
         assert_eq!(inv.state, 2);
         assert_eq!(
-            (inv.get(9), inv.get(10), inv.get(0), inv.cursor),
+            (
+                inv.get(9).cloned(),
+                inv.get(10).cloned(),
+                inv.get(0).cloned(),
+                inv.cursor.clone()
+            ),
             (diamond(3), diamond(3), diamond(3), diamond(2))
         );
         inv.set(1, diamond(64));
         click(&mut inv, 11, 0, ClickKind::PickupAll);
         assert_eq!(
-            (inv.get(9), inv.get(10), inv.get(0), inv.get(1), inv.cursor),
+            (
+                inv.get(9).cloned(),
+                inv.get(10).cloned(),
+                inv.get(0).cloned(),
+                inv.get(1).cloned(),
+                inv.cursor
+            ),
             (None, None, None, diamond(11), diamond(64))
         );
     }
@@ -485,7 +651,7 @@ mod tests {
         }
         inv.set(32, diamond(62));
         assert_eq!(inv.insert(diamond(7).unwrap()), 2);
-        assert_eq!(inv.get(32), diamond(64));
+        assert_eq!(inv.get(32), diamond(64).as_ref());
         assert_eq!(inv.insert(diamond(7).unwrap()), 0);
         inv.cursor = diamond(5);
         inv.close();

@@ -2,9 +2,11 @@
 use std::io::{Cursor, Read};
 
 use bcore_core::{varint::encode_varint, BlockPos, ChunkPos};
+use bcore_worldgen::loot::ItemStack;
 
 use crate::packet::{read_varint, write_packet, PacketError};
 
+pub(super) mod chest;
 mod click;
 pub(crate) use click::remap_click_26_3;
 pub use click::{Click, ClickKind};
@@ -346,6 +348,31 @@ pub fn encode_inventory(slot: u8, stack: Option<SimpleStack>) -> Vec<u8> {
     encode_varint(i32::from(slot), &mut payload);
     write_stack(&mut payload, stack);
     frame(CB_PLAYER_INVENTORY, &payload)
+}
+
+pub(super) fn inventory_slot(slot: u8, stack: Option<&ItemStack>) -> Vec<u8> {
+    let mut payload = vec![slot];
+    super::stack::write(&mut payload, stack);
+    frame(CB_PLAYER_INVENTORY, &payload)
+}
+
+pub(super) fn menu_content<'a>(
+    window: i32,
+    state: i32,
+    slots: impl Iterator<Item = &'a Option<ItemStack>>,
+    cursor: Option<&ItemStack>,
+) -> Vec<u8> {
+    let mut payload = Vec::new();
+    encode_varint(window, &mut payload);
+    encode_varint(state, &mut payload);
+    let len = slots.size_hint();
+    assert_eq!(len.1, Some(len.0));
+    encode_varint(len.0 as i32, &mut payload);
+    for slot in slots {
+        super::stack::write(&mut payload, slot.as_ref());
+    }
+    super::stack::write(&mut payload, cursor);
+    frame(CB_CONTAINER_CONTENT, &payload)
 }
 
 pub(super) fn write_stack(payload: &mut Vec<u8>, stack: Option<SimpleStack>) {

@@ -20,13 +20,15 @@ pub struct LevelBlockEdit {
 /// One loaded-world batch, acquired between generation stages. Methods never
 /// request generation or re-enter the generation mutex.
 pub struct LevelAccess<'a> {
-    state: MutexGuard<'a, GenerationState>,
+    pub(super) state: MutexGuard<'a, GenerationState>,
+    pub(super) generator: crate::WorldGenerator,
 }
 
 impl GenerationWorld {
     pub fn level_access(&self) -> Result<LevelAccess<'_>, GenerationError> {
         Ok(LevelAccess {
             state: self.state.lock().map_err(|_| GenerationError::Poisoned)?,
+            generator: self.generator,
         })
     }
 
@@ -35,7 +37,10 @@ impl GenerationWorld {
             Ok(state) => {
                 self.runtime_waiting.store(false, Ordering::Release);
                 self.runtime_wake.notify_one();
-                Ok(Some(LevelAccess { state }))
+                Ok(Some(LevelAccess {
+                    state,
+                    generator: self.generator,
+                }))
             }
             Err(TryLockError::WouldBlock) => {
                 self.runtime_waiting.store(true, Ordering::Release);

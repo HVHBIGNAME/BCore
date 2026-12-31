@@ -630,6 +630,15 @@ fn copy_sound_holder(
     Some(())
 }
 
+pub(crate) fn sound_packet_26_3(payload: &[u8]) -> Option<Vec<u8>> {
+    let mut reader = Reader::new(payload, 0);
+    let mut out = Vec::with_capacity(payload.len());
+    copy_sound_holder(&mut reader, &mut out, CodecDirection::To26_3)?;
+    reader.copy_varint(&mut out)?; // SoundSource
+    copy_bytes(&mut reader, &mut out, 3 * 4 + 2 * 4 + 8)?; // position, volume, pitch, seed
+    (reader.remaining() == 0).then_some(out)
+}
+
 fn copy_mob_effect_instance(
     reader: &mut Reader<'_>,
     out: &mut Vec<u8>,

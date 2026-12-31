@@ -1,9 +1,9 @@
-//! Null-player inventory access on the retained level's block entity.
-use bcore_core::ChunkPos;
+//! Deferred loot and atomic menu transfers on the retained Level block entity.
+use bcore_core::{BlockPos, ChunkPos};
 
 use super::full::{block_entity_error, core_block_entity_tag, ChunkLifecycle};
-use super::{FeatureBlockEntity, GenerationError, GenerationState, GenerationWorld};
-use crate::block_entity::{BlockEntity, ChestInventory, MaterializedBlockEntity};
+use super::{FeatureBlockEntity, GenerationError, GenerationState, GenerationWorld, LevelAccess};
+use crate::block_entity::{BlockEntity, ChestInventory, ChestSlots, MaterializedBlockEntity};
 use crate::feature_world::{FeatureError, Pos};
 use crate::loot::{self, FillOutcome, LootContext, LootEngine, LootRng, LootWorld};
 use crate::structure::template::{Nbt, TemplateBlockEntity};
@@ -12,6 +12,31 @@ use crate::GeneratedChunk;
 
 type LocalPos = (usize, i32, usize);
 const BOUNDARY: &str = "chest unpack";
+
+enum Access {
+    Skip,
+    Read,
+    Replace,
+}
+
+fn local(pos: BlockPos) -> LocalPos {
+    let (x, y, z) = pos.local();
+    (x as usize, y, z as usize)
+}
+
+fn supported_table(engine: &LootEngine, key: &str) -> bool {
+    key.starts_with("minecraft:chests/") && engine.table(key).is_ok_and(|t| !t.is_missing())
+}
+
+fn standard_chest(entity: &FeatureBlockEntity) -> bool {
+    let tag = &entity.full_data;
+    ["lock", "Lock", "CustomName", "custom_name"]
+        .iter()
+        .all(|field| tag.get(*field).is_none())
+        && tag
+            .get("components")
+            .is_none_or(|value| value.as_object().is_some_and(|fields| fields.is_empty()))
+}
 
 impl GenerationWorld {
     /// Access an existing, single chest on a converted level chunk. This is the
@@ -65,7 +90,103 @@ impl GenerationWorld {
             Pos,
         ) -> loot::Result<Option<FillOutcome>>,
     ) -> Result<Option<ChestInventory>, GenerationError> {
-        let mut state = self.state.lock().map_err(|_| GenerationError::Poisoned)?;
+        self.level_access()?.visit_chest(
+            pos,
+            local,
+            engine,
+            false,
+            |inventory, world, origin| unpack(inventory, world, origin).map(|_| Access::Read),
+            || {},
+        )
+    }
+}
+
+impl LevelAccess<'_> {
+    /// Open only single, unlocked chests. The live catalog is limited to the
+    /// seeded tables whose +0 luck fills agree with and without THIS_ENTITY on
+    /// both releases. Spectators may inspect already generated contents only.
+    /// The callback marks a materialization or consumed key for saving, including
+    /// when evaluation fails after the table has already been consumed.
+    pub fn open_chest(
+        &mut self,
+        pos: BlockPos,
+        spectator: bool,
+        changed: impl FnOnce(),
+    ) -> Result<Option<ChestInventory>, GenerationError> {
+        let engine = LootEngine::vanilla().map_err(|e| loot_error(pos.chunk(), e))?;
+        self.visit_chest(
+            pos.chunk(),
+            local(pos),
+            engine,
+            true,
+            |inventory, world, origin| {
+                if let Some(key) = inventory.loot_table() {
+                    if spectator || inventory.loot_seed() == 0 || !supported_table(engine, key) {
+                        return Ok(Access::Skip);
+                    }
+                    // The sole location-dependent shared table requires a loaded
+                    // quart biome owner. A missing neighbour must not cost the key.
+                    if key == "minecraft:chests/abandoned_mineshaft"
+                        && !matches!(world.biome_if_loaded(origin.into()), Ok(Some(_)))
+                    {
+                        return Ok(Access::Skip);
+                    }
+                    inventory.unpack_with_context(
+                        engine,
+                        LootContext::CHEST.with_location(Some(center(origin)), world),
+                    )?;
+                }
+                Ok(Access::Read)
+            },
+            changed,
+        )
+    }
+
+    /// Compare the whole inventory including component patches. A stale menu
+    /// cannot overwrite another viewer's transfer or initiate another fill.
+    pub fn replace_chest_slots(
+        &mut self,
+        pos: BlockPos,
+        expected: &ChestSlots,
+        slots: ChestSlots,
+    ) -> Result<bool, GenerationError> {
+        let engine = LootEngine::vanilla().map_err(|e| loot_error(pos.chunk(), e))?;
+        let mut changed = false;
+        self.visit_chest(
+            pos.chunk(),
+            local(pos),
+            engine,
+            true,
+            |inventory, _, _| {
+                if inventory.loot_table().is_some()
+                    || inventory.slots() != expected
+                    || &slots == expected
+                    || slots
+                        .iter()
+                        .flatten()
+                        .any(|s| s.count() > s.max_stack_size())
+                {
+                    return Ok(Access::Skip);
+                }
+                *inventory =
+                    ChestInventory::with_slots(engine, slots, None, inventory.loot_seed())?;
+                Ok(Access::Replace)
+            },
+            || changed = true,
+        )?;
+        Ok(changed)
+    }
+
+    fn visit_chest(
+        &mut self,
+        pos: ChunkPos,
+        local: LocalPos,
+        engine: &LootEngine,
+        menu: bool,
+        visit: impl FnOnce(&mut ChestInventory, &dyn LootWorld, Pos) -> loot::Result<Access>,
+        changed: impl FnOnce(),
+    ) -> Result<Option<ChestInventory>, GenerationError> {
+        let state = &mut *self.state;
         state.level(pos)?;
         let Some(chunk) = state.region.owned_chunk_ref(pos) else {
             return Ok(None);
@@ -75,21 +196,38 @@ impl GenerationWorld {
         else {
             return Ok(None);
         };
+        if menu && !standard_chest(&entity) {
+            return Ok(None);
+        }
         let mut inventory = read_inventory(engine, &entity).map_err(|e| loot_error(pos, e))?;
-        let had_key = inventory.loot_table().is_some();
-        let world = ChestLootWorld {
-            state: &state,
-            zoom: crate::biome_zoom::BiomeZoom::new(self.generator.seed()),
-        };
-        let result = unpack(&mut inventory, &world, world_pos);
-        let consumed = had_key && inventory.loot_table().is_none();
-        if let Err(error) = &result {
-            if !consumed {
-                return Err(loot_error(pos, error.clone()));
+        // A 777-only key must never resolve to EMPTY in the legacy catalog.
+        if !menu && self.generator.version() == crate::WorldgenVersion::V26_3 {
+            if let Some(key) = inventory.loot_table() {
+                if !supported_table(engine, key) {
+                    return Err(loot_error(
+                        pos,
+                        loot::LootError::Unsupported {
+                            path: key.into(),
+                            kind: "26.3 chest table".into(),
+                        },
+                    ));
+                }
             }
         }
-        if !had_key && !chunk.pending_block_entities.contains_key(&local) {
-            return Ok(Some(inventory));
+        let had_key = inventory.loot_table().is_some();
+        let world = ChestLootWorld {
+            state,
+            zoom: crate::biome_zoom::BiomeZoom::new(self.generator.seed()),
+        };
+        let result = visit(&mut inventory, &world, world_pos);
+        let consumed = had_key && inventory.loot_table().is_none();
+        match &result {
+            Err(error) if !consumed => return Err(loot_error(pos, error.clone())),
+            Ok(Access::Skip) => return Ok(None),
+            Ok(Access::Read) if !consumed && !chunk.pending_block_entities.contains_key(&local) => {
+                return Ok(Some(inventory))
+            }
+            _ => {}
         }
         // Evaluation can fail after consuming the key. Persist that transition
         // before reporting the error, so another access cannot reroll the table.
@@ -110,6 +248,7 @@ impl GenerationWorld {
             };
             level.retained_proto.promote_core_member(local);
         }
+        changed();
         result.map_err(|e| loot_error(pos, e))?;
         Ok(Some(inventory))
     }

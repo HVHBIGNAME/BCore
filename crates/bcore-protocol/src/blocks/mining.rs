@@ -122,7 +122,7 @@ impl Mining {
 impl BlockOwner {
     fn held(&self, player: PlayerId) -> Option<u32> {
         let inv = self.inventories.get(&player)?;
-        inv.get(inv.selected).map(|s| s.item)
+        inv.get(inv.selected).map(|s| s.numeric_id())
     }
 
     pub(super) fn cancel_mining(&mut self, server: &ServerState, player: PlayerId) {
@@ -145,7 +145,7 @@ impl BlockOwner {
             let held = inventories
                 .get(&id)
                 .and_then(|inv| inv.get(inv.selected))
-                .map(|s| s.item);
+                .map(|s| s.numeric_id());
             let Some(ctx) = current.filter(|ctx| {
                 ctx.game_mode == GameMode::Survival
                     && ctx.interaction_epoch == work.interaction_epoch

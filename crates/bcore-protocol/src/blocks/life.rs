@@ -198,6 +198,7 @@ impl BlockOwner {
         player: &PlayerHandle,
         mut context: PlayerContext,
     ) {
+        self.validate_chest(server, player, &context);
         context.life.vitals.sync(player);
         if let Some(kind) = context.life.death.take() {
             self.cancel_mining(server, player.id);

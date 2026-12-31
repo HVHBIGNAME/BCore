@@ -214,9 +214,15 @@ fn negative_pillar_chains_break_each_axis_and_reject_unsupported_requests_withou
         (24, 0, BlockPos::new(2, 65, -9), [0.5; 3]),
     ] {
         builder.clear();
+        // Ordinary chest use now opens the menu. Sneaking with a held pillar
+        // tests the unsupported placement path without materializing the chest.
+        if sequence == 24 {
+            builder.send(SB_PLAYER_INPUT, &[0x20]);
+        }
         builder.place(hit, 1, hand, offsets, false, sequence);
         builder.ack(sequence);
     }
+    builder.send(SB_PLAYER_INPUT, &[0]);
     builder.move_to(3.5, 65.0, -8.5);
     builder.clear();
     builder.place(BlockPos::new(3, 64, -9), 1, 0, [0.5; 3], false, 25);

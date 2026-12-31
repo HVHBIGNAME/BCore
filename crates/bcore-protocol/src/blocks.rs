@@ -1,6 +1,7 @@
 //! Tick-owned inventory and block actions on already loaded Level data.
 mod actions;
 mod bindings;
+mod chest;
 mod collision;
 mod contact;
 mod drops;
@@ -12,6 +13,7 @@ pub mod packets;
 mod queue;
 mod runtime;
 mod saving;
+mod stack;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -83,6 +85,10 @@ impl PlayerContext {
     }
 
     fn can_edit(&self, pos: BlockPos) -> bool {
+        matches!(self.game_mode, GameMode::Survival | GameMode::Creative) && self.can_reach(pos, 1.)
+    }
+
+    fn can_reach(&self, pos: BlockPos, margin: f64) -> bool {
         let bounds = bindings::player_bounds();
         let eyes = [
             self.position[0],
@@ -95,10 +101,9 @@ impl PlayerContext {
             0.0
         };
         self.ready()
-            && matches!(self.game_mode, GameMode::Survival | GameMode::Creative)
             && self.has_chunk(pos)
             && in_world(pos)
-            && packets::within_reach(eyes, pos, bounds.block_range_default + addition + 1.0)
+            && packets::within_reach(eyes, pos, bounds.block_range_default + addition + margin)
     }
 
     fn overlaps(&self, pos: BlockPos) -> bool {

@@ -20,6 +20,7 @@ pub(crate) struct BlockOwner {
     pub(super) drops: Drops,
     /// Runtime ignition draws are independent of terrain, features and loot.
     pub(super) fire_random: bcore_worldgen::loot::LegacyRandom,
+    pub(super) sound_random: bcore_worldgen::loot::LegacyRandom,
     acks: BTreeMap<PlayerId, i32>,
     light_updates: BTreeSet<bcore_core::ChunkPos>,
     deferred: Option<super::queue::QueuedAction>,
@@ -28,12 +29,17 @@ pub(crate) struct BlockOwner {
 
 impl BlockOwner {
     pub(crate) fn new(server: &ServerState) -> Result<Self, WorldError> {
+        bcore_worldgen::loot::LootEngine::vanilla()
+            .map_err(|_| WorldError::Mutation("invalid gameplay item and loot catalog"))?;
         Ok(Self {
             owner: server.world().bind_mutations()?,
             inventories: BTreeMap::new(),
             mining: BTreeMap::new(),
             drops: Drops::default(),
             fire_random: bcore_worldgen::loot::LegacyRandom::new(server.world().seed()),
+            sound_random: bcore_worldgen::loot::LegacyRandom::new(
+                server.world().seed() ^ 0x534f554e44,
+            ),
             acks: BTreeMap::new(),
             light_updates: BTreeSet::new(),
             deferred: None,
@@ -45,8 +51,16 @@ impl BlockOwner {
         if let Some(done) = self.saver.poll()? {
             self.saved(server, done)?;
         }
-        self.inventories
-            .retain(|id, _| server.player(*id).is_some());
+        let departed: Vec<_> = self
+            .inventories
+            .keys()
+            .copied()
+            .filter(|&id| server.player(id).is_none_or(|player| player.is_kicked()))
+            .collect();
+        for id in departed {
+            self.close_chest(server, id, true);
+            self.inventories.remove(&id);
+        }
         self.drain_actions(server)?;
         self.tick_players(server);
         if !self.mining.is_empty() || !self.drops.is_empty() {
@@ -84,10 +98,14 @@ impl BlockOwner {
                 // accepted move and never a later mode change or client prediction.
                 let mut context = player.context();
                 let outcome = match work.action {
-                    GameAction::Block(
-                        packet @ (packets::BlockPacket::Place { .. }
-                        | packets::BlockPacket::Action { action: 0..=2, .. }),
-                    ) => {
+                    GameAction::Block(packet)
+                        if matches!(
+                            packet,
+                            packets::BlockPacket::Place { .. }
+                                | packets::BlockPacket::Action { action: 0..=2, .. }
+                        ) || matches!(packet, packets::BlockPacket::Click(_))
+                            && self.viewing(player.id).is_some() =>
+                    {
                         if updates.is_none() {
                             updates = world.try_updates(&self.owner)?;
                         }
@@ -198,6 +216,28 @@ impl BlockOwner {
         context: &mut PlayerContext,
         packet: packets::BlockPacket,
     ) {
+        if self.viewing(player.id).is_some() {
+            match packet {
+                packets::BlockPacket::Use { sequence, .. }
+                | packets::BlockPacket::ChangeDestroyDirection { sequence, .. } => {
+                    self.ack(player.id, sequence);
+                    return;
+                }
+                packets::BlockPacket::Creative { .. } | packets::BlockPacket::Action { .. } => {
+                    self.inventories[&player.id].sync_player_slots(player);
+                    return;
+                }
+                packets::BlockPacket::Close { window } => {
+                    if self.inventories[&player.id].window() == window {
+                        self.close_chest(server, player.id, false);
+                    } else {
+                        player.outbox.push(&self.inventories[&player.id].content());
+                    }
+                    return;
+                }
+                _ => {}
+            }
+        }
         match packet {
             packets::BlockPacket::ChangeDestroyDirection {
                 pos,
@@ -247,11 +287,14 @@ impl BlockOwner {
                     && context.game_mode == GameMode::Creative
                     && stack.is_none_or(|stack| bindings::supported_item(stack.item, stack.count))
                 {
-                    inventory.set(slot, stack);
+                    inventory.set(
+                        slot,
+                        stack.and_then(|s| super::stack::plain(s.item, s.count)),
+                    );
                 }
                 server.send_to(
                     player.id,
-                    &packets::encode_inventory(slot, inventory.get(slot)),
+                    &packets::inventory_slot(slot, inventory.get(slot)),
                 );
             }
             packets::BlockPacket::Click(click) => {
@@ -271,6 +314,7 @@ impl BlockOwner {
                 if window == 0 && context.ready() {
                     let inventory = self.inventories.entry(player.id).or_default();
                     inventory.close();
+                    self.drops.drop_remainder(inventory, context, server);
                     server.send_to(player.id, &inventory.content());
                 }
             }
@@ -288,7 +332,7 @@ impl BlockOwner {
                     }
                     server.send_to(
                         player.id,
-                        &packets::encode_inventory(
+                        &packets::inventory_slot(
                             inventory.selected,
                             inventory.get(inventory.selected),
                         ),
@@ -321,6 +365,10 @@ impl BlockOwner {
                 sequence,
             } => {
                 self.ack(player.id, sequence);
+                if self.viewing(player.id).is_some() {
+                    self.correct(server, updates, player, context, pos);
+                    return Ok(());
+                }
                 if action == 0 {
                     context.life.stop_eating(player);
                 }
@@ -338,13 +386,18 @@ impl BlockOwner {
                 sequence,
             } => {
                 self.ack(player.id, sequence);
-                self.place_block(server, updates, player, context, hand, hit)?;
+                if self.viewing(player.id).is_none() {
+                    if self.open_chest(server, updates, player, context, hit)? {
+                        return Ok(());
+                    }
+                    self.place_block(server, updates, player, context, hand, hit)?;
+                }
                 if context.game_mode == GameMode::Survival {
                     let inventory = self.inventories.entry(player.id).or_default();
                     let index = inventory.hand(hand);
                     server.send_to(
                         player.id,
-                        &packets::encode_inventory(index, inventory.get(index)),
+                        &packets::inventory_slot(index, inventory.get(index)),
                     );
                 }
                 self.correct(server, updates, player, context, hit.pos);
@@ -356,7 +409,10 @@ impl BlockOwner {
                     packets::adjacent(hit.pos, hit.face),
                 );
             }
-            _ => unreachable!("only block edits require Level access"),
+            packets::BlockPacket::Click(click) => {
+                self.click_chest(server, updates, player, context, click)?
+            }
+            _ => unreachable!("only block edits and chest transfers require Level access"),
         }
         Ok(())
     }
