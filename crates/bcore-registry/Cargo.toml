@@ -3,7 +3,7 @@ name = "bcore-registry"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "BCore authenticated Minecraft 26.2 registry identities"
+description = "BCore authenticated Minecraft 26.3 and 26.2 registry identities"
 
 [dependencies]
 bcore-core = { path = "../bcore-core" }

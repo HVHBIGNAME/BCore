@@ -140,7 +140,11 @@ impl PlayerHandle {
         delivered: Option<&BTreeSet<(i32, i32)>>,
     ) {
         let mut context = self.interaction.lock().expect("player interaction lock");
+        if context.game_mode != view.game_mode || context.ready != view.interaction_ready() {
+            context.interaction_epoch = context.interaction_epoch.wrapping_add(1);
+        }
         context.position = [view.x, view.y, view.z];
+        context.rotation = [view.yaw, view.pitch];
         context.game_mode = view.game_mode;
         context.ready = view.interaction_ready();
         if let Some(delivered) = delivered {
@@ -289,8 +293,12 @@ impl ServerState {
     }
 
     pub fn with_view_distance(mut self, distance: i32) -> Self {
-        self.view_distance = distance.clamp(1, crate::world::VIEW_DISTANCE);
+        self.set_view_distance(distance);
         self
+    }
+
+    pub fn set_view_distance(&mut self, distance: i32) {
+        self.view_distance = distance.clamp(1, crate::world::VIEW_DISTANCE);
     }
 
     pub fn view_distance(&self) -> i32 {

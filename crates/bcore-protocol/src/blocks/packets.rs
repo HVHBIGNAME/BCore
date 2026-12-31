@@ -16,6 +16,7 @@ pub const SB_SET_CARRIED_ITEM: i32 = 53;
 pub const SB_SET_CREATIVE_SLOT: i32 = 56;
 pub const SB_USE_ITEM_ON: i32 = 66;
 pub const CB_BLOCK_ACK: i32 = 4;
+pub const CB_BLOCK_DESTRUCTION: i32 = 5;
 pub const CB_BLOCK_UPDATE: i32 = 8;
 pub const CB_LIGHT_UPDATE: i32 = 48;
 pub const CB_PLAYER_INVENTORY: i32 = 108;
@@ -208,11 +209,23 @@ pub fn encode_ack(sequence: i32) -> Vec<u8> {
     frame(CB_BLOCK_ACK, &payload)
 }
 
-pub fn encode_block_update(pos: BlockPos, state: u32) -> Vec<u8> {
-    let packed = ((pos.x as u64 & 0x3ff_ffff) << 38)
+fn packed_pos(pos: BlockPos) -> [u8; 8] {
+    (((pos.x as u64 & 0x3ff_ffff) << 38)
         | ((pos.z as u64 & 0x3ff_ffff) << 12)
-        | (pos.y as u64 & 0xfff);
-    let mut payload = packed.to_be_bytes().to_vec();
+        | (pos.y as u64 & 0xfff))
+        .to_be_bytes()
+}
+
+pub(super) fn encode_cracks(id: i32, pos: BlockPos, stage: u8) -> Vec<u8> {
+    let mut payload = Vec::new();
+    encode_varint(id, &mut payload);
+    payload.extend_from_slice(&packed_pos(pos));
+    payload.push(stage);
+    frame(CB_BLOCK_DESTRUCTION, &payload)
+}
+
+pub fn encode_block_update(pos: BlockPos, state: u32) -> Vec<u8> {
+    let mut payload = packed_pos(pos).to_vec();
     encode_varint(state as i32, &mut payload);
     frame(CB_BLOCK_UPDATE, &payload)
 }

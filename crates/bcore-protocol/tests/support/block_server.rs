@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 
 use bcore_core::ChunkPos;
 use bcore_protocol::chunk::{block_state, ChunkColumn};
-use bcore_protocol::chunk_store::ChunkStore;
+use bcore_protocol::chunk_store::{ChunkStore, ChunkStoreVersion};
+use bcore_protocol::protocol::ProtocolVersion;
 use bcore_protocol::shared::{ServerState, SharedServer};
 use bcore_protocol::world::chunks_in_view;
 use bcore_protocol::world_state::World;
@@ -22,6 +23,13 @@ pub struct Fixture {
 
 impl Fixture {
     pub fn new() -> Self {
+        Self::with_layout(ProtocolVersion::V26_2, |_, _| {})
+    }
+
+    pub fn with_layout(
+        version: ProtocolVersion,
+        customize: impl Fn((i32, i32), &mut ChunkColumn),
+    ) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let parent = std::env::temp_dir().join("opencode");
         std::fs::create_dir_all(&parent).unwrap();
@@ -31,11 +39,14 @@ impl Fixture {
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
         std::fs::create_dir(&root).unwrap();
-        let store = ChunkStore::at(&root);
+        let (store, center_z) = match version {
+            ProtocolVersion::V26_2 => (ChunkStore::at(&root), -1),
+            ProtocolVersion::V26_3 => (ChunkStore::at_26_3(&root), 0),
+        };
         store.prepare_world(-42).unwrap();
         let mut originals = Vec::new();
         let mut light = GenerationLight::default();
-        for pos in chunks_in_view(0, -1, 1) {
+        for pos in chunks_in_view(0, center_z, 1) {
             let mut column = ChunkColumn::flat();
             for x in 0..16 {
                 for z in 0..16 {
@@ -53,6 +64,7 @@ impl Fixture {
                     PendingBlockEntity::dummy((2, 65, -9))
                 ));
             }
+            customize(pos, &mut column);
             light
                 .initialize_chunk(ChunkPos::new(pos.0, pos.1), column.states())
                 .unwrap();
@@ -83,8 +95,11 @@ impl Fixture {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let running = Arc::clone(&state);
-        let worker =
-            std::thread::spawn(move || bcore_protocol::server::run_with_state(listener, running));
+        let serve = match self.store.version() {
+            ChunkStoreVersion::V26_2 => bcore_protocol::server::run_with_state,
+            ChunkStoreVersion::V26_3 => bcore_protocol::server::run_with_state_26_3,
+        };
+        let worker = std::thread::spawn(move || serve(listener, running));
         TestServer {
             address,
             state,

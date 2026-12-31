@@ -1,7 +1,10 @@
 //! Tick-owned inventory and block actions on already loaded Level data.
 mod actions;
 mod bindings;
+mod collision;
+mod drops;
 mod inventory;
+mod mining;
 pub mod packets;
 mod queue;
 mod runtime;
@@ -20,7 +23,10 @@ pub(crate) use runtime::BlockOwner;
 #[derive(Debug, Clone)]
 pub(crate) struct PlayerContext {
     pub position: [f64; 3],
+    pub rotation: [f32; 2],
     pub game_mode: GameMode,
+    /// Invalidates continuous actions even if a transition is reversed between ticks.
+    pub interaction_epoch: u64,
     pub loaded: Arc<BTreeSet<(i32, i32)>>,
     pub ready: bool,
 }
@@ -29,7 +35,9 @@ impl Default for PlayerContext {
     fn default() -> Self {
         Self {
             position: [0.0; 3],
+            rotation: [0.0; 2],
             game_mode: GameMode::Survival,
+            interaction_epoch: 0,
             loaded: Arc::new(BTreeSet::new()),
             ready: false,
         }
@@ -37,6 +45,11 @@ impl Default for PlayerContext {
 }
 
 impl PlayerContext {
+    fn body(&self) -> collision::Aabb {
+        let bounds = bindings::player_bounds();
+        collision::Aabb::at(self.position, bounds.width, bounds.height)
+    }
+
     fn has_chunk(&self, pos: BlockPos) -> bool {
         self.loaded.contains(&(pos.chunk().x, pos.chunk().z))
     }

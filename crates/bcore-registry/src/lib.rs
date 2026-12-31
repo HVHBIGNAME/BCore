@@ -12,7 +12,7 @@ pub use generated::*;
 #[allow(dead_code)]
 mod generated_26_3;
 
-/// Staged 26.3 identity constants; active runtime contracts remain on 26.2.
+/// Default 26.3 identity. Unsuffixed constants belong to the legacy registry.
 pub const MC_VERSION_26_3: &str = generated_26_3::MC_VERSION;
 pub const PROTOCOL_VERSION_26_3: i32 = generated_26_3::PROTOCOL_VERSION;
 pub const DATA_VERSION_26_3: i32 = generated_26_3::DATA_VERSION;
@@ -91,7 +91,7 @@ pub fn registry_id(registry: &str, name: &str) -> Option<u32> {
         .map(|entry| entry.id)
 }
 
-/// Resolve a registry key using the active 26.2 native registry.
+/// Resolve a registry key in the 26.2 table used by shared codecs.
 pub fn registry_key(registry: &str, id: u32) -> Option<&'static str> {
     vanilla()
         .registries
@@ -100,9 +100,8 @@ pub fn registry_key(registry: &str, id: u32) -> Option<&'static str> {
         .map(|entry| entry.key.as_str())
 }
 
-/// Authenticated 26.3 registry data. This is deliberately separate from
-/// [`vanilla`]: the active wire/runtime contract remains 26.2 until all packet
-/// codecs have been migrated and validated against protocol 777 captures.
+/// Authenticated registry data for the default protocol 777 wire format.
+/// [`vanilla`] remains the separate 26.2 registry for legacy IDs.
 pub fn vanilla_26_3() -> &'static VanillaRegistries {
     static REGISTRIES: OnceLock<VanillaRegistries> = OnceLock::new();
     REGISTRIES.get_or_init(|| {

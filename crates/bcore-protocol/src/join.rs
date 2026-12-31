@@ -656,6 +656,7 @@ fn run_command<S: GameStream>(
     let online = server.player_names();
     let ctx = CommandContext {
         sender_name: &handle.name,
+        version: server.world().version(),
         online: &online,
         max_players: MAX_PLAYERS,
         seed: server.world().seed(),

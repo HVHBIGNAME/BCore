@@ -3,6 +3,8 @@
 mod client;
 #[path = "support/block_server.rs"]
 mod server;
+#[path = "block_actions/survival.rs"]
+mod survival;
 
 use std::io::Cursor;
 use std::time::Duration;
@@ -293,7 +295,7 @@ fn block_state_mode_reach_hand_hit_loaded_world_and_pending_be_rejections_preser
     builder.ack(1);
     assert!(
         changed(&builder.seen, FLOOR, block_state::STONE),
-        "survival rejected"
+        "a survival START must not instantly destroy stone"
     );
     builder.mode(1);
     builder.hotbar(0, "minecraft:stone");

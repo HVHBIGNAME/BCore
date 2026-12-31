@@ -1,0 +1,270 @@
+//! Survival mining with an unenchanted hand or a plain block item. Track the
+//! original state and tool until STOP; ABORT never pays out a drop.
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+use bcore_core::BlockPos;
+use serde::Deserialize;
+
+use super::{bindings, collision, packets, runtime::BlockOwner, PlayerContext};
+use crate::gameplay::GameMode;
+use crate::shared::{PlayerHandle, PlayerId, ServerState};
+use crate::world_state::{WorldError, WorldUpdates};
+
+#[derive(Debug, Clone, Copy)]
+struct MiningRule {
+    hardness: f32,
+    requires_tool: bool,
+    drop: Option<u32>,
+}
+
+fn rules() -> &'static BTreeMap<u32, MiningRule> {
+    #[derive(Deserialize)]
+    struct Row {
+        hardness: f32,
+        requires_tool: bool,
+        drop: String,
+    }
+    #[derive(Deserialize)]
+    struct Capture {
+        jar_sha256_26_2: String,
+        jar_sha256_26_3: String,
+        rules: BTreeMap<String, Row>,
+    }
+    static RULES: OnceLock<BTreeMap<u32, MiningRule>> = OnceLock::new();
+    RULES.get_or_init(|| {
+        let data: Capture = serde_json::from_str(include_str!("../../data/mining_26_3.json"))
+            .expect("native dry mining rules");
+        assert_eq!(data.jar_sha256_26_2, bcore_registry::SERVER_JAR_SHA256);
+        assert_eq!(data.jar_sha256_26_3, bcore_registry::SERVER_JAR_SHA256_26_3);
+        assert_eq!(data.rules.len(), 248);
+        let mut result = BTreeMap::new();
+        for s in &bcore_registry::vanilla().states {
+            let Some(row) = data.rules.get(s.name.trim_start_matches("minecraft:")) else {
+                continue;
+            };
+            assert!(bindings::basic_state(s.id) && row.hardness >= 0.0);
+            let drop = (!row.drop.is_empty()).then(|| {
+                let id = bcore_registry::registry_id("ITEM", &format!("minecraft:{}", row.drop))
+                    .expect("drop item");
+                assert!(bindings::block_item(id, 1).is_some());
+                id
+            });
+            result.insert(
+                s.id,
+                MiningRule {
+                    hardness: row.hardness,
+                    requires_tool: row.requires_tool,
+                    drop,
+                },
+            );
+        }
+        result
+    })
+}
+
+impl MiningRule {
+    fn damage(self, ground: bool, submerged: bool) -> f32 {
+        if self.hardness == 0.0 {
+            return 1.0;
+        }
+        let mut speed = 1.0f32;
+        if submerged {
+            speed *= 0.2;
+        }
+        if !ground {
+            speed /= 5.0;
+        }
+        speed / self.hardness / if self.requires_tool { 100.0 } else { 30.0 }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Mining {
+    pub(super) position: BlockPos,
+    interaction_epoch: u64,
+    state: u32,
+    held: Option<u32>,
+    started: i64,
+    overlay: i32,
+    stage: u8,
+}
+
+fn progress(
+    rule: MiningRule,
+    context: &PlayerContext,
+    updates: &WorldUpdates<'_>,
+    ticks: i64,
+) -> f32 {
+    let [x, y, z] = context.position;
+    let eye = BlockPos::new(
+        x.floor() as i32,
+        (y + bindings::player_bounds().eye_height).floor() as i32,
+        z.floor() as i32,
+    );
+    let version = updates.version();
+    let submerged = updates
+        .loaded_block(eye)
+        .is_some_and(|id| collision::contains_fluid(version, id));
+    let ground = collision::sweep(
+        version,
+        |p| updates.loaded_block(p),
+        context.body(),
+        [0.; 3],
+    )
+    .is_some_and(|m| m.grounded);
+    rule.damage(ground, submerged) * (ticks.max(0) as f32)
+}
+
+impl Mining {
+    pub(super) fn overlay(&self, server: &ServerState, player: PlayerId, stage: u8) {
+        server.send_to_chunk(
+            self.position.chunk(),
+            Some(player),
+            &packets::encode_cracks(self.overlay, self.position, stage),
+        );
+    }
+}
+
+impl BlockOwner {
+    fn held(&self, player: PlayerId) -> Option<u32> {
+        let inv = self.inventories.get(&player)?;
+        inv.get(inv.selected).map(|s| s.item)
+    }
+
+    pub(super) fn cancel_mining(&mut self, server: &ServerState, player: PlayerId) {
+        if let Some(work) = self.mining.remove(&player) {
+            work.overlay(server, player, 255);
+        }
+    }
+
+    pub(super) fn tick_mining(&mut self, server: &ServerState, updates: &WorldUpdates<'_>) {
+        if self.mining.is_empty() {
+            return;
+        }
+        let now = server.clock_snapshot().game_time;
+        let inventories = &self.inventories;
+        self.mining.retain(|&id, work| {
+            let current = server
+                .player(id)
+                .filter(|player| !player.is_kicked())
+                .map(|player| player.context());
+            let held = inventories
+                .get(&id)
+                .and_then(|inv| inv.get(inv.selected))
+                .map(|s| s.item);
+            let Some(ctx) = current.filter(|ctx| {
+                ctx.game_mode == GameMode::Survival
+                    && ctx.interaction_epoch == work.interaction_epoch
+                    && ctx.can_edit(work.position)
+                    && held == work.held
+                    && updates.loaded_block(work.position) == Some(work.state)
+                    && now - work.started <= 36_000
+            }) else {
+                work.overlay(server, id, 255);
+                return false;
+            };
+            let damage = progress(rules()[&work.state], &ctx, updates, now - work.started + 1);
+            let stage = ((damage * 10.) as u8).min(9);
+            if stage != work.stage {
+                work.overlay(server, id, stage);
+                work.stage = stage;
+            }
+            true
+        });
+    }
+
+    pub(super) fn mine(
+        &mut self,
+        server: &ServerState,
+        updates: &mut WorldUpdates<'_>,
+        player: &PlayerHandle,
+        ctx: &PlayerContext,
+        action: u8,
+        pos: BlockPos,
+    ) -> Result<(), WorldError> {
+        let pending = self.mining.get(&player.id).copied();
+        self.cancel_mining(server, player.id);
+        if action == 1 || !ctx.can_edit(pos) {
+            return Ok(());
+        }
+        let Some(state) = updates.loaded_block(pos) else {
+            return Ok(());
+        };
+        let Some(&rule) = rules().get(&state) else {
+            return Ok(());
+        };
+        let now = server.clock_snapshot().game_time;
+        let held = self.held(player.id);
+        match action {
+            0 => {
+                let damage = progress(rule, ctx, updates, 1);
+                if damage < 1.0 {
+                    self.mining.insert(
+                        player.id,
+                        Mining {
+                            position: pos,
+                            interaction_epoch: ctx.interaction_epoch,
+                            state,
+                            held,
+                            started: now,
+                            overlay: crate::entity::next_runtime_id(),
+                            stage: 255,
+                        },
+                    );
+                    return Ok(());
+                }
+            }
+            2 => {
+                let Some(job) = pending else { return Ok(()) };
+                if job.position != pos
+                    || job.interaction_epoch != ctx.interaction_epoch
+                    || job.state != state
+                    || job.held != held
+                    || now - job.started > 36_000
+                    || progress(rule, ctx, updates, now - job.started + 1) < 0.7
+                {
+                    return Ok(());
+                }
+            }
+            _ => return Ok(()),
+        }
+        // Reserve capacity before world mutation so overload cannot lose loot.
+        if rule.drop.is_some() && !self.drops.has_room() {
+            return Ok(());
+        }
+        if let Some(edit) = updates.edit_block(pos, state, bcore_registry::block_state::AIR)? {
+            self.publish(server, player.id, &edit)?;
+            if let Some(item) = rule.drop {
+                self.drops.mined(pos, item);
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bcore_registry::block_state;
+    #[test]
+    fn dry_mining_rules_exclude_bedrock_and_preserve_harvest_conditions() {
+        let map = rules();
+        assert_eq!(map.len(), 363);
+        assert!(!map.contains_key(&block_state::BEDROCK));
+        assert!(!map.contains_key(&block_state::CHEST));
+        let stone = map[&block_state::STONE];
+        assert_eq!(stone.drop, None);
+        assert!(stone.damage(true, false) * 100.0 < 0.7);
+        let dirt = map[&block_state::DIRT];
+        assert_eq!(map[&block_state::GRASS_BLOCK].drop, dirt.drop);
+        assert_eq!(
+            dirt.drop,
+            bcore_registry::registry_id("ITEM", "minecraft:dirt")
+        );
+        assert_eq!(dirt.damage(true, false), 1. / 15.);
+        assert!(dirt.damage(true, false) * 10. < 0.7);
+        assert!(dirt.damage(true, false) * 11. >= 0.7);
+        assert!(dirt.damage(false, true) * 15. < 0.05);
+    }
+}

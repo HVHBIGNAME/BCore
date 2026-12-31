@@ -1,6 +1,14 @@
 # BCore — дорожная карта переноса ванильных механик на натив
 
-> Обновление 2026-10-27: текущая цель — **26.2 / протокол 776 / data version 4903**.
+> **31 декабря 2026: Minecraft Java 26.3 / протокол 777 / data version 5023.**
+> Сервер по умолчанию открывает отдельный `world-26.3`. Для 26.2 нужен флаг
+> `--protocol 26.2`. [Отчёт](migration-26.3-2026-11-09.md#java-client-263):
+> 1028 тестов прошли, 4 пропущены; Java-клиент проверил добычу, подбор и установку.
+> Совпадение 884 736 состояний получено при повторении одной истории FEATURES.
+> Остаются другие истории, полноценный FULL, сравнение 7500 чанков, игровые
+> механики и сравнительные замеры производительности.
+
+> Историческая проверка 2026-10-27: **26.2 / протокол 776 / data version 4903**.
 > Закреплены общие registry IDs и BCC v6 с проверкой версии, сида и fingerprint.
 > Workspace checkpoint: **945 passed / 0 failed / 4 ignored**, 72 suites.
 > Creative flight: refreshable demand и приоритет движения; **2522 samples** без
@@ -42,16 +50,15 @@
 > Графики и проверяемые данные — в [README](../README.md),
 > [parity-report.md](parity-report.md) и [performance.md](performance.md).
 
-> Цель: собственная нативная реализация всех механик Minecraft 26.2 (протокол 776),
-> **не** копирование API/кода 1в1, а инженерная реимплементация с parity-тестами против
-> ванильного сервера. Философия — как у SteelMC: `reproduce vanilla where vanilla is
-> deterministic, fix accidental nondeterminism where it changes nothing`.
+> Цель: независимый нативный сервер для Minecraft Java 26.3 с проверками
+> поведения против официального сервера и воспроизводимыми измерениями скорости.
 
 ## Эталоны (ground truth)
 
 | Источник | Роль | Лицензия | Как использовать |
 |---|---|---|---|
-| `target/vanilla-776/versions/26.2/server-26.2.jar` | текущий закреплённый эталон | проприетарная Mojang | нативные захваты 26.2, shared registry IDs и текущие protocol/runtime проверки |
+| `target/native/26.3/server.jar` | текущий эталон | проприетарная Mojang | генерация, протокол 777, таблицы состояний и игровые пробы |
+| `target/vanilla-776/versions/26.2/server-26.2.jar` | legacy-эталон | проприетарная Mojang | нативные захваты 26.2, внутренние registry IDs и сравнения версий |
 | `target/vanilla-775/versions/26.1/server-26.1.jar` | исторический эталон | проприетарная Mojang | сохранённые parity fixtures и измерения с явным историческим контекстом |
 | [PaperMC/mache](https://github.com/PaperMC/mache) | декомпилированный сервер (Mojang mappings + Parchment) | LGPL-3.0 + Mojang proprietary | **читать** ванильную логику, портировать *поведение*, не копировать код |
 | [SteelMC](https://github.com/Steel-Foundation/SteelMC) | референс архитектуры (worldgen pyramid, parallel lighting, native plugins) | AGPL-3.0 | смотреть подход (не копировать, у нас MIT) |
@@ -67,10 +74,11 @@
 
 ## Текущее состояние BCore (v0.7.0-alpha.1)
 
-Готово: net+login+join, чат, команды (ванильный набор, селекторы, scoreboard, RU),
+Реализованы вход в офлайн-режиме, чат и часть команд,
 общий стадийный worldgen до SPAWN с явным неполным покрытием, сохранение чанков и
-генерируемых эффектов, creative stateless/axis-only full-cube break/place и hotbar,
-view distance 32, client-paced streaming с обновляемым спросом и приоритетом движения,
+генерируемых эффектов, установка полных блоков, ограниченная добыча рукой,
+инвентарь игрока, выбрасывание и подбор предметов, статические формы столкновений,
+view distance 1–32, client-paced streaming с обновляемым спросом и приоритетом движения,
 revisioned async chunk saving,
 20 TPS в проверенных runtime-нагрузках, stdin-консоль, спектатор, F3+F4,
 бан-система, стриминг вагонеток, native plugin API + JVM-мост (M1).

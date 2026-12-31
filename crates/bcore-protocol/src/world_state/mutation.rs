@@ -25,6 +25,10 @@ pub(crate) struct WorldUpdates<'a> {
 }
 
 impl WorldUpdates<'_> {
+    pub(crate) fn version(&self) -> crate::chunk_store::ChunkStoreVersion {
+        self.world.version()
+    }
+
     pub(crate) fn loaded_block(&self, pos: BlockPos) -> Option<u32> {
         self.access.block(pos)
     }

@@ -8,6 +8,7 @@ use bcore_worldgen::generation::LevelBlockEdit;
 use super::inventory::Inventory;
 use super::saving::{SaveCompletion, SaveJob, SaveWorker};
 use super::{bindings, packets, PlayerContext};
+use super::{drops::Drops, mining::Mining};
 use crate::gameplay::GameMode;
 use crate::shared::{PlayerHandle, PlayerId, ServerState};
 use crate::world_state::{WorldError, WorldMutationOwner, WorldUpdates};
@@ -15,6 +16,8 @@ use crate::world_state::{WorldError, WorldMutationOwner, WorldUpdates};
 pub(crate) struct BlockOwner {
     pub(super) owner: WorldMutationOwner,
     pub(super) inventories: BTreeMap<PlayerId, Inventory>,
+    pub(super) mining: BTreeMap<PlayerId, Mining>,
+    pub(super) drops: Drops,
     acks: BTreeMap<PlayerId, i32>,
     light_updates: BTreeSet<bcore_core::ChunkPos>,
     deferred: Option<super::queue::QueuedBlock>,
@@ -26,6 +29,8 @@ impl BlockOwner {
         Ok(Self {
             owner: server.world().bind_mutations()?,
             inventories: BTreeMap::new(),
+            mining: BTreeMap::new(),
+            drops: Drops::default(),
             acks: BTreeMap::new(),
             light_updates: BTreeSet::new(),
             deferred: None,
@@ -42,7 +47,11 @@ impl BlockOwner {
         if self.deferred.is_none() {
             self.deferred = server.blocks.pop();
         }
-        if self.deferred.is_none() && self.acks.is_empty() {
+        if self.deferred.is_none()
+            && self.acks.is_empty()
+            && self.mining.is_empty()
+            && self.drops.is_empty()
+        {
             return Ok(());
         }
         let Some(mut updates) = server.world().try_updates(&self.owner)? else {
@@ -72,6 +81,8 @@ impl BlockOwner {
             };
             let _ = work.reply.send(outcome);
         }
+        self.tick_mining(server, &updates);
+        self.drops.tick(server, &updates, &mut self.inventories);
         self.flush_light(server, &updates);
         if !self.saver.active() {
             let batch = updates.dirty_snapshot()?;
@@ -124,6 +135,14 @@ impl BlockOwner {
         match packet {
             packets::BlockPacket::Carried { slot } => {
                 if context.ready {
+                    if self
+                        .inventories
+                        .get(&player.id)
+                        .map_or(0, |inv| inv.selected)
+                        != slot
+                    {
+                        self.cancel_mining(server, player.id);
+                    }
                     self.inventories.entry(player.id).or_default().selected = slot;
                 }
             }
@@ -144,7 +163,13 @@ impl BlockOwner {
             packets::BlockPacket::Click(click) => {
                 let inventory = self.inventories.entry(player.id).or_default();
                 if context.ready {
-                    inventory.click(click, context.game_mode, false);
+                    if let Some(stack) = inventory.click(
+                        click,
+                        context.game_mode,
+                        self.drops.can_throw(context, updates),
+                    ) {
+                        self.drops.throw(context, stack);
+                    }
                 }
                 server.send_to(player.id, &inventory.content());
             }
@@ -163,8 +188,29 @@ impl BlockOwner {
             } => {
                 if action <= 2 {
                     self.ack(player.id, sequence);
-                    self.break_block(server, updates, player, context, action, pos)?;
+                    if context.game_mode == GameMode::Survival {
+                        self.mine(server, updates, player, context, action, pos)?;
+                    } else {
+                        self.cancel_mining(server, player.id);
+                        self.break_block(server, updates, player, context, action, pos)?;
+                    }
                     self.correct(server, updates, player, context, pos);
+                } else if matches!(action, 3 | 4) && context.ready {
+                    let inventory = self.inventories.entry(player.id).or_default();
+                    if self.drops.can_throw(context, updates) {
+                        if let Some(stack) =
+                            inventory.take(inventory.selected, if action == 3 { 64 } else { 1 })
+                        {
+                            self.drops.throw(context, stack);
+                        }
+                    }
+                    server.send_to(
+                        player.id,
+                        &packets::encode_inventory(
+                            inventory.selected,
+                            inventory.get(inventory.selected),
+                        ),
+                    );
                 } else if action == 6 && context.ready && context.game_mode != GameMode::Spectator {
                     let inventory = self.inventories.entry(player.id).or_default();
                     inventory.swap_hands();
@@ -227,6 +273,14 @@ impl BlockOwner {
         player: PlayerId,
         edit: &LevelBlockEdit,
     ) -> Result<(), WorldError> {
+        // A replacement with the same state in this tick is still a new block.
+        self.mining.retain(|&id, work| {
+            if work.position == edit.pos {
+                work.overlay(server, id, 255);
+                return false;
+            }
+            true
+        });
         server.send_to_chunk(
             edit.pos.chunk(),
             Some(player),

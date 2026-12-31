@@ -1,0 +1,46 @@
+{
+  "minecraft": "26.3",
+  "protocol": 777,
+  "data_version": 5023,
+  "client_jar_sha1": "e877b6a07acd633fb3bb475002175cec036e7b87",
+  "client_jar_sha256": "4508d006323f24fa02876310c192d739af56516eb259000ac50f0909a68c9a2d",
+  "release_metadata_sha256": "3d134ee4b2fcf6d85eb5703c1c896774cc3d5f8ee8df42f9597911f1d32aeaf4",
+  "renderer": "Vulkan 1.4.305 Mesa llvmpipe 25.0.7, Xvfb, Linux x86_64",
+  "mode": "loopback offline, survival",
+  "view_distance": 2,
+  "seed": "846692123413862008",
+  "join_session": {
+    "bcore_sha256": "be411b6fa85810d1b0284cf44a6d5136937800dc237d9701a1dc803a12b0d5cc",
+    "saved_chunks": 25,
+    "server_log_sha256": "c2424e5debbdbbb0b58d134b95c2824b63bf32ee4f7edf41315b59b3289f9775",
+    "client_log_sha256": "40a1c1e7978fe2aa5fbaf4ee35d5cde50147dae08f4f11cd7016b1d594f67e4a",
+    "commands_png_sha256": "079b28554a5291fade02fc635dfb001ade36ad62588461cbf85f2d1d596c7ee0",
+    "inventory_png_sha256": "5ab7b69e487cf0c6523652b0d1f6292a54482eacc115522907b151c2b4de255a",
+    "movement_png_sha256": "fa8c5e3a7524581f4d5a3db2f572600a8c4486fb922d8310882cc02c235c7b5f"
+  },
+  "mining_session": {
+    "bcore_sha256": "9a92c42dce964d3bdf32605fd93f1060c3f4d267df7a28e4551276b68881306f",
+    "server_log_sha256": "cc64f2a62ac48814ec0fe3e538cbb7d3cbf58960859837c236e01120248701af",
+    "client_log_sha256": "8437c6db539faa30b50821972d64d17e2dd540a478afdd7fd477a4f03a6479a0",
+    "player_xyz": [29.5, 119, -15.5],
+    "block_xyz": [29, 120, -15],
+    "file": "c.1.-1.bcc",
+    "observations": [
+      {"state_id": 9, "name": "minecraft:grass_block", "bcc_sha256": "914ea848fba05cf3e4d1e19a35b068ed877528ef0a35c67eb45a298a7a317c4f"},
+      {"state_id": 0, "name": "minecraft:air", "bcc_sha256": "44baa6aad9d683467975ad9a08b221e157a73f03625a00a335bc47b8b064c902"},
+      {"state_id": 10, "name": "minecraft:dirt", "bcc_sha256": "d102a6a01d18d8e634729b52a044ee17565ec244288d114fe5ed1bcd779ef2c5"}
+    ],
+    "breaking_png_sha256": "5fcc9db38f373f9dbfae04db93dc4f6808385e0c122f3ed42c5b8f27c126403d",
+    "pickup_png_sha256": "7e28ef850477d58a82fb5f770162a8ff1f54bbe5f075374b4ad9720a0d294df6",
+    "placement_png_sha256": "7d5d9e52340d2cbbd3ab430290e9588ec1cd8a00d014bfbd0b5a0025c53a553f",
+    "tps_windows": 10,
+    "reported_tps_min": 20.0,
+    "max_reported_gameplay_ms": 4.56,
+    "server_exit": 0
+  },
+  "workspace": {
+    "passed": 1028, "failed": 0, "ignored": 4, "suites": 78,
+    "test_log_sha256": "cd0604a987b53b3822f0a238d24437766bffe36498381824e25be224e8d047c3"
+  },
+  "limits": "One saved Overworld sample, default seed, silent client, offline profile. First cave attempt did not change the target. No Realms, online auth, graphics performance or full survival parity claim. Logs, screenshots and worlds retained outside Git."
+}

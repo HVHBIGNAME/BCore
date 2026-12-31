@@ -1,10 +1,6 @@
 # BCore
 
 <p align="center">
-  <img src="site/assets/migration-26_2.svg" alt="Minecraft 26.2 migration: 886 passing release tests, zero failures, 1179 native-decoded frames and 127 terrain packets across three sessions. A persisted edit survives restart. Alpha; full generation and gameplay remain incomplete." width="100%" />
-</p>
-
-<p align="center">
   <a href="https://github.com/HVHBIGNAME/BCore/actions/workflows/ci.yml"><img src="https://github.com/HVHBIGNAME/BCore/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://HVHBIGNAME.github.io/BCore/"><img src="https://img.shields.io/badge/live-implementation_tracker-50e3c2?style=flat-square&amp;labelColor=111e31" alt="Live implementation tracker" /></a>
   <a href="docs/migration-26.3-2026-11-09.md"><img src="https://img.shields.io/badge/native_target-26.3_%2F_777-73aaff?style=flat-square&amp;labelColor=111e31" alt="Native target: Minecraft 26.3 / protocol 777" /></a>
@@ -32,14 +28,16 @@ pinned SteelMC, Horizon and Tuff implementation references.
 проверены побайтно 38 и 7 образцов соответственно. Исправлено чтение первого
 слота в `container_set_content`. В метаданных сущностей проверен перевод
 125 общих типов частиц. Сервер обрабатывает действия с инвентарём, курсором
-и второй рукой для 253 поддерживаемых предметов-блоков. В выживании предмет
-расходуется только после успешной установки блока.
+и второй рукой для 253 поддерживаемых предметов-блоков. В выживании работают
+добыча рукой для 363 состояний, выпадение, выбрасывание и подбор предметов.
+Успешная установка расходует один блок. На [официальном клиенте 26.3](docs/migration-26.3-2026-11-09.md#java-client-263)
+проверены вход, отображение мира, команды, инвентарь и цикл добычи и установки.
 
 [BCore Status для Android](android/README.md) собирается для `arm64-v8a` и
 `x86_64`. Все 13 методов JNI проверены на JVM. На эмуляторе Android 13 x86_64
 проверены запуск и обновление экрана. Приложение показывает локальное состояние
 в памяти через `bcore-ffi`. Запуск игрового сервера на телефоне, проверка на
-ARM64, релизная подпись, тест игры через Java-клиент, полные игровые механики
+ARM64, релизная подпись, полные игровые механики
 и логотип остаются открытыми.
 
 ### Read-only control API
@@ -54,6 +52,8 @@ The [26.2 migration checkpoint](docs/migration-26.2.md) includes **886 passing
 workspace release tests**, native decoding of **1,179 BCore frames / 127 terrain
 packets**, reconnect/process-session checks and a saved-block edit observed after
 restart. Shared registries and BCC v6 bind numeric IDs to the authenticated target.
+
+<img src="site/assets/migration-26_2.svg" alt="Historical 26.2 migration: 886 passing release tests, 1179 native-decoded frames, 127 terrain packets and a persisted edit after restart." width="100%" />
 
 [Authoritative creative block gameplay](docs/creative-block-gameplay-2026-10-25.md)
 adds tick-owned full-cube break/place, hotbar selection, viewer updates and dirty
@@ -219,7 +219,7 @@ and [roadmap](docs/roadmap.md).
 ## Highlights
 
 - Native Rust, multi-crate workspace (bounded contexts).
-- Protocol 776: strict handshake admission, status, offline login, configuration and play.
+- Protocols 777 and 776: strict handshake admission, status, offline login, configuration and play.
 - Native plugin system: trait-based `Plugin`, thread-safe `PluginManager`, events, dynamic `.dll`/`.so` loading.
 - Data-driven seed-based Overworld generation with bundled assets and offline vanilla-reference tests. Trees, caves, ores and structures are not yet block-for-block compatible.
 - Shared, status-aware generation across chunk requests, with explicit source coverage and persisted generated block-entity data, ticks and postprocessing marks.
@@ -231,7 +231,8 @@ and [roadmap](docs/roadmap.md).
 |---|---|
 | `bcore` | Server binary |
 | `bcore-core` | Shared types, version constants, protocol primitives |
-| `bcore-protocol` | Protocol 776: login/play, commands, streaming and versioned persistence |
+| `bcore-protocol` | Protocols 777 and 776: login/play, commands, streaming and versioned persistence |
+| `bcore-ffi`, `bcore-jni` | C and Android bindings for local server status |
 | `bcore-plugin` | Native plugin API and manager |
 | `bcore-plugin-java` | JVM bridge for legacy Java plugins |
 | `bcore-worldgen` | Deterministic seed-based generation |
@@ -254,6 +255,8 @@ Use a **Java 26.3** client and connect to **127.0.0.1:25565**. The server uses o
 login. The default fresh world is `world-26.3`; `--world` and `--seed` select an
 explicit world identity. Legacy 26.2 requires `--protocol 26.2 --world world-26.2`
 with a Java 26.2 client. Operators and bans are stored inside that world root.
+`--view-distance` sets the radius in chunks (1–32, default 32). The GUI smoke
+test uses `--view-distance 2` and an isolated world on loopback.
 
 BCC v6 checks the seed, data/protocol version and registry fingerprint before
 loading. Older or foreign saves require a separate compatible build; this migration
@@ -290,7 +293,8 @@ python scripts/render_readme.py --check
 ## Documentation
 
 - [Implementation tracker](https://HVHBIGNAME.github.io/BCore/)
-- [Latest completed tasks and open requirements](docs/development-status-2026-10-24.md)
+- [26.3 migration and gameplay verification](docs/migration-26.3-2026-11-09.md)
+- [Open requirements and roadmap](docs/roadmap.md)
 - [Measured parity report](docs/parity-report.md)
 - [26.2 migration, protocol validation and fresh-world instructions](docs/migration-26.2.md)
 - [Performance comparison and methodology](docs/performance.md)

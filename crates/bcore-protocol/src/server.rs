@@ -34,7 +34,7 @@ pub fn run_with_state(listener: TcpListener, server: SharedServer) {
     run_with_state_mode(listener, server, ProtocolVersion::V26_2);
 }
 
-/// Run the staged protocol 777 (Minecraft 26.3) runtime path until shutdown.
+/// Run the default protocol 777 (Minecraft 26.3) runtime until shutdown.
 pub fn run_with_state_26_3(listener: TcpListener, server: SharedServer) {
     run_with_state_mode(listener, server, ProtocolVersion::V26_3);
 }

@@ -1,9 +1,10 @@
-//! Minecraft Java Edition version identity for this server.
+//! Legacy identity re-exported by the generated 26.2 registry. The server
+//! selects its wire and storage versions independently in `bcore-protocol`.
 
 /// Protocol version for Minecraft Java Edition 26.2.
 pub const PROTOCOL_VERSION: i32 = 776;
 
-/// Human-readable Minecraft version string reported to clients.
+/// Human-readable version of the legacy registry.
 pub const MC_VERSION: &str = "26.2";
 
 /// Data version (`version.json` `world_version`).

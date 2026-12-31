@@ -119,7 +119,7 @@
   <div id="categories"></div>
 
   <footer>
-    BCore — a native Rust Minecraft server. Minecraft 26.2 / protocol 776; alpha. MIT licensed.
+    BCore — a native Rust server for Minecraft Java 26.3 (777) and 26.2 (776). Alpha. MIT licensed.
     This tracker updates automatically from <code>tracker.json</code> in the repository.
   </footer>
 </div>
@@ -159,13 +159,23 @@
       section.className = 'summary current-status';
       section.innerHTML = `<strong>Current status / Текущий статус</strong><div class="status-grid">` +
         `<div class="status-item"><strong>Runtime</strong><span>${escapeHtml(s.label)}</span></div>` +
-        `<div class="status-item"><strong>Latest code slice</strong><span>${escapeHtml(s.latest_code_slice)}</span></div>` +
+        `<div class="status-item"><strong>Gameplay</strong><span>${escapeHtml(s.latest_code_slice)}</span></div>` +
         `<div class="status-item"><strong>Mobile</strong><span>${escapeHtml(s.android_server)}</span></div></div>`;
       document.querySelector('.summary').after(section);
     }
 
     const container = document.getElementById('categories');
     container.innerHTML = '';
+    if (data.next_migration && data.current_status) {
+      const v = data.next_migration, s = data.current_status;
+      const section = document.createElement('section');
+      section.className = 'category parity';
+      section.innerHTML = `<h2>Java ${escapeHtml(v.minecraft)} · protocol ${v.protocol} · data ${v.data_version}</h2>` +
+        `<p>${escapeHtml(s.java_client)}</p><p>${escapeHtml(s.latest_tests)}</p>` +
+        `<p class="caveat">${escapeHtml(v.scope)}</p>` +
+        `<p><a href="${escapeHtml(v.report)}">Migration report</a> · <a href="${escapeHtml(s.client_evidence)}">Java client results</a> · <a href="${escapeHtml(v.audit_data)}">Registry audit</a></p>`;
+      container.appendChild(section);
+    }
     if (data.flight) {
       const f = data.flight;
       const section = document.createElement('section');
@@ -204,12 +214,12 @@
       const m = data.migration;
       const section = document.createElement('section');
       section.className = 'category parity';
-      section.innerHTML = `<h2>Minecraft ${escapeHtml(data.minecraft)} migration checkpoint</h2>` +
+      section.innerHTML = `<h2>Minecraft ${escapeHtml(m.minecraft)} migration checkpoint</h2>` +
         `<div class="checkpoint-grid">` +
         `<div class="checkpoint-stat"><strong>${m.tests_passed}</strong><span>release tests · ${m.tests_failed} failed · ${m.tests_ignored} ignored</span></div>` +
         `<div class="checkpoint-stat"><strong>${m.native_frames}</strong><span>native-decoded frames across ${m.session_count} sessions</span></div>` +
         `<div class="checkpoint-stat"><strong>${m.terrain_packets}</strong><span>native-decoded terrain packets</span></div></div>` +
-        `<p>Protocol ${data.protocol} · data version ${m.data_version}. ${escapeHtml(m.persistence)}</p>` +
+        `<p>Protocol ${m.protocol} · data version ${m.data_version}. ${escapeHtml(m.persistence)}</p>` +
         `<p class="caveat">Alpha: full generation, gameplay, menus and online authentication remain incomplete. Current clocks and versioned save admission are integrated.</p>` +
         `<p><a href="${escapeHtml(m.report)}">Migration and connection instructions</a> · <a href="${escapeHtml(m.tests_data)}">Workspace results</a> · <a href="${escapeHtml(m.data)}">Bootstrap evidence</a> · <a href="${escapeHtml(m.profile_report)}">Current CPU profile</a></p>`;
       section.innerHTML += `<a class="chart-link" href="${escapeHtml(m.benchmark_data)}"><img class="chart" src="assets/performance-26_2.svg" alt="Current 26.2 NOISE baseline: BCore 47.79 / 83.98 / 156.81 chunks per second; Vanilla 49.77 / 74.03 / 215.35 at one, two and four workers. Kernel scope only." width="1000" height="598" loading="lazy" /></a>`;

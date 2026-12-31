@@ -19,6 +19,7 @@ pub const CB_REMOVE_ENTITIES: i32 = 0x4d;
 pub const CB_ENTITY_TELEPORT: i32 = 0x7d;
 pub const CB_ENTITY_ATTRIBUTES: i32 = 0x83;
 pub const CB_ENTITY_EQUIPMENT: i32 = 0x66;
+pub const CB_TAKE_ITEM: i32 = 124;
 
 /// Monotonically allocates non-negative runtime entity ids.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -201,6 +202,16 @@ pub fn encode_remove_entities(ids: &[i32]) -> Vec<u8> {
     packet
 }
 
+pub fn encode_take_item(id: i32, player: i32, count: u8) -> Vec<u8> {
+    let mut data = Vec::new();
+    for value in [id, player, i32::from(count)] {
+        encode_varint(value, &mut data);
+    }
+    let mut packet = Vec::new();
+    write_packet(&mut packet, CB_TAKE_ITEM, &data);
+    packet
+}
+
 /// Runtime identity is shared by viewers, independently of feature-placement RNG.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TrackedEntity {
@@ -209,13 +220,16 @@ pub(crate) struct TrackedEntity {
     pub generated: GeneratedEntity,
 }
 
-static NEXT_GENERATED_ID: AtomicI32 = AtomicI32::new(crate::join::PLAY_LOGIN_ENTITY_ID + 1);
+/// Generated mobs, minecarts and runtime drops share one namespace.
+pub(crate) fn next_runtime_id() -> i32 {
+    static NEXT: AtomicI32 = AtomicI32::new(crate::join::PLAY_LOGIN_ENTITY_ID + 1);
+    NEXT.try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+        .expect("entity id exhausted")
+}
 
 impl TrackedEntity {
     pub fn new(seed: i64, chunk: (i32, i32), ordinal: usize, generated: GeneratedEntity) -> Self {
-        let id = NEXT_GENERATED_ID
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
-            .expect("entity id exhausted");
+        let id = next_runtime_id();
         let mut digest = Sha256::new();
         digest.update(b"BCore generated entity identity v1\0");
         digest.update(seed.to_le_bytes());

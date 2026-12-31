@@ -7,9 +7,9 @@ use bcore_protocol::blocks::packets::*;
 use bcore_protocol::packet::{
     read_frame, read_string, read_varint, write_packet, write_string, PacketError,
 };
-use bcore_protocol::world::{
-    CB_CHUNK_BATCH_FINISHED, CB_MAP_CHUNK, CB_POSITION, SB_PLAYER_LOADED, SB_POSITION,
-};
+use bcore_protocol::protocol::{Direction, Packet as Wire, PacketState, ProtocolVersion};
+use bcore_protocol::protocol_26_3 as current;
+use bcore_protocol::world::{SB_PLAYER_LOADED, SB_POSITION};
 
 #[derive(Debug, Clone)]
 pub struct Packet {
@@ -18,6 +18,7 @@ pub struct Packet {
 }
 
 pub struct Client {
+    pub version: ProtocolVersion,
     pub stream: TcpStream,
     pub seen: Vec<Packet>,
     pub session: [u8; 16],
@@ -27,6 +28,16 @@ pub struct Client {
 
 impl Client {
     pub fn join(address: SocketAddr, name: &str, uuid: u8, loaded: bool) -> Self {
+        Self::join_version(address, name, uuid, loaded, ProtocolVersion::V26_2)
+    }
+
+    pub fn join_version(
+        address: SocketAddr,
+        name: &str,
+        uuid: u8,
+        loaded: bool,
+        version: ProtocolVersion,
+    ) -> Self {
         let mut stream = TcpStream::connect(address).unwrap();
         stream.set_nodelay(true).unwrap();
         stream
@@ -36,7 +47,7 @@ impl Client {
             .set_write_timeout(Some(Duration::from_secs(5)))
             .unwrap();
         let mut handshake = Vec::new();
-        encode_varint(776, &mut handshake);
+        encode_varint(version.protocol_id(), &mut handshake);
         write_string("127.0.0.1", &mut handshake);
         handshake.extend_from_slice(&address.port().to_be_bytes());
         encode_varint(2, &mut handshake);
@@ -56,16 +67,25 @@ impl Client {
         let mut session = [0; 16];
         cursor.read_exact(&mut session).unwrap();
         assert_eq!(cursor.position(), cursor.get_ref().len() as u64);
-        send(&mut stream, 3, &[]);
+        send(&mut stream, Wire::LoginAcknowledged.id(version), &[]);
         loop {
             match read_frame(&mut stream).unwrap().0 {
-                14 => send(&mut stream, 7, &[0]),
-                3 => break,
+                id if id == Wire::ConfigSelectKnownPacksClientbound.id(version) => send(
+                    &mut stream,
+                    Wire::ConfigSelectKnownPacksServerbound.id(version),
+                    &[0],
+                ),
+                id if id == Wire::ConfigFinishConfigurationClientbound.id(version) => break,
                 _ => {}
             }
         }
-        send(&mut stream, 3, &[]);
+        send(
+            &mut stream,
+            Wire::ConfigFinishConfigurationServerbound.id(version),
+            &[],
+        );
         let mut client = Self {
+            version,
             stream,
             seen: Vec::new(),
             session,
@@ -74,12 +94,12 @@ impl Client {
         };
         assert!(client.wait(|packets| packets
             .iter()
-            .filter(|packet| packet.id == CB_MAP_CHUNK)
+            .filter(|packet| packet.id == Wire::PlayLevelChunkWithLight.id(version))
             .count()
             == 9
             && packets
                 .last()
-                .is_some_and(|packet| packet.id == CB_CHUNK_BATCH_FINISHED)));
+                .is_some_and(|packet| packet.id == Wire::PlayChunkBatchFinished.id(version))));
         if loaded {
             client.send(SB_PLAYER_LOADED, &[]);
         }
@@ -125,14 +145,23 @@ impl Client {
             return true;
         }
         while let Some(packet) = self.next(deadline).expect("clientbound packet") {
-            if packet.id == CB_POSITION && self.confirm_teleports {
-                let (_, length) = bcore_core::varint::decode_varint(&packet.body).unwrap();
-                self.send(0, &packet.body[..length]);
+            if packet.id == Wire::PlayPlayerPosition.id(self.version) && self.confirm_teleports {
+                let position = current::decode_player_position(&packet.body).unwrap();
+                let mut response = Vec::new();
+                match self.version {
+                    ProtocolVersion::V26_2 => encode_varint(position.teleport_id, &mut response),
+                    ProtocolVersion::V26_3 => {
+                        response = current::encode_accept_teleportation_payload(
+                            &position.accept_teleportation(),
+                        )
+                    }
+                }
+                self.send(0, &response);
             }
-            if packet.id == 44 {
+            if packet.id == Wire::PlayKeepAliveClientbound.id(self.version) {
                 self.send(28, &packet.body);
             }
-            if packet.id == CB_CHUNK_BATCH_FINISHED {
+            if packet.id == Wire::PlayChunkBatchFinished.id(self.version) {
                 self.send(11, &4.0f32.to_be_bytes());
             }
             self.seen.push(packet);
@@ -152,7 +181,21 @@ impl Client {
     }
 
     pub fn send(&mut self, id: i32, payload: &[u8]) {
-        send(&mut self.stream, id, payload);
+        // Helpers take legacy packet constants; payloads and received frames
+        // always use the actual wire version, including stack and state IDs.
+        let wire_id = if self.version == ProtocolVersion::V26_3 {
+            let name = ProtocolVersion::V26_2
+                .catalog()
+                .name(PacketState::Play, Direction::Serverbound, id)
+                .unwrap();
+            self.version
+                .catalog()
+                .id(PacketState::Play, Direction::Serverbound, name)
+                .unwrap()
+        } else {
+            id
+        };
+        send(&mut self.stream, wire_id, payload);
     }
 
     pub fn mode(&mut self, mode: i32) {
@@ -160,9 +203,11 @@ impl Client {
         let mut payload = Vec::new();
         encode_varint(mode, &mut payload);
         self.send(bcore_protocol::chat::SB_CHANGE_GAMEMODE, &payload);
-        assert!(self.wait(|packets| packets.iter().any(|packet| packet.id
-            == bcore_protocol::gameplay::CB_GAME_STATE_CHANGE
-            && packet.body == [vec![3], (mode as f32).to_be_bytes().to_vec()].concat())));
+        let event = Wire::PlayGameEvent.id(self.version);
+        assert!(
+            self.wait(|packets| packets.iter().any(|packet| packet.id == event
+                && packet.body == [vec![3], (mode as f32).to_be_bytes().to_vec()].concat()))
+        );
     }
 
     pub fn move_to(&mut self, x: f64, y: f64, z: f64) {
@@ -176,15 +221,18 @@ impl Client {
 
     pub fn hotbar(&mut self, slot: u8, item: &str) {
         self.clear();
-        let item = bcore_registry::registry_id("ITEM", item).unwrap();
+        let item = match self.version {
+            ProtocolVersion::V26_2 => bcore_registry::registry_id("ITEM", item),
+            ProtocolVersion::V26_3 => bcore_registry::registry_id_26_3("ITEM", item),
+        }
+        .unwrap();
         let mut payload = i16::from(36 + slot).to_be_bytes().to_vec();
         encode_varint(64, &mut payload);
         encode_varint(item as i32, &mut payload);
         payload.extend_from_slice(&[0, 0]);
         self.send(SB_SET_CREATIVE_SLOT, &payload);
-        assert!(self.wait(|packets| packets
-            .iter()
-            .any(|packet| packet.id == CB_PLAYER_INVENTORY)));
+        let update = Wire::PlaySetPlayerInventory.id(self.version);
+        assert!(self.wait(|packets| packets.iter().any(|packet| packet.id == update)));
     }
 
     pub fn carried(&mut self, slot: u8) {
@@ -221,10 +269,11 @@ impl Client {
     }
 
     pub fn ack(&mut self, sequence: i32) {
-        assert!(self.wait(
-            |packets| packets.iter().any(|packet| packet.id == CB_BLOCK_ACK
-                && read_varint(&mut Cursor::new(&packet.body)).unwrap() >= sequence)
-        ));
+        let ack = Wire::PlayBlockChangedAck.id(self.version);
+        assert!(
+            self.wait(|packets| packets.iter().any(|packet| packet.id == ack
+                && read_varint(&mut Cursor::new(&packet.body)).unwrap() >= sequence))
+        );
     }
 
     pub fn expect_closed(&mut self) {

@@ -13,6 +13,7 @@ use crate::chat::{
     encode_profileless_chat, encode_system_chat, encode_system_message, CHAT_TYPE_EMOTE_COMMAND,
     CHAT_TYPE_SAY_COMMAND,
 };
+use crate::chunk_store::ChunkStoreVersion;
 use crate::gameplay::{GameMode, TIME_DAY, TIME_MIDNIGHT, TIME_NIGHT, TIME_NOON};
 use crate::nbt::Component;
 
@@ -111,6 +112,7 @@ impl CommandOutcome {
 #[derive(Debug, Clone)]
 pub struct CommandContext<'a> {
     pub sender_name: &'a str,
+    pub version: ChunkStoreVersion,
     /// Online player names, sorted.
     pub online: &'a [String],
     /// Maximum player slots, as announced in the status response.
@@ -178,9 +180,11 @@ pub fn execute(command: &str, ctx: &CommandContext<'_>) -> CommandOutcome {
         "banlist" => CommandOutcome::info("Список блокировок доступен в консоли сервера"),
         "msg" | "tell" | "w" => private_message(rest, ctx),
         "plugins" | "pl" => CommandOutcome::info("Плагины: BCore (нативный)"),
-        "version" | "about" => {
-            CommandOutcome::info("BCore — нативный сервер Minecraft 26.2 (протокол 776)")
-        }
+        "version" | "about" => CommandOutcome::info(&format!(
+            "BCore — нативный сервер Minecraft {} (протокол {})",
+            ctx.version.minecraft(),
+            ctx.version.protocol_version()
+        )),
         "weather" => weather(rest),
         "scoreboard" => scoreboard(rest),
         "save-all" | "save-on" | "save-off" | "defaultgamemode" | "difficulty" | "spawnpoint"
@@ -459,6 +463,7 @@ mod tests {
     fn ctx<'a>(online: &'a [String]) -> CommandContext<'a> {
         CommandContext {
             sender_name: "AlphaProbe",
+            version: ChunkStoreVersion::V26_2,
             online,
             max_players: 20,
             seed: 1027236290406173232,
@@ -469,6 +474,19 @@ mod tests {
 
     fn online() -> Vec<String> {
         ONLINE.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn version_follows_the_admitted_world() {
+        let mut context = ctx(&[]);
+        for version in [ChunkStoreVersion::V26_2, ChunkStoreVersion::V26_3] {
+            context.version = version;
+            for command in ["version", "about"] {
+                let text = chat_text(&execute(command, &context).packets[0].bytes);
+                assert!(text.contains(version.minecraft()));
+                assert!(text.contains(&version.protocol_version().to_string()));
+            }
+        }
     }
 
     /// Decode a framed packet into `(id, payload)`.

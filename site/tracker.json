@@ -33,7 +33,8 @@
       "crates/bcore-protocol/data/sound_events_26_3.json",
       "crates/bcore-protocol/data/gameplay_packets_26_3.json",
       "crates/bcore-protocol/data/particles_26_3.json",
-      "crates/bcore-protocol/data/mining_26_3.json"
+      "crates/bcore-protocol/data/mining_26_3.json",
+      "crates/bcore-protocol/data/collision_26_3.json"
     ],
     "native_capture_protocol": "handshake/login/configuration/play 26.3 captured from verified vanilla server; 260 packet catalog; native TCP round-trip and 9 native chunks decoded; biome cells match staged 26.3 worldgen",
     "chunk_codec_progress": "26.3 level_chunk_with_light encoder/decoder: 16-bit block/7-bit biome direct palettes, BitSet light masks, extended biome remap (including dappled_forest); 9 native chunks decoded",
@@ -41,13 +42,15 @@
     "audit_data": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/migration-26_3-audit-2026-12-23.json",
     "capture_data": "https://github.com/HVHBIGNAME/BCore/blob/main/crates/bcore-protocol/data/protocol_26_3.json",
     "report": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/migration-26.3-2026-11-09.md",
-    "scope": "Official JAR, native registries/datagen, packet 777 catalog, configuration/play and chunk codecs checked. Captured terrain history matches 9 chunks. Item and entity remapping tested on 38 component and 7 metadata samples plus 125 shared particle types. Version-exclusive components remain unsupported. Java client gameplay, ARM64 runtime validation, release signing and full survival/entities remain open."
+    "scope": "Official registries, 260 packet IDs, configuration, play and chunk codecs checked. The recorded FEATURES history matches 884,736 states across nine chunks. Item and entity remapping covers 38 component and seven metadata samples plus 125 shared particle types. Version-exclusive components, complete survival and wider terrain parity remain open."
   },
   "current_status": {
     "label": "default runtime is 26.3; legacy 26.2 is opt-in",
     "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, 26.3 BCC admission, 26.3 worldgen noise/density/material-rule/biome path and item/entity/biome remaps; legacy --protocol 26.2 opt-in",
-    "latest_code_slice": "Tick-owned player storage, cursor, split/merge/shift-click/drag/swap, creative clone, stale corrections, survival placement in both hands",
-    "latest_tests": "249 passed in protocol library and 3 TCP suites. Native probes repeated 160 legacy and 163 new codec cases. Previous 38abedc workspace: 1006 passed / 0 failed / 4 ignored.",
+    "latest_code_slice": "Survival mining for 363 block states, dropped items, static collision shapes, delayed pickup and placement. TCP restart tests cover both 776 and 777.",
+    "latest_tests": "Workspace: 1,028 passed, 0 failed, 4 ignored in 78 suites. Both releases matched all 72 native axis clips each.",
+    "java_client": "The official Java 26.3 client joined an offline BCore server, rendered terrain, ran /version and /list, opened inventory and mined a grass block. Pickup and placement changed the saved block from grass to air to dirt.",
+    "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/java-client-26_3-survival.json",
     "full_vanilla_parity": false,
     "android_server": "Read-only local snapshot only. Debug APK built for arm64-v8a and x86_64, launched and refreshed on an API 33 x86_64 emulator. ARM64 execution, release signing and hosting a game server remain open.",
     "admin_ui": "static GitHub Pages tracker only"
@@ -69,6 +72,8 @@
     "performance_issue": "https://github.com/HVHBIGNAME/BCore/issues/2"
   },
   "migration": {
+    "minecraft": "26.2",
+    "protocol": 776,
     "data_version": 4903,
     "tests_passed": 886,
     "tests_failed": 0,
@@ -219,7 +224,7 @@
       "name": "Protocol & Networking",
       "items": [
         {
-          "name": "26.3 migration: native data staged; codecs and runtime pending",
+          "name": "26.3 default runtime: real Java client joined; extended codecs in progress",
           "status": "partial"
         },
         {
@@ -523,8 +528,8 @@
           "status": "done"
         },
         {
-          "name": "Item drops",
-          "status": "planned"
+          "name": "Item drops, throw, despawn, delayed and partial pickup",
+          "status": "partial"
         },
         {
           "name": "Crafting & smelting",
@@ -655,7 +660,7 @@
         },
         {
           "name": "Entity physics, loot unpacking and gameplay simulation",
-          "status": "planned"
+          "status": "partial"
         },
         {
           "name": "Weather",

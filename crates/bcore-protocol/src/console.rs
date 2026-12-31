@@ -31,6 +31,7 @@ fn execute_line(server: &SharedServer, line: &str) {
     let online = server.player_names();
     let ctx = CommandContext {
         sender_name: "Server",
+        version: server.world().version(),
         online: &online,
         max_players: crate::join::MAX_PLAYERS,
         seed: server.world().seed(),

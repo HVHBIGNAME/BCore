@@ -5,6 +5,12 @@ Default runtime is now Minecraft **26.3 / protocol 777 / data 5023**; legacy
 **alpha**, not a complete vanilla-compatible server.
 
 ## Changes
+- The CLI accepts `--view-distance 1` through `--view-distance 32`. `/version`
+  and `/about` report the admitted world's Minecraft and protocol versions.
+- The server tracks mining, cracks, item drops, delayed pickup and block placement
+  on the game tick. Both wire versions have TCP tests for mining and restart.
+  The [Java 26.3 client check](migration-26.3-2026-11-09.md#java-client-263)
+  verifies a grass block, air and placed dirt at the same saved coordinates.
 - Embedded worldgen data: standalone binaries and tests use the same generator.
 - Structural climate parsing, quantized distance and complete 3D biome palettes.
 - Leaf-litter placement, corrected selector defaults and chunk-edge wrapping fix.
@@ -51,9 +57,9 @@ before terrain. The Android debug APK includes arm64-v8a and x86_64. The host JV
 exercised all 13 JNI methods, and Android 13 x86_64 displayed the local status
 snapshot at startup and after Refresh.
 Remaining open items include complete 26.3 configured-feature parity beyond the
-captured history, client gameplay validation, Android release signing/ARM64
+captured history, wider client coverage, Android release signing/ARM64
 validation and full survival/entities/physics/containers. Do not use a 26.2
 world as a 26.3 world.
 
-Workspace release verification for `38abedc`: **1,006 passed / 0 failed / 4 ignored**
+Workspace release verification for the mining and drops changes: **1,028 passed / 0 failed / 4 ignored**
 across 78 suites (InstaBox `bcore-tests`, 31 December 2026).

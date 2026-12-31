@@ -12,7 +12,7 @@ use bcore_protocol::{
 mod control;
 
 const USAGE: &str =
-    "usage: bcore [--host <addr>] [--port <port>] [--world <directory>] [--seed <i64>] [--protocol <26.2|26.3>] [--control-host <addr>] [--control-port <port>]";
+    "usage: bcore [--host <addr>] [--port <port>] [--world <directory>] [--seed <i64>] [--protocol <26.2|26.3>] [--view-distance <1..32>] [--control-host <addr>] [--control-port <port>]";
 
 fn main() {
     let options = match parse_args(std::env::args().skip(1)) {
@@ -26,7 +26,7 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let state = match match options.protocol {
+    let mut state = match match options.protocol {
         ProtocolVersion::V26_2 => open_shared_server(&options.world, options.seed),
         ProtocolVersion::V26_3 => open_shared_server_26_3(&options.world, options.seed),
     } {
@@ -40,6 +40,9 @@ fn main() {
         }
     };
 
+    std::sync::Arc::get_mut(&mut state)
+        .expect("fresh server has no workers")
+        .set_view_distance(options.view_distance);
     let listener = match TcpListener::bind((options.host.as_str(), options.port)) {
         Ok(l) => l,
         Err(e) => {
@@ -97,6 +100,7 @@ struct Options {
     world: PathBuf,
     seed: i64,
     protocol: ProtocolVersion,
+    view_distance: i32,
     control_host: String,
     control_port: u16,
 }
@@ -108,6 +112,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Option<Options>,
         world: PathBuf::from("world-26.3"),
         seed: DEFAULT_SEED,
         protocol: ProtocolVersion::V26_3,
+        view_distance: bcore_protocol::world::VIEW_DISTANCE,
         control_host: "127.0.0.1".into(),
         control_port: 25575,
     };
@@ -124,6 +129,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Option<Options>,
                 | "--world"
                 | "--seed"
                 | "--protocol"
+                | "--view-distance"
                 | "--control-host"
                 | "--control-port"
         ) {
@@ -166,6 +172,13 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Option<Options>,
                     .parse()
                     .map_err(|_| format!("invalid seed: {value}"))?;
             }
+            "--view-distance" => {
+                options.view_distance = value
+                    .parse::<i32>()
+                    .ok()
+                    .filter(|d| (1..=bcore_protocol::world::VIEW_DISTANCE).contains(d))
+                    .ok_or_else(|| format!("invalid view distance: {value}"))?;
+            }
             "--control-host" => {
                 if value.is_empty() {
                     return Err("--control-host must not be empty".into());
@@ -198,6 +211,7 @@ mod tests {
         let options = parse_args(Vec::new()).unwrap().unwrap();
         assert_eq!(options.world, PathBuf::from("world-26.3"));
         assert_eq!(options.protocol, ProtocolVersion::V26_3);
+        assert_eq!(options.view_distance, 32);
         assert_eq!(options.seed, DEFAULT_SEED);
         assert_eq!(options.control_host, "127.0.0.1");
         assert_eq!(options.control_port, 25575);
@@ -214,6 +228,8 @@ mod tests {
             "isolated world",
             "--seed",
             "-42",
+            "--view-distance",
+            "2",
         ];
         let options = parse_args(args.into_iter().map(String::from))
             .unwrap()
@@ -222,6 +238,7 @@ mod tests {
         assert_eq!(options.port, 0);
         assert_eq!(options.world, PathBuf::from("isolated world"));
         assert_eq!(options.seed, -42);
+        assert_eq!(options.view_distance, 2);
         assert_eq!(options.protocol, ProtocolVersion::V26_3);
     }
 
@@ -245,6 +262,8 @@ mod tests {
         for args in [
             vec!["--seed"],
             vec!["--port", "65536"],
+            vec!["--view-distance", "0"],
+            vec!["--view-distance", "33"],
             vec!["--seed", "no"],
             vec!["--world", "--seed"],
             vec!["--other"],
