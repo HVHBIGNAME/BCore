@@ -659,6 +659,21 @@ impl StructureAssets {
                         nbt: serde_json::from_value(data["full"]["nbt"].clone()).unwrap(),
                     });
             }
+            // Both live releases save the same empty inventory for trapped
+            // chests, with a distinct factory ID (DoubleChestReference).
+            let mut trapped = assets.blocks.block_entities["minecraft:chest"].clone();
+            trapped.id = "minecraft:trapped_chest".into();
+            trapped.type_id = bcore_registry::block_entity_type::TRAPPED_CHEST;
+            trapped
+                .nbt
+                .compound_mut()
+                .expect("chest defaults")
+                .insert("id".into(), Nbt::String(trapped.id.clone()));
+            assets
+                .blocks
+                .block_entities
+                .entry(trapped.id.clone())
+                .or_insert(trapped);
             assets
         })
     }

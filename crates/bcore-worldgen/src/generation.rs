@@ -26,6 +26,7 @@ mod template_feature;
 mod terrain;
 mod tree_world;
 
+pub use chest::ChestLayout;
 pub use coverage::*;
 #[cfg(feature = "diagnostics")]
 pub use diagnostics::FeatureTrace;

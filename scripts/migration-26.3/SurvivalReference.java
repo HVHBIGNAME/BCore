@@ -60,11 +60,16 @@ public final class SurvivalReference {
         return MethodTypeDesc.ofDescriptor(MethodType.methodType(m.getReturnType(), m.getParameterTypes()).descriptorString());
     }
 
+    private static Class<?>[] bridgeInputs(Method method) {
+        Class<?>[] inputs = method.getParameterTypes();
+        for (int i = 0; i < inputs.length; i++) if (!inputs[i].isPrimitive()) inputs[i] = Object.class;
+        return inputs;
+    }
+
     private static void override(Object builder, Method method, Class<?> inputsFrom) throws Exception {
         String name = method.getName();
-        Class<?>[] inputs = method.getParameterTypes();
+        Class<?>[] inputs = bridgeInputs(method);
         Class<?> output = method.getReturnType();
-        for (int i = 0; i < inputs.length; i++) if (!inputs[i].isPrimitive()) inputs[i] = Object.class;
         Method bridge = inputsFrom.getMethod(name, inputs);
         Consumer<Object> body = target -> {
             try {
@@ -99,11 +104,18 @@ public final class SurvivalReference {
                 NativeEntityLevel.api("java.lang.classfile.ClassBuilder", builder, "withFlags", Modifier.PUBLIC);
                 NativeEntityLevel.api("java.lang.classfile.ClassBuilder", builder, "withSuperclass", ClassDesc.of(base.getName()));
                 for (String name : sources.keySet()) {
-                    Method target = Arrays.stream(base.getMethods()).filter(m -> m.getName().equals(name)
-                        && !m.isBridge() && (!name.equals("playSound") || m.getParameterCount() == 3)
-                        && (!name.equals("awardStat") || (m.getParameterCount() == 2
-                        && m.getParameterTypes()[0].getSimpleName().equals("Stat")))).findFirst().orElseThrow();
-                    override(builder, target, sources.get(name));
+                    Class<?> source = sources.get(name);
+                    boolean found = false;
+                    for (Method target : base.getMethods()) {
+                        if (!target.getName().equals(name) || target.isBridge()
+                                || Modifier.isStatic(target.getModifiers()) || Modifier.isFinal(target.getModifiers())) continue;
+                        // Block and fluid ticks, for example, have the same erased probe inputs.
+                        if (Arrays.stream(source.getDeclaredMethods()).noneMatch(m -> m.getName().equals(name)
+                                && Arrays.equals(m.getParameterTypes(), bridgeInputs(target)))) continue;
+                        override(builder, target, source);
+                        found = true;
+                    }
+                    if (!found) throw new NoSuchMethodException(parent + "." + name);
                 }
             } catch (Exception error) { throw new IllegalStateException(error); }
         };

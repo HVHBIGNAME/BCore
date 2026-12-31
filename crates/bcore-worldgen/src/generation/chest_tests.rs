@@ -9,6 +9,9 @@ use std::sync::{Arc, Barrier};
 const POS: ChunkPos = ChunkPos::new(0, 0);
 const LOCAL: LocalPos = (8, 80, 8);
 
+#[path = "chest/pair_tests.rs"]
+mod pair;
+
 fn fixture() -> Value {
     serde_json::from_str(include_str!(
         "../../tests/data/loot_26_1/chest-lifecycle-26.1.json"

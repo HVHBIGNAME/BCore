@@ -3,9 +3,11 @@ use bcore_core::{BlockPos, ChunkPos};
 
 use super::full::{block_entity_error, core_block_entity_tag, ChunkLifecycle};
 use super::{FeatureBlockEntity, GenerationError, GenerationState, GenerationWorld, LevelAccess};
-use crate::block_entity::{BlockEntity, ChestInventory, ChestSlots, MaterializedBlockEntity};
+use crate::block_entity::{
+    BlockEntity, ChestInventory, ChestKind, ChestSlots, MaterializedBlockEntity,
+};
 use crate::feature_world::{FeatureError, Pos};
-use crate::loot::{self, FillOutcome, LootContext, LootEngine, LootRng, LootWorld};
+use crate::loot::{self, FillOutcome, ItemStack, LootContext, LootEngine, LootRng, LootWorld};
 use crate::structure::template::{Nbt, TemplateBlockEntity};
 use crate::structure::template_pool::StructureAssets;
 use crate::GeneratedChunk;
@@ -13,11 +15,8 @@ use crate::GeneratedChunk;
 type LocalPos = (usize, i32, usize);
 const BOUNDARY: &str = "chest unpack";
 
-enum Access {
-    Skip,
-    Read,
-    Replace,
-}
+mod layout;
+pub use layout::ChestLayout;
 
 fn local(pos: BlockPos) -> LocalPos {
     let (x, y, z) = pos.local();
@@ -90,119 +89,12 @@ impl GenerationWorld {
             Pos,
         ) -> loot::Result<Option<FillOutcome>>,
     ) -> Result<Option<ChestInventory>, GenerationError> {
-        self.level_access()?.visit_chest(
-            pos,
-            local,
-            engine,
-            false,
-            |inventory, world, origin| unpack(inventory, world, origin).map(|_| Access::Read),
-            || {},
-        )
-    }
-}
-
-impl LevelAccess<'_> {
-    /// Open only single, unlocked chests. The live catalog is limited to the
-    /// seeded tables whose +0 luck fills agree with and without THIS_ENTITY on
-    /// both releases. Spectators may inspect already generated contents only.
-    /// The callback marks a materialization or consumed key for saving, including
-    /// when evaluation fails after the table has already been consumed.
-    pub fn open_chest(
-        &mut self,
-        pos: BlockPos,
-        spectator: bool,
-        changed: impl FnOnce(),
-    ) -> Result<Option<ChestInventory>, GenerationError> {
-        let engine = LootEngine::vanilla().map_err(|e| loot_error(pos.chunk(), e))?;
-        self.visit_chest(
-            pos.chunk(),
-            local(pos),
-            engine,
-            true,
-            |inventory, world, origin| {
-                if let Some(key) = inventory.loot_table() {
-                    if spectator || inventory.loot_seed() == 0 || !supported_table(engine, key) {
-                        return Ok(Access::Skip);
-                    }
-                    // The sole location-dependent shared table requires a loaded
-                    // quart biome owner. A missing neighbour must not cost the key.
-                    if key == "minecraft:chests/abandoned_mineshaft"
-                        && !matches!(world.biome_if_loaded(origin.into()), Ok(Some(_)))
-                    {
-                        return Ok(Access::Skip);
-                    }
-                    inventory.unpack_with_context(
-                        engine,
-                        LootContext::CHEST.with_location(Some(center(origin)), world),
-                    )?;
-                }
-                Ok(Access::Read)
-            },
-            changed,
-        )
-    }
-
-    /// Compare the whole inventory including component patches. A stale menu
-    /// cannot overwrite another viewer's transfer or initiate another fill.
-    pub fn replace_chest_slots(
-        &mut self,
-        pos: BlockPos,
-        expected: &ChestSlots,
-        slots: ChestSlots,
-    ) -> Result<bool, GenerationError> {
-        let engine = LootEngine::vanilla().map_err(|e| loot_error(pos.chunk(), e))?;
-        let mut changed = false;
-        self.visit_chest(
-            pos.chunk(),
-            local(pos),
-            engine,
-            true,
-            |inventory, _, _| {
-                if inventory.loot_table().is_some()
-                    || inventory.slots() != expected
-                    || &slots == expected
-                    || slots
-                        .iter()
-                        .flatten()
-                        .any(|s| s.count() > s.max_stack_size())
-                {
-                    return Ok(Access::Skip);
-                }
-                *inventory =
-                    ChestInventory::with_slots(engine, slots, None, inventory.loot_seed())?;
-                Ok(Access::Replace)
-            },
-            || changed = true,
-        )?;
-        Ok(changed)
-    }
-
-    fn visit_chest(
-        &mut self,
-        pos: ChunkPos,
-        local: LocalPos,
-        engine: &LootEngine,
-        menu: bool,
-        visit: impl FnOnce(&mut ChestInventory, &dyn LootWorld, Pos) -> loot::Result<Access>,
-        changed: impl FnOnce(),
-    ) -> Result<Option<ChestInventory>, GenerationError> {
-        let state = &mut *self.state;
-        state.level(pos)?;
-        let Some(chunk) = state.region.owned_chunk_ref(pos) else {
+        let mut access = self.level_access()?;
+        let Some(mut member) = ChestMember::load(&access.state, pos, local, engine, true)? else {
             return Ok(None);
         };
-        let Some((entity, block_state, world_pos, was_core)) =
-            load_entity(&chunk, local).map_err(|e| block_entity_error(pos, BOUNDARY, e))?
-        else {
-            return Ok(None);
-        };
-        if menu && !standard_chest(&entity) {
-            return Ok(None);
-        }
-        let mut inventory = read_inventory(engine, &entity).map_err(|e| loot_error(pos, e))?;
-        // A 777-only key must never resolve to EMPTY in the legacy catalog.
-        if !menu && self.generator.version() == crate::WorldgenVersion::V26_3 {
-            if let Some(key) = inventory.loot_table() {
+        if self.generator.version() == crate::WorldgenVersion::V26_3 {
+            if let Some(key) = member.inventory.loot_table() {
                 if !supported_table(engine, key) {
                     return Err(loot_error(
                         pos,
@@ -214,31 +106,261 @@ impl LevelAccess<'_> {
                 }
             }
         }
-        let had_key = inventory.loot_table().is_some();
-        let world = ChestLootWorld {
-            state,
-            zoom: crate::biome_zoom::BiomeZoom::new(self.generator.seed()),
-        };
-        let result = visit(&mut inventory, &world, world_pos);
-        let consumed = had_key && inventory.loot_table().is_none();
-        match &result {
-            Err(error) if !consumed => return Err(loot_error(pos, error.clone())),
-            Ok(Access::Skip) => return Ok(None),
-            Ok(Access::Read) if !consumed && !chunk.pending_block_entities.contains_key(&local) => {
-                return Ok(Some(inventory))
-            }
-            _ => {}
+        let had_key = member.inventory.loot_table().is_some();
+        let result = unpack(&mut member.inventory, &access.loot_world(), member.origin);
+        let consumed = had_key && member.inventory.loot_table().is_none();
+        if consumed || (result.is_ok() && member.pending) {
+            member.prepare()?.apply(&mut access.state);
         }
-        // Evaluation can fail after consuming the key. Persist that transition
-        // before reporting the error, so another access cannot reroll the table.
-        let entity = write_inventory(&entity, block_state, world_pos, &inventory)
-            .map_err(|e| block_entity_error(pos, BOUNDARY, e))?;
-        drop(chunk);
+        result.map_err(|e| loot_error(pos, e))?;
+        Ok(Some(member.inventory))
+    }
+}
+
+impl LevelAccess<'_> {
+    fn loot_world(&self) -> ChestLootWorld<'_> {
+        ChestLootWorld {
+            state: &self.state,
+            zoom: crate::biome_zoom::BiomeZoom::new(self.generator.seed()),
+        }
+    }
+
+    /// Single-chest compatibility API. Never open one half of a paired window.
+    pub fn open_chest(
+        &mut self,
+        pos: BlockPos,
+        spectator: bool,
+        changed: impl FnOnce(),
+    ) -> Result<Option<ChestInventory>, GenerationError> {
+        self.state.level(pos.chunk())?;
+        let result =
+            self.open_chest_menu(ChestLayout::single(pos), spectator, |_| true, |_| changed())?;
+        Ok(result.and_then(|mut inventories| inventories.pop()))
+    }
+
+    /// Compare the whole inventory including component patches. A stale menu
+    /// cannot overwrite another viewer's transfer or initiate another fill.
+    pub fn replace_chest_slots(
+        &mut self,
+        pos: BlockPos,
+        expected: &ChestSlots,
+        slots: ChestSlots,
+    ) -> Result<bool, GenerationError> {
+        self.state.level(pos.chunk())?;
+        self.replace_chest_menu(ChestLayout::single(pos), expected, &slots, |_| {})
+    }
+
+    fn menu_members(
+        &self,
+        layout: ChestLayout,
+        engine: &LootEngine,
+    ) -> Result<Option<Vec<ChestMember>>, GenerationError> {
+        if self.chest_layout(layout.first(), |_| false) != Some(layout) {
+            return Ok(None);
+        }
+        let mut members = Vec::with_capacity(2);
+        for p in layout.positions() {
+            let Some(member) = ChestMember::load(&self.state, p.chunk(), local(p), engine, false)?
+            else {
+                return Ok(None);
+            };
+            if !standard_chest(&member.entity) {
+                return Ok(None);
+            }
+            members.push(member);
+        }
+        Ok(Some(members))
+    }
+
+    /// Check both inventories before the first draw. Each half uses its own
+    /// loaded biome, location and retained seed. The caller checks lids and reach.
+    pub fn open_chest_menu(
+        &mut self,
+        layout: ChestLayout,
+        spectator: bool,
+        admitted: impl Fn(&ItemStack) -> bool,
+        changed: impl FnOnce(&[ChunkPos]),
+    ) -> Result<Option<Vec<ChestInventory>>, GenerationError> {
+        let engine = LootEngine::vanilla().map_err(|e| loot_error(layout.first().chunk(), e))?;
+        let Some(mut members) = self.menu_members(layout, engine)? else {
+            return Ok(None);
+        };
+        let world = self.loot_world();
+        for member in &members {
+            if !member.inventory.slots().iter().flatten().all(&admitted) {
+                return Ok(None);
+            }
+            if let Some(key) = member.inventory.loot_table() {
+                if spectator
+                    || member.inventory.loot_seed() == 0
+                    || !supported_table(engine, key)
+                    || (key == "minecraft:chests/abandoned_mineshaft"
+                        && !matches!(world.biome_if_loaded(member.origin.into()), Ok(Some(_))))
+                {
+                    return Ok(None);
+                }
+            }
+        }
+        let mut writes = Vec::new();
+        let mut failure = None;
+        for member in &mut members {
+            let had_key = member.inventory.loot_table().is_some();
+            let result = member.inventory.unpack_with_context(
+                engine,
+                LootContext::CHEST.with_location(Some(center(member.origin)), &world),
+            );
+            // Even a failed evaluation can consume a key. Do not reroll it on retry.
+            if (had_key && member.inventory.loot_table().is_none())
+                || (member.pending && result.is_ok())
+            {
+                writes.push(member.prepare()?);
+            }
+            if let Err(error) = result {
+                failure = Some(loot_error(member.chunk, error));
+                break;
+            }
+        }
+        self.apply_chests(writes, changed);
+        if let Some(error) = failure {
+            return Err(error);
+        }
+        if members
+            .iter()
+            .any(|m| !m.inventory.slots().iter().flatten().all(&admitted))
+        {
+            return Ok(None);
+        }
+        Ok(Some(members.into_iter().map(|m| m.inventory).collect()))
+    }
+
+    /// Validate all source slots, including those in an unchanged half. No
+    /// canonical write occurs until all replacement NBT has been constructed.
+    pub fn replace_chest_menu(
+        &mut self,
+        layout: ChestLayout,
+        expected: &[Option<ItemStack>],
+        slots: &[Option<ItemStack>],
+        changed: impl FnOnce(&[ChunkPos]),
+    ) -> Result<bool, GenerationError> {
+        if expected.len() != layout.slot_count()
+            || slots.len() != expected.len()
+            || slots == expected
+            || slots
+                .iter()
+                .flatten()
+                .any(|s| s.is_empty() || s.count() > s.max_stack_size())
+        {
+            return Ok(false);
+        }
+        let engine = LootEngine::vanilla().map_err(|e| loot_error(layout.first().chunk(), e))?;
+        let Some(members) = self.menu_members(layout, engine)? else {
+            return Ok(false);
+        };
+        let mut writes = Vec::new();
+        for ((mut member, before), after) in members
+            .into_iter()
+            .zip(expected.chunks_exact(27))
+            .zip(slots.chunks_exact(27))
+        {
+            if member.inventory.loot_table().is_some() || member.inventory.slots() != before {
+                return Ok(false);
+            }
+            if after != before {
+                let slots = std::array::from_fn(|i| after[i].clone());
+                member.inventory =
+                    ChestInventory::with_slots(engine, slots, None, member.inventory.loot_seed())
+                        .map_err(|e| loot_error(member.chunk, e))?;
+                writes.push(member.prepare()?);
+            }
+        }
+        self.apply_chests(writes, changed);
+        Ok(true)
+    }
+
+    fn apply_chests(&mut self, writes: Vec<ChestWrite>, changed: impl FnOnce(&[ChunkPos])) {
+        if writes.is_empty() {
+            return;
+        }
+        let mut chunks = Vec::with_capacity(writes.len());
+        for write in writes {
+            if chunks.last() != Some(&write.chunk) {
+                chunks.push(write.chunk);
+            }
+            write.apply(&mut self.state);
+        }
+        changed(&chunks);
+    }
+}
+
+struct ChestMember {
+    chunk: ChunkPos,
+    local: LocalPos,
+    origin: Pos,
+    block_state: u32,
+    entity: FeatureBlockEntity,
+    inventory: ChestInventory,
+    pending: bool,
+    was_core: bool,
+}
+
+impl ChestMember {
+    fn load(
+        state: &GenerationState,
+        pos: ChunkPos,
+        local: LocalPos,
+        engine: &LootEngine,
+        single_only: bool,
+    ) -> Result<Option<Self>, GenerationError> {
+        state.level(pos)?;
+        let Some(chunk) = state.region.owned_chunk_ref(pos) else {
+            return Ok(None);
+        };
+        let Some((entity, block_state, origin, was_core)) = load_entity(&chunk, local, single_only)
+            .map_err(|e| block_entity_error(pos, BOUNDARY, e))?
+        else {
+            return Ok(None);
+        };
+        let kind = ChestKind::from_state(block_state).expect("validated chest state");
+        let inventory = read_inventory(engine, &entity, kind).map_err(|e| loot_error(pos, e))?;
+        Ok(Some(Self {
+            chunk: pos,
+            local,
+            origin,
+            block_state,
+            entity,
+            inventory,
+            pending: chunk.pending_block_entities.contains_key(&local),
+            was_core,
+        }))
+    }
+
+    fn prepare(&self) -> Result<ChestWrite, GenerationError> {
+        let entity = write_inventory(&self.entity, self.block_state, self.origin, &self.inventory)
+            .map_err(|e| block_entity_error(self.chunk, BOUNDARY, e))?;
+        Ok(ChestWrite {
+            chunk: self.chunk,
+            local: self.local,
+            entity,
+            was_core: self.was_core,
+        })
+    }
+}
+
+struct ChestWrite {
+    chunk: ChunkPos,
+    local: LocalPos,
+    entity: FeatureBlockEntity,
+    was_core: bool,
+}
+
+impl ChestWrite {
+    fn apply(self, state: &mut GenerationState) {
+        let pos = self.chunk;
         let chunk = state.region.owned_chunk_mut(pos);
-        chunk.pending_block_entities.remove(&local);
-        chunk.block_entities.remove(&local);
-        chunk.feature_block_entities.insert(local, entity);
-        if was_core {
+        chunk.pending_block_entities.remove(&self.local);
+        chunk.block_entities.remove(&self.local);
+        chunk.feature_block_entities.insert(self.local, self.entity);
+        if self.was_core {
             let holder = state
                 .holders
                 .get_mut(&(pos.x, pos.z))
@@ -246,11 +368,8 @@ impl LevelAccess<'_> {
             let ChunkLifecycle::Level(level) = &mut holder.lifecycle else {
                 unreachable!("conversion checked under the same lock")
             };
-            level.retained_proto.promote_core_member(local);
+            level.retained_proto.promote_core_member(self.local);
         }
-        changed();
-        result.map_err(|e| loot_error(pos, e))?;
-        Ok(Some(inventory))
     }
 }
 
@@ -293,25 +412,28 @@ impl LootWorld for ChestLootWorld<'_> {
 fn load_entity(
     chunk: &GeneratedChunk,
     (x, y, z): LocalPos,
+    single_only: bool,
 ) -> Result<Option<(FeatureBlockEntity, u32, Pos, bool)>, FeatureError> {
     let Some(state) = chunk.get(x, y, z) else {
         return Ok(None);
     };
-    let blocks = &StructureAssets::bundled().blocks;
-    let block = blocks.state(state)?;
-    if block.name != "minecraft:chest" {
+    let Some(kind) = ChestKind::from_state(state) else {
+        return Ok(None);
+    };
+    if single_only && kind != ChestKind::Normal {
         return Ok(None);
     }
-    if block.properties.get("type").map(String::as_str) != Some("single") {
+    let blocks = &StructureAssets::bundled().blocks;
+    if single_only && blocks.state(state)?.properties["type"] != "single" {
         return Err(FeatureError::Unsupported(
-            "double-chest inventory access".into(),
+            "single-chest unpack requires a single state".into(),
         ));
     }
     let pos = (chunk.pos.x * 16 + x as i32, y, chunk.pos.z * 16 + z as i32);
     let local = (x, y, z);
     let was_core = chunk.block_entities.contains_key(&local);
     let entity = if let Some(entity) = chunk.block_entities.get(&local) {
-        if !matches!(entity, BlockEntity::DungeonChest { .. }) {
+        if kind != ChestKind::Normal || !matches!(entity, BlockEntity::DungeonChest { .. }) {
             return Err(FeatureError::InvalidConfig(
                 "non-chest entity on chest state".into(),
             ));
@@ -344,9 +466,10 @@ fn load_entity(
 fn read_inventory(
     engine: &LootEngine,
     entity: &FeatureBlockEntity,
+    kind: ChestKind,
 ) -> loot::Result<ChestInventory> {
     let nbt = entity.full_nbt().map_err(invalid_payload)?;
-    let mut inventory = ChestInventory::from_nbt(engine, &nbt)?;
+    let mut inventory = ChestInventory::from_nbt_for(engine, &nbt, kind)?;
     if let Some(load) = &entity.template_load_data {
         let load = Nbt::from_typed_json(load).map_err(invalid_payload)?;
         match load.get("LootTableSeed") {
@@ -366,7 +489,10 @@ fn write_inventory(
 ) -> Result<FeatureBlockEntity, FeatureError> {
     let mut load = entity.full_nbt()?;
     inventory
-        .write_nbt(&mut load)
+        .write_nbt_for(
+            &mut load,
+            ChestKind::from_state(state).expect("validated chest state"),
+        )
         .map_err(|error| FeatureError::Unsupported(error.to_string()))?;
     let fields = load.compound_mut()?;
     fields.remove("keepPacked");

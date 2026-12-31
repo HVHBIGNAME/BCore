@@ -28,7 +28,7 @@ public final class ChestReference {
         return NativeAccess.constant(type, name);
     }
 
-    private static Object stack(String name, int count) throws Exception {
+    static Object stack(String name, int count) throws Exception {
         return NativeAccess.make("world.item.ItemStack", field("world.item.Items", name), count);
     }
 
@@ -36,7 +36,15 @@ public final class ChestReference {
         return List.of(call(items, "getKey", call(item, "getItem")).toString(), call(item, "getCount"));
     }
 
-    private static Map<String,Object> snapshot() throws Exception {
+    static void bindMenu(Object playerInventory, Object chestMenu) throws Exception {
+        player = SurvivalReference.player;
+        inventory = playerInventory;
+        menu = chestMenu;
+        items = field(BUILTINS, "ITEM");
+        TreeEffectReference.setField(player, "world.entity.player.Player", "containerMenu", menu);
+    }
+
+    static Map<String,Object> snapshot() throws Exception {
         Map<String,Object> result = new TreeMap<>();
         int index = 0;
         for (Object item : (List<?>) call(menu, "getItems")) {
@@ -50,7 +58,7 @@ public final class ChestReference {
         return result;
     }
 
-    private static void click(List<Object> rows, String name, int index, int button) throws Exception {
+    static void click(List<Object> rows, String name, int index, int button) throws Exception {
         Object type = field("world.inventory.ContainerInput", name);
         call(menu, "clicked", index, button, type, player);
         rows.add(List.of(((Enum<?>) type).ordinal(), index, button, snapshot()));
@@ -78,7 +86,7 @@ public final class ChestReference {
         return rows;
     }
 
-    private static List<Integer> slots() throws Exception {
+    static List<Integer> slots() throws Exception {
         List<Integer> layout = new ArrayList<>();
         for (Object slot : (List<?>) NativeAccess.field(menu, "slots")) {
             int n = (int) call(slot, "getContainerSlot");
@@ -157,7 +165,6 @@ public final class ChestReference {
         SurvivalReference.bootstrap(Inputs.class, LevelInputs.class);
         player = SurvivalReference.player;
         SurvivalReference.health = 20;
-        items = field(BUILTINS, "ITEM");
         Object equipment = NativeAccess.make("world.entity.EntityEquipment");
         inventory = NativeAccess.make("world.entity.player.Inventory", player, equipment);
         TreeEffectReference.setField(player, "world.entity.player.Player", "inventory", inventory);
@@ -168,8 +175,7 @@ public final class ChestReference {
         call(inventory, "setItem", 0, stack("BREAD", 9));
         call(inventory, "setItem", 8, stack("DIAMOND_BLOCK", 62));
         call(inventory, "setItem", 9, stack("DIAMOND_BLOCK", 4));
-        menu = call(NativeAccess.type("world.inventory.ChestMenu"), "threeRows", 13, inventory, backing);
-        TreeEffectReference.setField(player, "world.entity.player.Player", "containerMenu", menu);
+        bindMenu(inventory, call(NativeAccess.type("world.inventory.ChestMenu"), "threeRows", 13, inventory, backing));
         Map<String,Object> data = new TreeMap<>();
         data.put("layout", slots());
         data.put("state", call(menu, "incrementStateId"));

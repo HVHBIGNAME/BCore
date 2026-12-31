@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 
 mod chest;
 mod pending;
-pub use chest::{ChestInventory, ChestSlots};
+pub use chest::{ChestInventory, ChestKind, ChestSlots};
 pub(crate) use pending::has_block_entity;
 pub use pending::{MaterializedBlockEntity, PendingBlockEntity};
 

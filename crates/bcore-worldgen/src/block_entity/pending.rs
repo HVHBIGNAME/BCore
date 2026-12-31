@@ -114,7 +114,10 @@ fn prepare_saved_load(
     expected: &TemplateBlockEntity,
     load: &mut BTreeMap<String, Nbt>,
 ) -> Result<(), FeatureError> {
-    if expected.id == "minecraft:chest" {
+    if matches!(
+        expected.id.as_str(),
+        "minecraft:chest" | "minecraft:trapped_chest"
+    ) {
         return normalize_chest_load(load);
     }
     if matches!(

@@ -25,6 +25,8 @@ def capture(preparation: Path, version: str, probe: str = "SurvivalReference") -
     )]
     if probe != "SurvivalReference":
         sources.append(SCRIPTS / "migration-26.3" / f"{probe}.java")
+    if probe == "DoubleChestReference":
+        sources.append(SCRIPTS / "migration-26.3" / "ChestReference.java")
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="survival-") as temporary:
         build = Path(temporary)
         subprocess.run([os.environ.get("JAVAC", "javac"), "--release", "21", "-d", build, *sources],

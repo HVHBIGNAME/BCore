@@ -1,4 +1,4 @@
-//! Single-chest backing slots and the native deferred-loot state transition.
+//! One physical chest's backing slots and the native deferred-loot state transition.
 use crate::loot::{
     self, FillOutcome, ItemStack, LootContext, LootEngine, LootError, LootRng, LootTable,
 };
@@ -7,8 +7,30 @@ use std::collections::BTreeMap;
 
 pub type ChestSlots = [Option<ItemStack>; 27];
 
-/// A 27-slot chest inventory. The canonical owner supplies the chest's base NBT,
-/// validates its single-chest block state, and owns synchronization/persistence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChestKind {
+    Normal,
+    Trapped,
+}
+
+impl ChestKind {
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Normal => "minecraft:chest",
+            Self::Trapped => "minecraft:trapped_chest",
+        }
+    }
+
+    pub(crate) fn from_state(state: u32) -> Option<Self> {
+        match bcore_registry::block_state_name(state)? {
+            "minecraft:chest" => Some(Self::Normal),
+            "minecraft:trapped_chest" => Some(Self::Trapped),
+            _ => None,
+        }
+    }
+}
+
+/// Each half owns its own 27 slots, loot key and seed, even in a shared menu.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChestInventory {
     slots: ChestSlots,
@@ -22,10 +44,15 @@ impl ChestInventory {
     /// The seed is loaded independently of the key, defaulting to zero if absent.
     /// Saved items must round-trip through the supported codec with exact NBT types.
     pub fn from_nbt(engine: &LootEngine, tag: &Nbt) -> loot::Result<Self> {
+        Self::from_nbt_for(engine, tag, ChestKind::Normal)
+    }
+
+    /// A saved tag must match the actual block, including the trapped variant.
+    pub fn from_nbt_for(engine: &LootEngine, tag: &Nbt, kind: ChestKind) -> loot::Result<Self> {
         let fields = tag
             .compound()
             .map_err(|_| invalid("chest", "expected compound"))?;
-        validate_id(fields)?;
+        validate_id(fields, kind)?;
         let loot_table = match fields.get("LootTable") {
             None => None,
             Some(Nbt::String(key)) => Some(table_key(key)?),
@@ -162,10 +189,14 @@ impl ChestInventory {
     /// and retained seed, writing ascending Byte slots (an empty list uses End).
     /// All item encoding completes before the target compound is changed.
     pub fn write_nbt(&self, tag: &mut Nbt) -> loot::Result<()> {
+        self.write_nbt_for(tag, ChestKind::Normal)
+    }
+
+    pub fn write_nbt_for(&self, tag: &mut Nbt, kind: ChestKind) -> loot::Result<()> {
         let fields = tag
             .compound_mut()
             .map_err(|_| invalid("chest", "expected compound"))?;
-        validate_id(fields)?;
+        validate_id(fields, kind)?;
         let mut updates = BTreeMap::new();
         if let Some(key) = &self.loot_table {
             updates.insert("LootTable".into(), Nbt::String(key.clone()));
@@ -206,10 +237,10 @@ fn invalid(path: &str, message: &str) -> LootError {
     }
 }
 
-fn validate_id(fields: &BTreeMap<String, Nbt>) -> loot::Result<()> {
+fn validate_id(fields: &BTreeMap<String, Nbt>, kind: ChestKind) -> loot::Result<()> {
     match fields.get("id") {
         None => Ok(()),
-        Some(Nbt::String(id)) if id == "minecraft:chest" => Ok(()),
+        Some(Nbt::String(id)) if id == kind.id() => Ok(()),
         Some(Nbt::String(id)) => Err(LootError::Unsupported {
             path: "chest.id".into(),
             kind: format!("block entity {id}"),
