@@ -7,7 +7,7 @@ use bcore_worldgen::structure::template::Nbt;
 use flate2::{bufread::GzDecoder, write::GzEncoder, Compression};
 
 const MAX_EXPANDED: usize = 4 * 1024 * 1024;
-const MAX_COMPRESSED: usize = MAX_EXPANDED + 64 * 1024;
+pub(crate) const MAX_COMPRESSED: usize = MAX_EXPANDED + 64 * 1024;
 // An effect can have a hidden instance for each weaker amplifier.
 const MAX_DEPTH: usize = 264;
 const MAX_NODES: usize = 200_000;

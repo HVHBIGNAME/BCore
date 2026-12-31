@@ -194,17 +194,15 @@ impl BlockOwner {
             self.saved(server, done)?;
         }
         let world = server.world();
-        let profiles = server
-            .profiles
-            .batch(&self.inventories, &BTreeSet::new(), true);
-        profiles.write_with(world.store(), world.seed(), || {
-            world.flush_dirty_chunks(&self.owner).map(|_| ())
-        })?;
-        if world.store().is_some() {
-            server.profiles.saved(&profiles);
-        }
-        self.flush_acks(server);
-        Ok(())
+        let job = SaveJob {
+            batch: world.final_dirty_snapshot(&self.owner)?,
+            profiles: server
+                .profiles
+                .batch(&self.inventories, &BTreeSet::new(), true),
+            acks: std::mem::take(&mut self.acks),
+        };
+        let result = job.write(world.store(), world.seed());
+        self.saved(server, SaveCompletion { job, result })
     }
 
     fn saved(&mut self, server: &ServerState, done: SaveCompletion) -> Result<(), WorldError> {
@@ -212,7 +210,9 @@ impl BlockOwner {
         server
             .world()
             .complete_dirty_save(&self.owner, &done.job.batch)?;
-        server.profiles.saved(&done.job.profiles);
+        if server.world().store().is_some() {
+            server.profiles.saved(&done.job.profiles);
+        }
         for (player, sequence) in done.job.acks {
             server.send_to(player, &packets::encode_ack(sequence));
         }

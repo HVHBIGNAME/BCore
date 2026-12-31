@@ -66,8 +66,11 @@
 //! The checksum makes a truncated or corrupted file a clean `Err` rather than a
 //! silently wrong world.
 
-use std::fs;
-use std::io::{self, Write};
+mod journal;
+pub(crate) use journal::{directory, SaveBatch};
+
+use std::fs::{self, File};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -353,7 +356,7 @@ pub struct ChunkStore {
     version: ChunkStoreVersion,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WorldMetadata {
     schema: u32,
@@ -436,38 +439,57 @@ impl ChunkStore {
         self.chunk_path(x, z).is_file()
     }
 
-    /// Validate all existing data before admitting a world. Only an absent or
-    /// empty root may acquire new metadata; existing inputs are never relabeled.
+    fn metadata_file(&self) -> io::Result<File> {
+        let path = self.root.join(WORLD_METADATA_FILE);
+        if !path.symlink_metadata()?.is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "expected regular world metadata",
+            ));
+        }
+        File::open(path)
+    }
+
+    fn identity(&self, mut file: &File, seed: i64) -> Result<WorldMetadata, ChunkStoreError> {
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)?;
+        let metadata: WorldMetadata = serde_json::from_slice(&bytes)
+            .map_err(|error| ChunkStoreError::InvalidWorldMetadata(error.to_string()))?;
+        if metadata.schema != 1 {
+            return Err(ChunkStoreError::InvalidWorldMetadata(
+                "unsupported world metadata schema".into(),
+            ));
+        }
+        if metadata.minecraft != self.version.minecraft() {
+            return Err(ChunkStoreError::WorldVersionMismatch {
+                stored: metadata.minecraft,
+                expected: self.version.minecraft(),
+            });
+        }
+        validate_identity(
+            self.version,
+            metadata.data_version,
+            metadata.protocol_version,
+            metadata.registry_fingerprint,
+        )?;
+        if metadata.seed != seed {
+            return Err(ChunkStoreError::SeedMismatch {
+                stored: metadata.seed,
+                requested: seed,
+            });
+        }
+        Ok(metadata)
+    }
+
+    /// Validate the existing world and finish any committed gameplay save before
+    /// admitting it. Only an absent or empty root may acquire new metadata.
     pub fn prepare_world(&self, seed: i64) -> Result<(), ChunkStoreError> {
-        let metadata_path = self.root.join(WORLD_METADATA_FILE);
-        match fs::read(&metadata_path) {
-            Ok(bytes) => {
-                let metadata: WorldMetadata = serde_json::from_slice(&bytes)
-                    .map_err(|error| ChunkStoreError::InvalidWorldMetadata(error.to_string()))?;
-                if metadata.schema != 1 {
-                    return Err(ChunkStoreError::InvalidWorldMetadata(
-                        "unsupported world metadata schema".into(),
-                    ));
-                }
-                if metadata.minecraft != self.version.minecraft() {
-                    return Err(ChunkStoreError::WorldVersionMismatch {
-                        stored: metadata.minecraft,
-                        expected: self.version.minecraft(),
-                    });
-                }
-                validate_identity(
-                    self.version,
-                    metadata.data_version,
-                    metadata.protocol_version,
-                    metadata.registry_fingerprint,
-                )?;
-                if metadata.seed != seed {
-                    return Err(ChunkStoreError::SeedMismatch {
-                        stored: metadata.seed,
-                        requested: seed,
-                    });
-                }
-                self.validate_existing_chunks()
+        match self.metadata_file() {
+            Ok(file) => {
+                file.lock()?;
+                let metadata = self.identity(&file, seed)?;
+                self.validate_existing_chunks()?;
+                journal::recover(self, &metadata)
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 match fs::read_dir(&self.root) {
@@ -494,9 +516,10 @@ impl ChunkStore {
                 let mut file = fs::OpenOptions::new()
                     .write(true)
                     .create_new(true)
-                    .open(metadata_path)?;
+                    .open(self.root.join(WORLD_METADATA_FILE))?;
                 file.write_all(&bytes)?;
                 file.sync_all()?;
+                journal::sync_dir(self.root())?;
                 Ok(())
             }
             Err(error) => Err(error.into()),
@@ -510,14 +533,12 @@ impl ChunkStore {
         Ok(())
     }
 
-    /// Write a chunk, creating the directory if needed.
-    ///
-    /// The write is atomic: the bytes go to a `.tmp` sibling which is then
-    /// renamed, so a crash mid-write cannot leave a half-written chunk that
-    /// would later fail its checksum.
-    pub fn save(&self, x: i32, z: i32, column: &ChunkColumn) -> Result<(), ChunkStoreError> {
-        // A direct save must not replace an unreadable or foreign existing file.
-        self.load(x, z)?;
+    fn encode_for_save(
+        &self,
+        x: i32,
+        z: i32,
+        column: &ChunkColumn,
+    ) -> Result<Vec<u8>, ChunkStoreError> {
         for (registry, ids, count) in [
             (
                 "block_state",
@@ -540,9 +561,26 @@ impl ChunkStore {
                 return Err(ChunkStoreError::InvalidRegistryId { registry, id });
             }
         }
-        let dir = self.chunks_dir();
-        fs::create_dir_all(&dir)?;
-        let encoded = encode_chunk_version(x, z, column, self.version)?;
+        encode_chunk_version(x, z, column, self.version)
+    }
+
+    /// Save a single generated column. Direct writers can run concurrently with
+    /// one another, but must not supersede an unfinished gameplay transaction.
+    pub fn save(&self, x: i32, z: i32, column: &ChunkColumn) -> Result<(), ChunkStoreError> {
+        let _guard = match self.metadata_file() {
+            Ok(file) => {
+                file.lock_shared()?;
+                Some(file)
+            }
+            // Standalone chunk codec users need no world metadata.
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e.into()),
+        };
+        journal::require_clean(self)?;
+        self.load(x, z)?;
+        let encoded = self.encode_for_save(x, z, column)?;
+        fs::create_dir_all(self.root())?;
+        let dir = journal::directory(self.root(), "chunks", true)?;
         let final_path = self.chunk_path(x, z);
         // A unique temp name so two threads saving the same chunk (parallel
         // tests, or two players streaming the same chunk) never race on rename.
@@ -551,16 +589,12 @@ impl ChunkStore {
             std::process::id(),
             TMP_COUNTER.fetch_add(1, Ordering::Relaxed)
         ));
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp_path)?;
-        file.write_all(&encoded)?;
-        file.sync_all()?;
-        drop(file);
-        // std::fs::rename replaces a file on Windows as well as Unix. Never
-        // delete the original first: a failed replacement must leave it intact.
-        fs::rename(&tmp_path, &final_path)?;
+        journal::write_new(&tmp_path, &encoded)?;
+        if let Err(error) = fs::rename(&tmp_path, &final_path) {
+            let _ = fs::remove_file(tmp_path);
+            return Err(error.into());
+        }
+        journal::sync_dir(&dir)?;
         Ok(())
     }
 
@@ -570,8 +604,15 @@ impl ChunkStore {
     /// silently regenerating over corruption would hide real bugs.
     pub fn load(&self, x: i32, z: i32) -> Result<Option<ChunkColumn>, ChunkStoreError> {
         let path = self.chunk_path(x, z);
-        let bytes = match fs::read(&path) {
-            Ok(b) => b,
+        match path.symlink_metadata() {
+            Ok(meta) if meta.is_file() => {}
+            Ok(_) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "expected regular chunk file",
+                )
+                .into())
+            }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 for directory in [self.root.clone(), self.chunks_dir()] {
                     match fs::metadata(directory) {
@@ -591,21 +632,25 @@ impl ChunkStore {
             }
             Err(e) => return Err(e.into()),
         };
-        let (stored_x, stored_z, column) = decode_chunk_at_version(&bytes, self.version)?;
+        journal::directory(self.root(), "chunks", false)?;
+        self.decode_at(x, z, &fs::read(path)?).map(Some)
+    }
+
+    fn decode_at(&self, x: i32, z: i32, bytes: &[u8]) -> Result<ChunkColumn, ChunkStoreError> {
+        let (stored_x, stored_z, column) = decode_chunk_at_version(bytes, self.version)?;
         if (stored_x, stored_z) != (x, z) {
             return Err(ChunkStoreError::CoordinateMismatch {
                 expected: (x, z),
                 stored: (stored_x, stored_z),
             });
         }
-        Ok(Some(column))
+        Ok(column)
     }
 
     /// Saved chunk coordinates, sorted. Deterministic: no directory-order leak.
     pub fn saved_chunks(&self) -> Result<Vec<(i32, i32)>, ChunkStoreError> {
-        let dir = self.chunks_dir();
-        let entries = match fs::read_dir(&dir) {
-            Ok(e) => e,
+        let entries = match journal::directory(self.root(), "chunks", false) {
+            Ok(dir) => fs::read_dir(dir)?,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(e) => return Err(e.into()),
         };

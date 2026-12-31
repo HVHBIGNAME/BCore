@@ -650,7 +650,9 @@ mod tests {
         world
             .edit_loaded_block(&owner, pos, block_state::DIRT, block_state::DIAMOND_BLOCK)
             .unwrap();
-        old.write(Some(&store)).unwrap();
+        let mut save = crate::chunk_store::SaveBatch::begin(&store, world.seed()).unwrap();
+        old.stage(&mut save).unwrap();
+        save.commit().unwrap();
         world.complete_dirty_save(&owner, &old).unwrap();
         assert_eq!(
             store.load(0, 0).unwrap().unwrap().get(0, 64, 0),

@@ -14,6 +14,13 @@ pub(super) struct SaveJob {
     pub acks: BTreeMap<PlayerId, i32>,
 }
 
+impl SaveJob {
+    pub(super) fn write(&self, store: Option<&ChunkStore>, seed: i64) -> Result<(), WorldError> {
+        self.profiles
+            .write_with(store, seed, |save| self.batch.stage(save))
+    }
+}
+
 pub(super) struct SaveCompletion {
     pub job: SaveJob,
     pub result: Result<(), WorldError>,
@@ -28,10 +35,7 @@ pub(super) struct SaveWorker {
 
 impl SaveWorker {
     pub(super) fn new(store: Option<ChunkStore>, seed: i64) -> Result<Self, WorldError> {
-        Self::with_writer(move |job| {
-            job.profiles
-                .write_with(store.as_ref(), seed, || job.batch.write(store.as_ref()))
-        })
+        Self::with_writer(move |job| job.write(store.as_ref(), seed))
     }
 
     fn with_writer(

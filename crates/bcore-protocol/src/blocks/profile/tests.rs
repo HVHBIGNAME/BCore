@@ -12,6 +12,8 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::PathBuf;
 
+mod recovery;
+
 const OLD: ChunkStoreVersion = ChunkStoreVersion::V26_2;
 const NEW: ChunkStoreVersion = ChunkStoreVersion::V26_3;
 const SEED: i64 = -42;
@@ -314,13 +316,14 @@ fn failed_world_write_keeps_the_prior_profile_and_removes_only_our_temp() {
     let path = dir.0.join("players/data").join(format!("{key}.dat"));
     let mut batch = SaveProfiles::default();
     batch.0.insert(key, Arc::new(Snapshot::default()));
-    batch.write_with(Some(&store), SEED, || Ok(())).unwrap();
+    batch.write_with(Some(&store), SEED, |_| Ok(())).unwrap();
     let saved = fs::read(&path).unwrap();
     let mut changed = Snapshot::default();
     changed.inventory.set(7, plain(item::BREAD, 18));
     batch.0.insert(key, Arc::new(changed));
-    let result = batch.write_with(Some(&store), SEED, || {
+    let result = batch.write_with(Some(&store), SEED, |save| {
         assert_eq!(fs::read(&path).unwrap(), saved);
+        save.chunk(4, 2, &crate::chunk::ChunkColumn::flat())?;
         Err(WorldError::Mutation("failed BCC save"))
     });
     assert!(matches!(
@@ -329,7 +332,8 @@ fn failed_world_write_keeps_the_prior_profile_and_removes_only_our_temp() {
     ));
     assert_eq!(fs::read(&path).unwrap(), saved);
     assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
-    batch.write_with(Some(&store), SEED, || Ok(())).unwrap();
+    assert!(!store.contains(4, 2));
+    batch.write_with(Some(&store), SEED, |_| Ok(())).unwrap();
     assert_eq!(
         storage::read(&store, SEED, key)
             .unwrap()
@@ -345,7 +349,7 @@ fn failed_world_write_keeps_the_prior_profile_and_removes_only_our_temp() {
         fs::write(&path, &bytes).unwrap();
         assert!(storage::read(&store, SEED, key).is_err());
         assert!(matches!(
-            batch.write_with(Some(&store), SEED, || panic!("chunks must not be written")),
+            batch.write_with(Some(&store), SEED, |_| panic!("chunks must not be written")),
             Err(WorldError::PlayerData(_))
         ));
         assert_eq!(fs::read(&path).unwrap(), bytes);
@@ -378,7 +382,7 @@ fn last_disconnected_revision_survives_older_completion_and_an_aborted_login() {
         disconnect.0[&key].inventory.get(2),
         plain(item::BREAD, 3).as_ref()
     );
-    old.write_with(Some(&store), SEED, || Ok(())).unwrap();
+    old.write_with(Some(&store), SEED, |_| Ok(())).unwrap();
     profiles.saved(&old);
     drop(Login::reserve(&server, name).unwrap());
     let login = Login::reserve(&server, name).unwrap();
@@ -395,7 +399,7 @@ fn last_disconnected_revision_survives_older_completion_and_an_aborted_login() {
         newest.0[&key].inventory.get(2),
         plain(item::BREAD, 3).as_ref()
     );
-    newest.write_with(Some(&store), SEED, || Ok(())).unwrap();
+    newest.write_with(Some(&store), SEED, |_| Ok(())).unwrap();
     profiles.saved(&newest);
     assert!(profiles
         .batch(&inventories, &BTreeSet::new(), false)

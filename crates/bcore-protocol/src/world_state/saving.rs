@@ -4,7 +4,7 @@ use bcore_worldgen::generation::LevelAccess;
 
 use super::{World, WorldError, WorldMutationOwner, WorldUpdates};
 use crate::chunk::ChunkColumn;
-use crate::chunk_store::ChunkStore;
+use crate::chunk_store::SaveBatch;
 
 struct DirtyColumn {
     pos: ChunkPos,
@@ -18,11 +18,9 @@ pub(crate) struct DirtyBatch {
 }
 
 impl DirtyBatch {
-    pub(crate) fn write(&self, store: Option<&ChunkStore>) -> Result<(), WorldError> {
-        if let Some(store) = store {
-            for saved in &self.columns {
-                store.save(saved.pos.x, saved.pos.z, &saved.column)?;
-            }
+    pub(crate) fn stage(&self, save: &mut SaveBatch<'_>) -> Result<(), WorldError> {
+        for saved in &self.columns {
+            save.chunk(saved.pos.x, saved.pos.z, &saved.column)?;
         }
         Ok(())
     }
@@ -71,25 +69,34 @@ impl World {
         Ok(())
     }
 
-    /// Shutdown/retry boundary. Live ticks send the same inert snapshots to their
-    /// single save worker, keeping encoding, file validation and fsync off-tick.
-    pub(crate) fn flush_dirty_chunks(
+    /// Shutdown may wait for generation. Release all gameplay locks before I/O.
+    pub(crate) fn final_dirty_snapshot(
+        &self,
+        owner: &WorldMutationOwner,
+    ) -> Result<DirtyBatch, WorldError> {
+        self.check_mutation_owner(owner)?;
+        if !self.has_dirty_chunks() {
+            return Ok(DirtyBatch::default());
+        }
+        let _publication = self
+            .inner
+            .publication
+            .write()
+            .expect("world publication lock");
+        self.dirty_snapshot(&self.inner.generation.level_access()?)
+    }
+
+    #[cfg(test)]
+    pub(super) fn flush_dirty_chunks(
         &self,
         owner: &WorldMutationOwner,
     ) -> Result<usize, WorldError> {
-        self.check_mutation_owner(owner)?;
-        if !self.has_dirty_chunks() {
-            return Ok(0);
+        let batch = self.final_dirty_snapshot(owner)?;
+        if let Some(store) = self.store() {
+            let mut save = SaveBatch::begin(store, self.seed())?;
+            batch.stage(&mut save)?;
+            save.commit()?;
         }
-        let batch = {
-            let _publication = self
-                .inner
-                .publication
-                .write()
-                .expect("world publication lock");
-            self.dirty_snapshot(&self.inner.generation.level_access()?)?
-        };
-        batch.write(self.store())?;
         self.complete_dirty_save(owner, &batch)?;
         Ok(batch.columns.len())
     }

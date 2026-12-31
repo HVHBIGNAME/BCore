@@ -24,7 +24,7 @@ use bcore_core::BlockPos;
 use crate::gameplay::GameMode;
 
 pub use life::Status;
-pub(crate) use profile::{FirstInventory, Login, Reservations};
+pub(crate) use profile::{FirstInventory, Key as ProfileKey, Login, Reservations};
 pub(crate) use queue::{BlockQueue, GameAction, PendingActions};
 pub(crate) use runtime::BlockOwner;
 

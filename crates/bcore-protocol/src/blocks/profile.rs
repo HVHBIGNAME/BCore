@@ -18,8 +18,10 @@ pub(super) use codec::{compound_list, invalid, Fields, Tags};
 
 /// Java UUIDUtil.createOfflinePlayerUUID. The login-start UUID is echoed on
 /// the wire for compatibility, but can never select somebody else's file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-struct Key([u8; 16]);
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub(crate) struct Key([u8; 16]);
 
 impl Key {
     fn offline(name: &str) -> Self {
