@@ -4,6 +4,11 @@ The README and project site use versioned JSON evidence from this directory.
 Charts are rendered locally with `python scripts/render_readme.py`; `--check`
 verifies that the committed SVGs still match the data.
 
+- [java-client-26_3-double-chest.json](java-client-26_3-double-chest.json): normal
+  and trapped double chests span two chunks. Includes nine reads of saved chest
+  contents, a restart, 416 native combination results, 39 packet examples per
+  protocol and five new TCP scenarios per version. Release verification:
+  **1,120 passed / 0 failed / 4 ignored**.
 - [java-client-26_3-profile.json](java-client-26_3-profile.json): a new server and
   client process reopened a copy of the saved world. The player returned to the
   same chest with enchanted leggings, soul torches, eggs, XP and Fire Resistance.

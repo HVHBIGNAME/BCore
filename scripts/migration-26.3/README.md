@@ -19,6 +19,7 @@ python -B scripts/run_generation_check.py environment-26_3 -- python -B scripts/
 python -B scripts/run_generation_check.py chest-menu-26_3 -- python -B scripts/migration-26.3/run_chest_reference.py --preparation target/prepare-26_3/results.json --output target/chest_menu_26_3.json
 python -B scripts/run_generation_check.py chest-loot-26_3 -- python -B scripts/migration-26.3/run_chest_loot_reference.py --preparation target/prepare-26_3/results.json --output target/chest_loot_26_3.json
 python -B scripts/run_generation_check.py player-data-26_3 -- python -B scripts/migration-26.3/run_player_data_reference.py --preparation target/prepare-26_3/results.json --output target/player_data_26_3.json
+python -B scripts/run_generation_check.py double-chest-26_3 -- python -B scripts/migration-26.3/run_double_chest_reference.py --preparation target/prepare-26_3/results.json --output target/double_chest_26_3.json
 python -B -m unittest discover -s scripts/migration-26.3 -p 'test_*.py'
 ```
 
@@ -112,6 +113,35 @@ in a saved profile are covered separately by Rust tests.
 cargo test --release --locked -p bcore-protocol --lib --test block_actions profile:: -- --test-threads=2
 cargo test --release --locked -p bcore-protocol --lib nbt::file
 ```
+
+## Double and trapped chests
+
+`run_double_chest_reference.py` checks `ChestBlock.getContainer`, the menu
+provider, the two physical inventories, the 90 visible slots and the native
+open/close callbacks. Each release runs twice. Compare the output with
+`crates/bcore-worldgen/tests/data/double_chest_26_3.json`.
+The two values for each `combinations` case use normal and ignored lid checks,
+respectively. Zero means no container. A single inventory has 27 slots; +54
+means the clicked block owns the first half and −54 means it owns the second.
+The level fixture has no cats. It records requests for scheduled ticks and
+neighbor updates without running the simulation. Sound packets use a fixed
+sample seed of −42 and the pitch and position observed at the level boundary.
+
+```sh
+cargo test --release --locked -p bcore-worldgen --lib generation::chest:: -- --test-threads=2
+cargo test --release --locked -p bcore-protocol --lib --test block_actions chest -- --test-threads=2
+cargo run --release --locked -p bcore-protocol --example chest_fixture -- manual
+```
+
+The example creates a **new** `target/chest-fixture-manual` with 25 flat
+columns and checks every saved column. Choose a new suffix for a fresh run.
+Use the printed seed, view distance and world path with the 26.3 server on
+loopback. After joining, use the printed `tp` commands from the server console
+with your player name. The normal chest faces north, the trapped chest south.
+Both span X = 15 and 16. Each right half uses the ancient city table, each
+left half the dungeon table. The first three rows hold 12 stacks and the next
+three hold 18 on first open. The test world supplies the chest blocks directly;
+placement, destruction and redstone propagation require separate checks.
 
 ## Build retention
 

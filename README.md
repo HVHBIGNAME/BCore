@@ -39,9 +39,13 @@ pinned SteelMC, Horizon and Tuff implementation references.
 Сервер учитывает высоту воды и лавы, порядок контактов с огнём и рыхлым снегом,
 удушье, урон от магмы, костров, кактуса и ягодных кустов. В [проверке окружения](docs/metrics/java-client-26_3-environment.json)
 клиент показал горение, тушение, расход воздуха и его восстановление. Доступны 12 эффектов.
-Одиночные сундуки открываются на обоих протоколах. Два игрока видят изменения
-одного сундука, предметы сохраняют компоненты при переносе, а содержимое сундука
-сохраняется в мире. Проверены 53 таблицы добычи и 166 вариантов заполнения.
+Обычные сундуки и сундуки-ловушки открываются на обоих протоколах. Два игрока
+видят изменения одного сундука, предметы сохраняют компоненты при переносе,
+а содержимое сохраняется в мире. Проверены 53 таблицы добычи и 166 вариантов заполнения.
+В [проверке двойных сундуков](docs/metrics/java-client-26_3-double-chest.json)
+обе пары пересекали границу чанков. После перезапуска меню Large Chest показало
+все шесть рядов и обе чары на поножах. У ловушки доступна сила сигнала 0–15;
+распространение сигнала по цепи редстоуна пока не реализовано.
 В [клиенте 26.3](docs/metrics/java-client-26_3-chest.json) после повторного открытия
 сундука в древнем городе сохранились обе чары на железных поножах.
 Сервер сохраняет профили игроков в `players/data/<UUID>.dat` внутри мира.
@@ -226,7 +230,7 @@ and timings; they contribute no production speedup.
 | Shared cross-chunk generation; native light storage and updates | Ticket-driven FULL conversion, remaining terrain families and broader seed samples | Worldgen-heightmap retirement, saved-holder hydration, Nether/End |
 | Fossils; villages, ancient cities, trail/trial jigsaws; treasure, huts, jungle, desert pyramids and **desert wells** | Preserve real native behavior across combined request histories | Remaining structure families, persistent generation graph |
 | Shared 26.2 registries; BCC v6 admission; world-local clocks; native-decoded reconnect/restart; matched 26.2 NOISE baseline and fresh CPU profile | FULL boundaries and source-owned runtime effects | Isolated interpolation/noise optimization with exact-output and paired-run gates |
-| Creative full cubes, survival mining, drops, pickup, player menu, single chests, environmental damage, food, effects, XP, respawn and offline player saves | Dynamic collisions, double chests and other containers | Stateful blocks, neighbour callbacks, combat and mob AI |
+| Creative full cubes, survival mining, drops, pickup, player menu, single and double chest windows, environmental damage, food, effects, XP, respawn and offline player saves | Dynamic collisions, chest placement and other containers | Neighbour callbacks, redstone propagation, combat and mob AI |
 
 Project updates and evidence are published together in the
 [tracker](https://HVHBIGNAME.github.io/BCore/), [parity report](docs/parity-report.md)

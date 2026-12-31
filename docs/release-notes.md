@@ -5,6 +5,11 @@ Default runtime is now Minecraft **26.3 / protocol 777 / data 5023**; legacy
 **alpha**, not a complete vanilla-compatible server.
 
 ## Changes
+- Double and trapped chest windows share changes across both halves, even
+  when the blocks belong to different columns. Each half keeps its own loot
+  key and saved items. The [Java client restart check](metrics/java-client-26_3-double-chest.json)
+  covers both 54-slot containers. Trapped chest signal strength is available
+  on `ServerState`. Neighbor updates and redstone propagation remain open.
 - Offline players return at the saved position with their inventory, selected
   slot, offhand, game mode, health, food, XP, exposure timers and active effects.
   The [Java 26.3 restart check](metrics/java-client-26_3-profile.json) covers a
@@ -16,7 +21,7 @@ Default runtime is now Minecraft **26.3 / protocol 777 / data 5023**; legacy
   the owning BCC chunk. Both releases match 166 seeded fills across 53 tables.
   The [Java client check](metrics/java-client-26_3-chest.json) covers enchanted
   leggings, soul torches and reopening an ancient city chest. Spectators can
-  inspect filled chests. Map and camp loot, double chests and locks remain open.
+  inspect filled chests. Map and camp loot, chest placement and locks remain open.
 - `/give` uses the shared item catalog and respects stack limits. `/data get entity`
   includes supported item components. `/tp` accepts optional absolute yaw and pitch.
 - Player breathing, fire and freezing now follow the delivered terrain and the
@@ -86,5 +91,5 @@ captured history, wider client coverage, Android release signing/ARM64
 validation and full survival/entities/physics/containers. Do not use a 26.2
 world as a 26.3 world.
 
-Workspace release verification through player saves: **1,106 passed / 0 failed / 4 ignored**
-across 79 suites (InstaBox `bcore-tests`, 31 December 2026).
+Workspace release verification through paired chests: **1,120 passed / 0 failed / 4 ignored**
+across 79 suites (InstaBox `bcore-tests`, 1 January 2027).

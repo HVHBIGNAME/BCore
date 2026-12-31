@@ -1,0 +1,89 @@
+{
+  "minecraft": "26.3",
+  "protocol": 777,
+  "data_version": 5023,
+  "level_revision": "493bf639929b164b62f64e7443442c459dcd9e66",
+  "revision": "d4a39a7f1ada57ca75df35d3240c4093ed8abf4c",
+  "tree": "f5ac6ab51e9a1602c6b75409da85be10350d2ed6",
+  "client_jar_sha256": "4508d006323f24fa02876310c192d739af56516eb259000ac50f0909a68c9a2d",
+  "release_metadata_sha256": "3d134ee4b2fcf6d85eb5703c1c896774cc3d5f8ee8df42f9597911f1d32aeaf4",
+  "server_sha256": "235149cbbdaed6efaca910cfaac2f619e57a2b3e76d85bcb504cb3c64c31c268",
+  "driver_sha256": "419e810fbaf5048b8eea3209570023998a1ea17f602f2f3c0de76d2134a8c9a8",
+  "renderer": "Vulkan 1.4.305 Mesa llvmpipe 25.0.7, Xvfb, Linux x86_64",
+  "mode": "One offline Survival player on loopback. Two server and client processes in succession. Each server received stop on stdin with the client connected. The second run copied the result of the first.",
+  "view_distance": 2,
+  "seed": "846692123413862008",
+  "world": {
+    "fixture_source": "crates/bcore-protocol/examples/chest_fixture.rs",
+    "fixture_binary_sha256": "73739157de8bfb04268769b8522a1d838919f44c828c2f16bf1ff7945e313a46",
+    "columns": 25,
+    "position": [15.5, 65, 4.5],
+    "normal_right_left": [[16, 65, 6], [15, 65, 6]],
+    "trapped_right_left": [[15, 65, 2], [16, 65, 2]],
+    "right_loot": ["minecraft:chests/ancient_city", "-7254086727650229488"],
+    "left_loot": ["minecraft:chests/simple_dungeon", "42"],
+    "changed_columns_in_each_run": ["c.0.0.bcc", "c.1.0.bcc"],
+    "initial_sha256": {
+      "c.0.0.bcc": "7e6fc05b8a789ac76d115c1d80730193e8e6d0d1014508a06460c00cf9c67bec",
+      "c.1.0.bcc": "94eb15afefeec987427a9254e881b95d49f7833588abb49bf94322d96712f437"
+    }
+  },
+  "probe15": {
+    "action": "Take 10 soul torches and move enchanted leggings from slot 3 to 27. Turn to the trapped chest, take one rotten flesh from slot 53 and move the second pair of leggings from 3 to 53. Stop with this menu open.",
+    "stacks_right_left": {"normal-open":[12,18],"normal-moved":[10,19],"trap-open":[12,18],"trap-moved":[11,18]},
+    "tps_windows": 12, "reported_ticks": 1210, "reported_tps_min": 20.0,
+    "max_reported_gameplay_ms": 2.26, "server_exit": 0,
+    "files_sha256": {
+      "c.0.0.bcc": "331bb05970df5ed5e393c0f5bac43e819ff3793b621136123a573d90f5aeb8dc",
+      "c.1.0.bcc": "edd661d8808d2cb17234736220c2c8a78a602dbc661b79d894127409b4d08299",
+      "6620bac4-75a5-3eaa-8f10-878da7a941f7.dat": "5ff8aa00e206cc08fca3ab290b9d6919244794a5425c340df67fc9040604c5b6",
+      "aim0.png": "3d7257b6e8c3bba24090a3210061be04e84f122ce09ed6c7057e67da86287cc5",
+      "normal-moved.png": "98ab66cb38f91c36d3b9e68ad7cdd03cc6d669c8abbe0e758950cd4519ad1443",
+      "trap-moved.png": "8a2e58494132ae9e9cea88784f87e967011fdb4c44c52b69e33eb5b9e866072c",
+      "client.log": "a5af9c4066c97f1132f96e85ef9e66a303b89b8a7b9a87f78ed4c92205ff8c05",
+      "server.log": "a662c5e564705de23ff10d5e69a06f160ca5ff5bdf8bc5383ee4588868c76d9e",
+      "results.jsonl": "8bac44436778a8cdf65bb9bc6199787e0cdb7eb6c6f9be55988230940cfb93ef",
+      "saved.jsonl": "9dd47ba9059b116fd4c2133031b7f587477ef5ffa4183fd14e3b6ac692627dc7"
+    }
+  },
+  "probe16": {
+    "action": "Inspect the restored inventories of both chests. Shift-click the trapped chest leggings into hotbar slot 6. Reopen the normal chest from the other half and move its leggings back from 27 to 3.",
+    "stacks_right_left": {"restored-normal":[10,19],"restored-trap":[11,18],"trap-taken":[11,17],"opposite":[10,19],"normal-returned":[11,18]},
+    "final_inventory": [
+      {"Slot":6,"id":"minecraft:iron_leggings","count":1,"components":{"minecraft:enchantments":{"minecraft:protection":3,"minecraft:unbreaking":3}}},
+      {"Slot":7,"id":"minecraft:rotten_flesh","count":1},
+      {"Slot":8,"id":"minecraft:soul_torch","count":10}
+    ],
+    "tps_windows": 10, "reported_ticks": 1007, "reported_tps_min": 20.0,
+    "max_reported_gameplay_ms": 2.49, "server_exit": 0,
+    "files_sha256": {
+      "c.0.0.bcc": "1ce9d80ee66978d1d90f3e0138dc15224b63564fa92b0cfc63d4e673e1fd8e29",
+      "c.1.0.bcc": "82ecb2de45fd58ba87962f610167088a6986866c12d918556574865c90fa028f",
+      "6620bac4-75a5-3eaa-8f10-878da7a941f7.dat": "818b74b38046f0f64b09b836e2dc097facbea8d9192bd036a84460ab234891b0",
+      "trap-enchantments.png": "3c672a785e95584de20d7915c863f28780d481c95984c61e5ec36b1e4700f75e",
+      "opposite-enchantments.png": "79c688e5236c2a8f0660e1948053a25d8739e26c322de73c2da9f30dc65861d3",
+      "client.log": "232fefb146099194e0cebe71a85456a0b7b659b57deee9dd4122b9c5b40d7943",
+      "server.log": "669bd222646323b42f2bcd3af84127a70e897504d13296f750fd18c66713c109",
+      "results.jsonl": "6f458367cf4fe7c33a4e7aaabb875d28c0e567915ee71d420a5f9f9917f7de25",
+      "saved.jsonl": "2386d883109769b2a37a1fcfe6b243c28b3ed96262c806cb9f0bf20e116eabe1"
+    }
+  },
+  "native": {
+    "versions": ["26.2", "26.3"], "jvms_per_version": 2, "combination_results": 416,
+    "distances": 114, "clicks": 20, "visible_slots": 90, "packets_per_version": 39,
+    "signal_counts": 18, "direct_signal_directions": 6,
+    "fixture": "crates/bcore-worldgen/tests/data/double_chest_26_3.json",
+    "fixture_sha256": "2754fe89cfdffa97fed06bbeeab2371a71b57def20f2ba5f824c1b58da9bc131"
+  },
+  "focused": {
+    "passed": 366, "failed": 0, "ignored": 0, "suites": 7, "new_tcp_scenarios_per_version": 5,
+    "test_log_sha256": "a449bce1b3aa9b4f81a471b7a6e31446739ba728803b6691b538a161337f5458"
+  },
+  "workspace": {
+    "passed": 1120, "failed": 0, "ignored": 4, "suites": 79,
+    "source_files": 592, "migration_scripts": 34, "byte_mismatches": 0,
+    "manifest_sha256": "1a74c54abea250c0e99f785ea29086af5e3bf3c701d1db975cc923220bd9dde9",
+    "test_log_sha256": "c87bad62725333f37030251b98fcf5676077efa6dfc527b232405cf2479c5d94"
+  },
+  "limits": "The custom world supplies the blocks. Chest placement and destruction, locks, names, cats, scheduled neighbor updates, redstone propagation, crash recovery and a 776 GUI run remain outside this check. Only hashes of private files are published."
+}
