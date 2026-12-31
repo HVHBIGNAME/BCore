@@ -34,7 +34,8 @@
       "crates/bcore-protocol/data/gameplay_packets_26_3.json",
       "crates/bcore-protocol/data/particles_26_3.json",
       "crates/bcore-protocol/data/mining_26_3.json",
-      "crates/bcore-protocol/data/collision_26_3.json"
+      "crates/bcore-protocol/data/collision_26_3.json",
+      "crates/bcore-protocol/data/survival_26_3.json"
     ],
     "native_capture_protocol": "handshake/login/configuration/play 26.3 captured from verified vanilla server; 260 packet catalog; native TCP round-trip and 9 native chunks decoded; biome cells match staged 26.3 worldgen",
     "chunk_codec_progress": "26.3 level_chunk_with_light encoder/decoder: 16-bit block/7-bit biome direct palettes, BitSet light masks, extended biome remap (including dappled_forest); 9 native chunks decoded",
@@ -47,10 +48,10 @@
   "current_status": {
     "label": "default runtime is 26.3; legacy 26.2 is opt-in",
     "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, 26.3 BCC admission, 26.3 worldgen noise/density/material-rule/biome path and item/entity/biome remaps; legacy --protocol 26.2 opt-in",
-    "latest_code_slice": "Survival mining for 363 block states, dropped items, static collision shapes, delayed pickup and placement. TCP restart tests cover both 776 and 777.",
-    "latest_tests": "Workspace: 1,028 passed, 0 failed, 4 ignored in 78 suites. Both releases matched all 72 native axis clips each.",
-    "java_client": "The official Java 26.3 client joined an offline BCore server, rendered terrain, ran /version and /list, opened inventory and mined a grass block. Pickup and placement changed the saved block from grass to air to dirt.",
-    "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/java-client-26_3-survival.json",
+    "latest_code_slice": "Server-side movement checks, falls, hunger, 27 foods, effects, XP, death and respawn. TCP tests cover 776 and 777.",
+    "latest_tests": "Workspace: 1,059 passed, 0 failed, 4 ignored in 78 suites. Java probes captured 60 player packets on 776 and 61 on 777.",
+    "java_client": "The official Java 26.3 client ate bread in the main hand, took fatal fall damage, respawned and moved. In a second session, saved block reads confirmed grass → air → dirt. All 20 reporting windows showed 20 TPS with one offline player and a two-chunk view distance.",
+    "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/java-client-26_3-player.json",
     "full_vanilla_parity": false,
     "android_server": "Read-only local snapshot only. Debug APK built for arm64-v8a and x86_64, launched and refreshed on an API 33 x86_64 emulator. ARM64 execution, release signing and hosting a game server remain open.",
     "admin_ui": "static GitHub Pages tracker only"
@@ -545,8 +546,8 @@
           "status": "done"
         },
         {
-          "name": "Player physics (gravity/collision)",
-          "status": "planned"
+          "name": "Player physics (gravity, support, static collision and movement checks)",
+          "status": "partial"
         },
         {
           "name": "Generation-spawn component: 19 overworld CREATURE finalizers",
@@ -566,7 +567,7 @@
         },
         {
           "name": "Combat & damage",
-          "status": "planned"
+          "status": "partial"
         }
       ]
     },
@@ -582,24 +583,24 @@
           "status": "done"
         },
         {
-          "name": "Commands (/help /list /tp /gamemode ...)",
-          "status": "done"
+          "name": "Commands and console (/tp, /gamemode, /give, /clear, /kill, /effect, /xp, /difficulty, /data)",
+          "status": "partial"
         },
         {
           "name": "Operator system (/op /deop + ops.json)",
           "status": "done"
         },
         {
-          "name": "Ban system (/ban /unban /ban-ip)",
-          "status": "done"
+          "name": "Ban storage, commands and login enforcement",
+          "status": "partial"
         },
         {
           "name": "Target selectors (@a @p @r @s + flags)",
-          "status": "done"
+          "status": "partial"
         },
         {
           "name": "Scoreboards (/scoreboard)",
-          "status": "done"
+          "status": "partial"
         },
         {
           "name": "Russian localization",
@@ -619,7 +620,11 @@
       "name": "Gameplay Mechanics",
       "items": [
         {
-          "name": "Health & hunger simulation",
+          "name": "Health, hunger, saturation, regeneration and 27 plain foods",
+          "status": "partial"
+        },
+        {
+          "name": "Status effects, experience and levels",
           "status": "partial"
         },
         {
@@ -667,8 +672,8 @@
           "status": "planned"
         },
         {
-          "name": "Respawn & death",
-          "status": "planned"
+          "name": "Death, inventory drops and respawn",
+          "status": "partial"
         }
       ]
     },

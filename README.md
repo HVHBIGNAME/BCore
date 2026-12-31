@@ -32,6 +32,10 @@ pinned SteelMC, Horizon and Tuff implementation references.
 добыча рукой для 363 состояний, выпадение, выбрасывание и подбор предметов.
 Успешная установка расходует один блок. На [официальном клиенте 26.3](docs/migration-26.3-2026-11-09.md#java-client-263)
 проверены вход, отображение мира, команды, инвентарь и цикл добычи и установки.
+Тик сервера проверяет перемещение, опору и урон при падении. Работают голод,
+насыщение, регенерация, 27 видов еды, опыт, эффекты, смерть и возрождение.
+В [двух последующих сессиях клиента](docs/metrics/java-client-26_3-player.json)
+проверены хлеб в основной руке, экран смерти, Respawn, движение и повторная добыча.
 
 [BCore Status для Android](android/README.md) собирается для `arm64-v8a` и
 `x86_64`. Все 13 методов JNI проверены на JVM. На эмуляторе Android 13 x86_64
@@ -210,7 +214,7 @@ and timings; they contribute no production speedup.
 | Shared cross-chunk generation; native light storage and updates | Ticket-driven FULL conversion, remaining terrain families and broader seed samples | Worldgen-heightmap retirement, saved-holder hydration, Nether/End |
 | Fossils; villages, ancient cities, trail/trial jigsaws; treasure, huts, jungle, desert pyramids and **desert wells** | Preserve real native behavior across combined request histories | Remaining structure families, persistent generation graph |
 | Shared 26.2 registries; BCC v6 admission; world-local clocks; native-decoded reconnect/restart; matched 26.2 NOISE baseline and fresh CPU profile | FULL boundaries and source-owned runtime effects | Isolated interpolation/noise optimization with exact-output and paired-run gates |
-| Tick-owned creative stateless and axis-only full-cube gameplay; movement-ahead streaming; revisioned async dirty saves; viewer/restart tests | Remaining stateful blocks, neighbour callbacks and player/inventory boundaries | Physics, survival, menus and persisted playerdata |
+| Creative full cubes, survival mining, item drops and pickup, player menu, fall damage, food, effects, XP and respawn | Environment interactions, dynamic collisions, containers and player data | Stateful blocks, neighbour callbacks, combat and mob AI |
 
 Project updates and evidence are published together in the
 [tracker](https://HVHBIGNAME.github.io/BCore/), [parity report](docs/parity-report.md)

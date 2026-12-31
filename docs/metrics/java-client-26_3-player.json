@@ -1,0 +1,73 @@
+{
+  "minecraft": "26.3",
+  "protocol": 777,
+  "data_version": 5023,
+  "revision": "c18f792f5d5733be1a4d11222e0f07d67beb2655",
+  "client_jar_sha256": "4508d006323f24fa02876310c192d739af56516eb259000ac50f0909a68c9a2d",
+  "release_metadata_sha256": "3d134ee4b2fcf6d85eb5703c1c896774cc3d5f8ee8df42f9597911f1d32aeaf4",
+  "server_sha256": "9d40327d0e83867558ed00944654cf1f1257d9feb41b04f0ba2dd973e163411a",
+  "driver_sha256": "3e5269c0e0d811bcab052d86ea426d62db1de8a6c5b3bd2643c448307e60f9f2",
+  "renderer": "Vulkan 1.4.305 Mesa llvmpipe 25.0.7, Xvfb, Linux x86_64",
+  "mode": "loopback offline, survival, independent copies of a 25-column Overworld",
+  "view_distance": 2,
+  "seed": "846692123413862008",
+  "survival": {
+    "server_log_sha256": "d43544f5c6b60dbc8e24c65760250f2bffac253d82c77a6300f9a60d10ac7ccd",
+    "client_log_sha256": "0f709076a99a66b2142067499326fdd52afc60895d6e60f520a2c73fcbc8bcc0",
+    "snapshots_jsonl_sha256": "4aec6519f70b4d6160547ca0b6e91febb421501a5cd235e0ba363f1dcaf4d1bf",
+    "snapshots": [
+      {"stage": "initial", "pos": [0, 131, 0], "health": 20, "food": 20, "saturation": 5, "level": 0, "xp_total": 0, "inventory": []},
+      {"stage": "landing", "from_y": 136, "pos": [2.5, 127, 9.5], "health": 15.5, "food": 20, "saturation": 3, "level": 0, "xp_total": 0, "inventory": []},
+      {"stage": "hungry", "health": 16, "food": 10, "saturation": 0, "level": 8, "xp_total": 6, "inventory": [{"Slot": 0, "id": "minecraft:bread", "count": 2}]},
+      {"stage": "fed", "health": 16, "food": 15, "saturation": 6, "level": 8, "xp_total": 6, "inventory": [{"Slot": 0, "id": "minecraft:bread", "count": 1}]},
+      {"stage": "death", "from_y": 160, "pos": [2.5, 127, 9.5], "health": 0, "food": 15, "saturation": 6, "level": 8, "xp_total": 6, "inventory": []},
+      {"stage": "respawn", "pos": [0, 131, 0], "health": 20, "food": 20, "saturation": 5, "level": 0, "xp_total": 0, "inventory": []},
+      {"stage": "moved", "pos": [0, 131, 0.699999988079071], "health": 20, "food": 20, "saturation": 5, "level": 0, "xp_total": 0, "inventory": []}
+    ],
+    "png_sha256": {
+      "landing": "98abaa8ff1736e4343f69c6576a6d71b637d5cff406d10d906435698e4fec789",
+      "hungry": "7e8673812720f37e56221fc1015f521c5acbb2cef1c03b5739202d0bd2ea3016",
+      "eating": "d106dab9e375e7094d3796abf901686447c819c0ddb960937610063458070c73",
+      "fed": "db699b3ef248672f0490e27185c2ce3493d3a42232fd88ca3a0d14d970ca1033",
+      "death": "56fde232e9ee02cfadb7fe5dad3c67af7c472dd497de996b67438b62e0b80a77",
+      "respawn": "db4c633bba37d698199c7072220aa24a6ae153f5dfeff6801ff602561fc7050a",
+      "walk": "24e6d91ef353ed1eb3f0fe02e743b4921da5b00340758a33efbf8ef95f2e8702"
+    },
+    "tps_windows": 10, "reported_ticks": 1006, "reported_tps_min": 20.0,
+    "max_reported_gameplay_ms": 3.35, "server_exit": 0
+  },
+  "mining": {
+    "server_log_sha256": "f520364bbbdd754eadf2d1461e3fa795feb2573874ad7836bb3be5b29198915f",
+    "client_log_sha256": "0ffaac87c40b532b260abdec63262ff1ae0e47cef1a198fd042abcef9621e043",
+    "player_xyz": [29.5, 119, -15.5], "block_xyz": [29, 120, -15],
+    "file": "c.1.-1.bcc",
+    "observations": [
+      {"state_id": 9, "name": "minecraft:grass_block", "bcc_sha256": "914ea848fba05cf3e4d1e19a35b068ed877528ef0a35c67eb45a298a7a317c4f"},
+      {"state_id": 0, "name": "minecraft:air", "bcc_sha256": "44baa6aad9d683467975ad9a08b221e157a73f03625a00a335bc47b8b064c902"},
+      {"state_id": 10, "name": "minecraft:dirt", "bcc_sha256": "d102a6a01d18d8e634729b52a044ee17565ec244288d114fe5ed1bcd779ef2c5"}
+    ],
+    "png_sha256": {
+      "breaking": "979ecc0ecf6bb32d2300b678decf600addc7a0a5cd829009b8f5478f1b63cf0f",
+      "picked-up": "eb07168bd5ca4e8dd64e09d13f45afa00ff09039b3c8831a8bc6377c038fb410",
+      "replaced": "ebe37f493802deb9a579b94ca4427f4f22d21e6a3354aad103ecb7e6423cc5bd"
+    },
+    "tps_windows": 10, "reported_ticks": 1008, "reported_tps_min": 20.0,
+    "max_reported_gameplay_ms": 3.24, "server_exit": 0
+  },
+  "native": {
+    "fixture": "crates/bcore-protocol/data/survival_26_3.json",
+    "sha256": "da58873f547863a28eba8496d3636186068b6cc49816bea358421ab2d8b98832",
+    "jvms_per_version": 2, "packets_776": 60, "packets_777": 61,
+    "landings_776": 40, "landings_777": 56, "fall_calculations": 45, "hunger_snapshots": 161,
+    "experience_cases": 60, "effect_cases": 56, "foods": 27
+  },
+  "focused": {
+    "passed": 303, "failed": 0, "ignored": 0, "suites": 5,
+    "test_log_sha256": "3d624a087d967032381f8913c982fb7fe5904a1fb2c16c907bb24a1bc50e50fe"
+  },
+  "workspace": {
+    "passed": 1059, "failed": 0, "ignored": 4, "suites": 78, "source_files": 563,
+    "test_log_sha256": "89e43f72f339cbebcef362eaad3337e5afbc8b1316df08953cfd9c3f07b65c8e"
+  },
+  "limits": "The GUI binary predates four test-only additions. An earlier run moved bread to the offhand on release. The repeated run verifies slot 0. Health was sampled after regeneration. No online profile, Realms, audio, GPU benchmark, persisted player data or complete parity claim. Raw logs, worlds and screenshots are outside Git."
+}
