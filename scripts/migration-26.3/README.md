@@ -15,6 +15,7 @@ python -B scripts/run_generation_check.py project-26_3 -- python -B scripts/migr
 python -B scripts/run_generation_check.py audit-26_3 -- python -B scripts/migration-26.3/audit.py --preparation target/prepare-26_3/results.json --before target/core-26_2 --after target/core-26_3 --projection target/project-26_3 --output target/audit-26_3.json
 python -B scripts/run_generation_check.py gameplay-26_3 -- python -B scripts/migration-26.3/run_gameplay_reference.py --preparation target/prepare-26_3/results.json --output target/gameplay-26_3
 python -B scripts/run_generation_check.py survival-26_3 -- python -B scripts/migration-26.3/run_survival_reference.py --preparation target/prepare-26_3/results.json --output target/survival_26_3.json
+python -B scripts/run_generation_check.py environment-26_3 -- python -B scripts/migration-26.3/run_environment_reference.py --preparation target/prepare-26_3/results.json --output target/environment_26_3.json
 python -B -m unittest discover -s scripts/migration-26.3 -p 'test_*.py'
 ```
 
@@ -59,6 +60,19 @@ six `use_item_on` directions. `CHANGE_DESTROY_DIRECTION` was inserted after
 environmental damage events also have separate wire samples for both releases.
 The food list includes only stackable foods with no remainder, cooldown or extra
 consume effect. This probe does not exercise armour, combat cooldowns or networking.
+
+`run_environment_reference.py` invokes `EnvironmentReference` twice per release
+with the same player fixture. `environment_26_3.json` stores native-order runs
+of `isSuffocating` and downward `isFaceSturdy` flags (inclusive last ID, bits 0
+and 1). The fluid digest covers one byte each for type, amount and source in that
+same order. The 192 height samples per version distinguish body contact from the
+26.3 camera surface. A separate 96-case table runs pairs of water, lava, fire
+and powder snow contacts through `StepBasedCollector`, grouped into one or two
+steps. It records the fire and frost counters immediately after the collector,
+before tick cooldowns, and the sum of damage requests before player immunity.
+The fixture disallows edits to powder snow. The Rust tests check the ordering,
+timers and 14 additional packet payloads per release. The `block_actions` TCP
+tests exercise actual damage, metadata, movement corrections and respawn.
 
 ## Build retention
 

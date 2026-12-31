@@ -1,0 +1,76 @@
+{
+  "minecraft": "26.3",
+  "protocol": 777,
+  "data_version": 5023,
+  "revision": "0e9e3d609e0fa86744fb070b82e5dd196442c218",
+  "tree": "baca5d8b17af5f074cc69d8aa3bb45ae097fe4a2",
+  "client_jar_sha256": "4508d006323f24fa02876310c192d739af56516eb259000ac50f0909a68c9a2d",
+  "release_metadata_sha256": "3d134ee4b2fcf6d85eb5703c1c896774cc3d5f8ee8df42f9597911f1d32aeaf4",
+  "driver_sha256": "a6e8cfe032df46c20e1adde4254aacf22b9fb80112f47643bda6ece39e645942",
+  "renderer": "Vulkan 1.4.305 Mesa llvmpipe 25.0.7, Xvfb, Linux x86_64",
+  "mode": "Survival, one offline loopback client, separate copies of a 25-column Overworld. Console teleports, effects and 11 data get entity snapshots per session.",
+  "view_distance": 2,
+  "seed": "846692123413862008",
+  "bcc_before": [
+    {"cells": [[12,64,3],[12,65,3]], "state_id": 105, "name": "minecraft:lava", "sha256": "ace1807a94484101adf68da24fa52e96cff5481c05c93ff5c6ecd571b02c32e1"},
+    {"cells": [[46,93,-7],[46,94,-7]], "state_id": 89, "name": "minecraft:water", "sha256": "bd415fe6b8b0870357148275cb31eda4a45fd9d49ff40647ac3440c638001220"}
+  ],
+  "probe10": {
+    "server_sha256": "755d1dca1babb64313fb39aeef0c8fb218621a32a8d2cf844d8639d9c5f710ba",
+    "server_log_sha256": "306322c67c7c471c5f059aaf81d55c2ecf255330a096c346445dd9faa4c0409b",
+    "client_log_sha256": "a7cdb8eff00d77da2039c56d6992e9d237ce6bc4132354baf1bd5788027e9565",
+    "snapshots_jsonl_sha256": "9108c7197d2618ee48fc671bca8023880d8e21166d71729aafe79fd719ee3f7c",
+    "snapshots": [
+      {"stage":"initial", "pos":[0,131,0], "health":20, "air":300, "fire":-20},
+      {"stage":"protected", "pos":[12.5,64,3.5], "health":20, "air":300, "fire":300},
+      {"stage":"lava", "pos":[12.5,64,3.5], "health":16, "air":300, "fire":300},
+      {"stage":"burning", "pos":[2.5,127,9.5], "health":10, "air":300, "fire":272},
+      {"stage":"wet", "pos":[46.5,93,-6.5], "health":10, "air":214, "fire":-20},
+      {"stage":"held", "pos":[46.5,93,-6.5], "health":10, "air":205, "fire":-20},
+      {"stage":"held-again", "pos":[46.5,93,-6.5], "health":10, "air":205, "fire":-20},
+      {"stage":"breathing", "pos":[46.5,93,-6.5], "health":10, "air":300, "fire":-20},
+      {"stage":"low-air", "pos":[46.5,93,-6.5], "health":10, "air":50, "fire":-20},
+      {"stage":"drown", "pos":[46.5,93,-6.5], "health":8, "air":-9, "fire":-20},
+      {"stage":"recovered", "pos":[2.5,127,9.5], "health":8, "air":300, "fire":-20}
+    ],
+    "png_sha256": {
+      "protected": "2bd84f9143df8e246c464e9978195b099277ca22560e1533c86ad553e9e29e5b",
+      "lava": "368f1f8caf179b1a89fdd33788223f408d6b3dbb823b8bbbf2557cb9f104f6e6",
+      "burning": "01fd394d0f42c9909768ca86dc4451418d1d69bcec26357c8692241a209fb4bb",
+      "wet": "03f5f475c546ceb2bf750a4081aa9ef69cf8063fef92972c5dc156dedf69cd07",
+      "breathing": "711de556c336237e59c3eff445e572aba1392c5334da8ba93e0d7a5ad53e322b",
+      "low-air": "02ccffbcb793d633c596c7f2a3721df9f839584d57cca7379fd7bec0a1e31fe9",
+      "drown": "84e6d583fa411d852bb44d76e415aa94302255a181ffb3093ab462af677aedf2",
+      "recovered": "5328cc3336138a83b97c729f5361bed8607f95482f36c4c0d11b6beb482bf9ee"
+    },
+    "tps_windows": 14, "reported_ticks": 1411, "reported_tps_min": 20.0,
+    "max_reported_gameplay_ms": 3.30, "server_exit": 0
+  },
+  "probe9_before_ordered_contacts": {
+    "server_sha256": "1c3ba3eda3978c3ef379cfa91dbe8ff1ef969153fad1be0daefe2dccfe9f26ce",
+    "server_log_sha256": "55f8b4d5a5edd9ca8adc4164f868ffaeb96e46167367919c40d21fe3bd0e0852",
+    "client_log_sha256": "83d8b3c2cec4247d0a2c60b1db6151f87b131d280125a594419c4adbfa3bb098",
+    "snapshots_jsonl_sha256": "69dbdc3781d34c465b2568b8c99c0e70c2dddbc708a8756f48d96211205206ae",
+    "air_in_stage_order": [300,300,300,300,215,206,206,300,50,-9,300],
+    "health_in_stage_order": [20,20,16,10,10,10,10,10,10,8,8],
+    "tps_windows": 14, "reported_ticks": 1413, "reported_tps_min": 20.0,
+    "max_reported_gameplay_ms": 2.52, "server_exit": 0
+  },
+  "native": {
+    "fixture": "crates/bcore-protocol/data/environment_26_3.json",
+    "sha256": "f789dfe5a37cba4c8456d226a10e3fd23ba447a147aa0992f4789f51dda9120b",
+    "jvms_per_version": 2, "packets_per_version": 14,
+    "states_776": 32366, "states_777": 35723, "suffocating_776": 2948, "suffocating_777": 3027,
+    "heights_per_version": 192, "camera_differences": 4, "collector_cases": 96,
+    "damage_types": 10, "berry_cases": 20, "fire_cases": 13, "breathing_cases": 10, "freeze_cases": 5
+  },
+  "focused": {
+    "passed": 320, "failed": 0, "ignored": 0, "suites": 5, "new_tcp_scenarios_per_version": 7,
+    "test_log_sha256": "0f83ab43b48c0e5a0de863fc42b6168d352767b3f2ee7f89772d1bb4f460fdff"
+  },
+  "workspace": {
+    "passed": 1076, "failed": 0, "ignored": 4, "suites": 78, "source_files": 569,
+    "test_log_sha256": "0604e728fc16c76d60f19fec44f73483ed05c7de4971ce2c8fda0fee0fa5fda2"
+  },
+  "limits": "The Java collector records requested damage before immunity. GUI snapshots are asynchronous; the server is authoritative for the sampled values. These runs cover one offline client on software Vulkan. Fluid spread, swimming poses, dynamic shape support, armour and player persistence remain open. Logs, screenshots, worlds and game binaries stay outside Git."
+}

@@ -5,6 +5,12 @@ Default runtime is now Minecraft **26.3 / protocol 777 / data 5023**; legacy
 **alpha**, not a complete vanilla-compatible server.
 
 ## Changes
+- Player breathing, fire and freezing now follow the delivered terrain and the
+  order of accepted movement. Server-side damage includes drowning, lava, fire,
+  campfires, magma, cactus, suffocation, freezing and moving through berry bushes.
+  `fire_resistance`, `water_breathing` and `breath_of_the_nautilus` raise the
+  supported effect count to 12. Operators can inspect `Air`, `Fire` and
+  `TicksFrozen` with `/data get entity`. [Java client observations](metrics/java-client-26_3-environment.json).
 - The gameplay tick validates movement, teleport replies, ground contact and falls.
   Player state includes hunger, regeneration, 27 plain foods, effects, XP, death,
   inventory drops and respawn. Protocol 777 now distinguishes a change of mining
@@ -66,5 +72,5 @@ captured history, wider client coverage, Android release signing/ARM64
 validation and full survival/entities/physics/containers. Do not use a 26.2
 world as a 26.3 world.
 
-Workspace release verification for the player state changes: **1,059 passed / 0 failed / 4 ignored**
+Workspace release verification through environmental damage: **1,076 passed / 0 failed / 4 ignored**
 across 78 suites (InstaBox `bcore-tests`, 31 December 2026).

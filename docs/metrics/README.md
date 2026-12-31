@@ -4,6 +4,11 @@ The README and project site use versioned JSON evidence from this directory.
 Charts are rendered locally with `python scripts/render_readme.py`; `--check`
 verifies that the committed SVGs still match the data.
 
+- [java-client-26_3-environment.json](java-client-26_3-environment.json): air, lava,
+  burning, extinguishing, breathing effects and drowning in the official client.
+  Includes the earlier run and the repeat after ordering contacts, 96 paired
+  Java collector inputs, seven new TCP scenarios per protocol and the workspace
+  result **1,076 passed / 0 failed / 4 ignored**.
 - [java-client-26_3-player.json](java-client-26_3-player.json): fall damage, hunger,
   eating in the selected hand, XP, death, respawn and movement in the Java 26.3
   client, plus a second mining and placement run. **1,059 passed / 0 failed / 4 ignored**.
