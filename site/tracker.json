@@ -46,8 +46,8 @@
   "current_status": {
     "label": "default runtime is 26.3; legacy 26.2 is opt-in",
     "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, 26.3 BCC admission, 26.3 worldgen noise/density/material-rule/biome path and item/entity/biome remaps; legacy --protocol 26.2 opt-in",
-    "latest_code_slice": "26.3 client configuration, terrain load start, initial inventory, live light masks, particle serializers and respawn mode mapping",
-    "latest_tests": "229 protocol unit and TCP join tests passed. Native probes repeated 160 legacy and 163 new codec cases. Previous 38abedc workspace: 1006 passed / 0 failed / 4 ignored.",
+    "latest_code_slice": "Tick-owned player storage, cursor, split/merge/shift-click/drag/swap, creative clone, stale corrections, survival placement in both hands",
+    "latest_tests": "249 passed in protocol library and 3 TCP suites. Native probes repeated 160 legacy and 163 new codec cases. Previous 38abedc workspace: 1006 passed / 0 failed / 4 ignored.",
     "full_vanilla_parity": false,
     "android_server": "Read-only local snapshot only. Debug APK built for arm64-v8a and x86_64, launched and refreshed on an API 33 x86_64 emulator. ARM64 execution, release signing and hosting a game server remain open.",
     "admin_ui": "static GitHub Pages tracker only"

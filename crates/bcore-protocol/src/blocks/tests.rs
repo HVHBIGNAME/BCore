@@ -164,7 +164,18 @@ fn unknown_slots_items_patches_faces_hands_and_negative_sequences_fail_closed() 
     for payload in [&[0, 9][..], &[255, 255][..]] {
         assert!(parse(SB_SET_CARRIED_ITEM, payload).is_err());
     }
-    assert!(parse(SB_SET_CREATIVE_SLOT, &[0, 35, 0]).is_err());
+    for slot in [0, 8, 46, 255] {
+        assert!(parse(SB_SET_CREATIVE_SLOT, &[0, slot, 0]).is_err());
+    }
+    for (slot, index) in [(9, 9), (35, 35), (36, 0), (44, 8), (45, 40)] {
+        assert_eq!(
+            parse(SB_SET_CREATIVE_SLOT, &[0, slot, 0]).unwrap(),
+            Some(BlockPacket::Creative {
+                slot: index,
+                stack: None
+            })
+        );
+    }
     assert!(parse(SB_SET_CREATIVE_SLOT, &[0, 36, 65, 1, 0, 0]).is_err());
     assert!(parse(SB_SET_CREATIVE_SLOT, &[0, 36, 1, 1, 1, 0]).is_err());
     let mut action = vec![0];
@@ -195,6 +206,8 @@ fn malformed_wire_fuzz_is_bounded_and_does_not_panic() {
             SB_USE_ITEM_ON,
             SB_SET_CARRIED_ITEM,
             SB_SET_CREATIVE_SLOT,
+            SB_CONTAINER_CLICK,
+            SB_CONTAINER_CLOSE,
         ] {
             let _ = parse(id, &data);
         }

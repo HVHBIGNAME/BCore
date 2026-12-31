@@ -40,6 +40,55 @@ fn check_translation(packet: Packet, name: &str) {
 }
 
 #[test]
+fn container_click_predictions_match_legacy_bytes_but_do_not_become_intent() {
+    use crate::blocks::packets::{parse, BlockPacket, Click, ClickKind, SB_CONTAINER_CLICK};
+    for name in [
+        "click_PICKUP",
+        "click_QUICK_MOVE",
+        "click_SWAP",
+        "click_CLONE",
+        "click_THROW",
+        "click_QUICK_CRAFT",
+        "click_PICKUP_ALL",
+        "split",
+        "empty_slot",
+        "hashes",
+    ] {
+        let mut new = sample(PROTOCOL_26_3, name);
+        let old = sample(ProtocolVersion::V26_2, name);
+        let translate = |data: &[u8]| {
+            translate_inbound_play_packet_26_3_to_26_2(
+                Packet::PlayContainerClick.id(PROTOCOL_26_3),
+                data,
+            )
+        };
+        assert_eq!(
+            translate(&new),
+            Some((SB_CONTAINER_CLICK, old.clone())),
+            "{name}"
+        );
+        let action = parse(SB_CONTAINER_CLICK, &old).unwrap().unwrap();
+        if matches!(name, "split" | "hashes") {
+            assert_eq!(
+                action,
+                BlockPacket::Click(Click {
+                    window: 0,
+                    state: 257,
+                    slot: 36,
+                    button: 1,
+                    kind: ClickKind::Pickup
+                })
+            );
+        }
+        for n in 0..new.len() {
+            assert!(translate(&new[..n]).is_none(), "{name} prefix {n}");
+        }
+        new.push(0);
+        assert!(translate(&new).is_none());
+    }
+}
+
+#[test]
 fn all_shared_particles_and_both_vibration_destinations_match_native_codecs() {
     let keys: serde_json::Value =
         serde_json::from_str(include_str!("../../data/particles_26_3.json")).unwrap();

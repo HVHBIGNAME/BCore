@@ -990,13 +990,14 @@ pub fn translate_inbound_play_packet_26_3_to_26_2(
         Some(Packet::PlaySetCreativeModeSlot) => {
             remap_creative_slot_payload(payload, CodecDirection::To26_2)?
         }
+        Some(Packet::PlayContainerClick) => crate::blocks::packets::remap_click_26_3(payload)?,
         _ => payload.to_vec(),
     };
     Some((target, payload))
 }
 
 #[cfg(test)]
-mod gameplay_tests;
+pub(crate) mod gameplay_tests;
 
 #[cfg(test)]
 mod tests {

@@ -709,3 +709,19 @@ inventory gameplay.
   batch. `bcore-protocol --lib --test protocol_26_3_server_join` passed **229/229**
   on `bcore-tests`. The live TCP test uses a protocol client; GUI validation
   remains separate.
+
+### Player inventory and survival placement (31 December 2026)
+
+The tick now owns the 46-slot player menu, cursor and state ID. The 27 main
+slots, nine hotbar slots and offhand accept the 253 supported unpatched block
+items. Pickup, split, merge, shift-click, hotbar/offhand swaps, creative clone,
+drag distribution, double-click collection and close are handled on the server.
+Crafting and armour slots are reserved. A stale state ID receives the current
+menu. Client predictions are decoded as `HashedStack` and never supply inventory
+contents. Survival consumes one item only after a successful block change.
+
+`bcore-tests`: **249 passed, 0 failed** across the library and three TCP suites
+(`protocol_26_3_server_join`, `block_actions`, `pillar_actions`). A live 777
+session sent a split prediction of 64+64 for a stack of seven. It received 3+4,
+then the same correction on stale replay. Closing the menu returned the cursor
+items. A 776 session verified both hands, occupied positions and empty stacks.

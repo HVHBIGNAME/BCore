@@ -19,6 +19,45 @@ const FLOOR: BlockPos = BlockPos::new(-1, 64, -9);
 const PLACED: BlockPos = BlockPos::new(-1, 65, -9);
 
 #[test]
+fn survival_consumes_exactly_one_per_successful_placement_in_either_hand() {
+    let fixture = Fixture::new();
+    let live = fixture.live();
+    let mut builder = Client::join(live.address, "Builder", 1, true);
+    builder.mode(1);
+    builder.move_to(3.5, 65.0, -6.5);
+    builder.send(SB_SET_CREATIVE_SLOT, &[0, 36, 2, 1, 0, 0]);
+    assert!(builder.wait(|packets| packets
+        .iter()
+        .any(|p| p.id == CB_PLAYER_INVENTORY && p.body == [0, 2, 1, 0, 0])));
+    builder.mode(0);
+    for (target, hand, seq, expected) in [
+        (FLOOR, 0, 1, vec![0, 1, 1, 0, 0]),
+        (FLOOR, 0, 2, vec![0, 1, 1, 0, 0]), // now occupied
+        (BlockPos::new(0, 64, -9), 1, 3, vec![40, 0]),
+        (BlockPos::new(1, 64, -9), 1, 4, vec![40, 0]), // empty offhand
+    ] {
+        builder.clear();
+        if seq == 3 {
+            builder.action(6, FLOOR, 0);
+        }
+        builder.place(target, 1, hand, [0.5, 1.0, 0.5], false, seq);
+        builder.ack(seq);
+        assert!(
+            builder
+                .seen
+                .iter()
+                .any(|p| p.id == CB_PLAYER_INVENTORY && p.body == expected),
+            "sequence {seq}"
+        );
+    }
+    assert_eq!(fixture.read(PLACED), block_state::STONE);
+    assert_eq!(fixture.read(BlockPos::new(0, 65, -9)), block_state::STONE);
+    assert_eq!(fixture.read(BlockPos::new(1, 65, -9)), block_state::AIR);
+    drop(builder);
+    live.stop();
+}
+
+#[test]
 fn rapid_creative_break_burst_is_ordered_published_and_durable() {
     let fixture = Fixture::new();
     let live = fixture.live();

@@ -1,25 +1,20 @@
-//! Tick-owned hotbar, ordered edits, viewer publication and coalesced acknowledgements.
+//! Tick-owned inventories, ordered edits, viewer publication and coalesced acknowledgements.
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 use bcore_core::BlockPos;
 use bcore_worldgen::generation::LevelBlockEdit;
 
+use super::inventory::Inventory;
 use super::saving::{SaveCompletion, SaveJob, SaveWorker};
 use super::{bindings, packets, PlayerContext};
 use crate::gameplay::GameMode;
 use crate::shared::{PlayerHandle, PlayerId, ServerState};
 use crate::world_state::{WorldError, WorldMutationOwner, WorldUpdates};
 
-#[derive(Default)]
-pub(super) struct Hotbar {
-    pub selected: u8,
-    pub slots: [Option<packets::SimpleStack>; 9],
-}
-
 pub(crate) struct BlockOwner {
     pub(super) owner: WorldMutationOwner,
-    pub(super) hotbars: BTreeMap<PlayerId, Hotbar>,
+    pub(super) inventories: BTreeMap<PlayerId, Inventory>,
     acks: BTreeMap<PlayerId, i32>,
     light_updates: BTreeSet<bcore_core::ChunkPos>,
     deferred: Option<super::queue::QueuedBlock>,
@@ -30,7 +25,7 @@ impl BlockOwner {
     pub(crate) fn new(server: &ServerState) -> Result<Self, WorldError> {
         Ok(Self {
             owner: server.world().bind_mutations()?,
-            hotbars: BTreeMap::new(),
+            inventories: BTreeMap::new(),
             acks: BTreeMap::new(),
             light_updates: BTreeSet::new(),
             deferred: None,
@@ -42,7 +37,8 @@ impl BlockOwner {
         if let Some(done) = self.saver.poll()? {
             self.saved(server, done)?;
         }
-        self.hotbars.retain(|id, _| server.player(*id).is_some());
+        self.inventories
+            .retain(|id, _| server.player(*id).is_some());
         if self.deferred.is_none() {
             self.deferred = server.blocks.pop();
         }
@@ -128,22 +124,36 @@ impl BlockOwner {
         match packet {
             packets::BlockPacket::Carried { slot } => {
                 if context.ready {
-                    self.hotbars.entry(player.id).or_default().selected = slot;
+                    self.inventories.entry(player.id).or_default().selected = slot;
                 }
             }
             packets::BlockPacket::Creative { slot, stack } => {
-                let hotbar = self.hotbars.entry(player.id).or_default();
+                let inventory = self.inventories.entry(player.id).or_default();
                 if context.ready
                     && context.game_mode == GameMode::Creative
                     && stack
                         .is_none_or(|stack| bindings::block_item(stack.item, stack.count).is_some())
                 {
-                    hotbar.slots[slot as usize] = stack;
+                    inventory.set(slot, stack);
                 }
                 server.send_to(
                     player.id,
-                    &packets::encode_inventory(slot, hotbar.slots[slot as usize]),
+                    &packets::encode_inventory(slot, inventory.get(slot)),
                 );
+            }
+            packets::BlockPacket::Click(click) => {
+                let inventory = self.inventories.entry(player.id).or_default();
+                if context.ready {
+                    inventory.click(click, context.game_mode, false);
+                }
+                server.send_to(player.id, &inventory.content());
+            }
+            packets::BlockPacket::Close { window } => {
+                if window == 0 && context.ready {
+                    let inventory = self.inventories.entry(player.id).or_default();
+                    inventory.close();
+                    server.send_to(player.id, &inventory.content());
+                }
             }
             packets::BlockPacket::Action {
                 action,
@@ -155,6 +165,10 @@ impl BlockOwner {
                     self.ack(player.id, sequence);
                     self.break_block(server, updates, player, context, action, pos)?;
                     self.correct(server, updates, player, context, pos);
+                } else if action == 6 && context.ready && context.game_mode != GameMode::Spectator {
+                    let inventory = self.inventories.entry(player.id).or_default();
+                    inventory.swap_hands();
+                    server.send_to(player.id, &inventory.content());
                 }
             }
             packets::BlockPacket::Place {
@@ -164,6 +178,14 @@ impl BlockOwner {
             } => {
                 self.ack(player.id, sequence);
                 self.place_block(server, updates, player, context, hand, hit)?;
+                if context.game_mode == GameMode::Survival {
+                    let inventory = self.inventories.entry(player.id).or_default();
+                    let index = inventory.hand(hand);
+                    server.send_to(
+                        player.id,
+                        &packets::encode_inventory(index, inventory.get(index)),
+                    );
+                }
                 self.correct(server, updates, player, context, hit.pos);
                 self.correct(
                     server,

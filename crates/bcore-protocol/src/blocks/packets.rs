@@ -1,10 +1,16 @@
-//! Native 26.2 block-action and unpatched creative-hotbar wire formats.
+//! Internal block-action and player-menu packets (protocol 776 wire layout).
 use std::io::{Cursor, Read};
 
 use bcore_core::{varint::encode_varint, BlockPos, ChunkPos};
 
 use crate::packet::{read_varint, write_packet, PacketError};
 
+mod click;
+pub(crate) use click::remap_click_26_3;
+pub use click::{Click, ClickKind};
+
+pub const SB_CONTAINER_CLICK: i32 = 18;
+pub const SB_CONTAINER_CLOSE: i32 = 19;
 pub const SB_PLAYER_ACTION: i32 = 41;
 pub const SB_SET_CARRIED_ITEM: i32 = 53;
 pub const SB_SET_CREATIVE_SLOT: i32 = 56;
@@ -49,8 +55,13 @@ pub enum BlockPacket {
         slot: u8,
     },
     Creative {
+        /// Inventory index, not the corresponding player menu index.
         slot: u8,
         stack: Option<SimpleStack>,
+    },
+    Click(Click),
+    Close {
+        window: i32,
     },
 }
 
@@ -90,12 +101,16 @@ fn boolean(input: &mut Cursor<&[u8]>) -> Result<bool, PacketError> {
 }
 
 fn creative(input: &mut Cursor<&[u8]>) -> Result<BlockPacket, PacketError> {
-    let slot = i16::from_be_bytes(bytes(input)?);
-    if !(36..=44).contains(&slot) {
-        return Err(PacketError::Malformed(
-            "unsupported creative inventory slot",
-        ));
-    }
+    let slot = match i16::from_be_bytes(bytes(input)?) {
+        index @ 9..=35 => index as u8,
+        index @ 36..=44 => (index - 36) as u8,
+        45 => 40,
+        _ => {
+            return Err(PacketError::Malformed(
+                "unsupported creative inventory slot",
+            ))
+        }
+    };
     let count = bounded(input, 64, "invalid creative stack count")? as u8;
     let stack = if count == 0 {
         None
@@ -114,10 +129,7 @@ fn creative(input: &mut Cursor<&[u8]>) -> Result<BlockPacket, PacketError> {
         }
         Some(SimpleStack { item, count })
     };
-    Ok(BlockPacket::Creative {
-        slot: (slot - 36) as u8,
-        stack,
-    })
+    Ok(BlockPacket::Creative { slot, stack })
 }
 
 fn place(input: &mut Cursor<&[u8]>) -> Result<BlockPacket, PacketError> {
@@ -148,6 +160,10 @@ fn place(input: &mut Cursor<&[u8]>) -> Result<BlockPacket, PacketError> {
 pub fn parse(id: i32, data: &[u8]) -> Result<Option<BlockPacket>, PacketError> {
     let mut input = Cursor::new(data);
     let packet = match id {
+        SB_CONTAINER_CLICK => BlockPacket::Click(click::decode(&mut input, None)?),
+        SB_CONTAINER_CLOSE => BlockPacket::Close {
+            window: bounded(&mut input, i32::MAX, "invalid window id")?,
+        },
         SB_PLAYER_ACTION => {
             let action = bounded(&mut input, 7, "invalid player action")? as u8;
             let pos = position(&mut input)?;

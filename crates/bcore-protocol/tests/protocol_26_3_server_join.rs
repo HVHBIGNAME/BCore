@@ -35,6 +35,104 @@ fn send(stream: &mut TcpStream, id: i32, payload: &[u8]) {
     stream.write_all(&frame).unwrap();
 }
 
+fn receive(stream: &mut TcpStream, target: Packet) -> Vec<u8> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        assert!(Instant::now() < deadline, "missing {target:?}");
+        let (id, data) = read_frame(stream).unwrap();
+        if id == target.id(ProtocolVersion::V26_3) {
+            return data;
+        }
+        if id == Packet::PlayKeepAliveClientbound.id(ProtocolVersion::V26_3) {
+            send(
+                stream,
+                Packet::PlayKeepAliveServerbound.id(ProtocolVersion::V26_3),
+                &data,
+            );
+        }
+    }
+}
+
+fn inventory_exchange(stream: &mut TcpStream) {
+    let id = |p: Packet| p.id(ProtocolVersion::V26_3);
+    let slot = |count| {
+        if count == 0 {
+            vec![0]
+        } else {
+            vec![count, 0x81, 1, 0, 0]
+        }
+    }; // diamond block: 129 in 777, 127 in 776
+    let content = |state, main, hotbar, cursor| {
+        let mut bytes = vec![0, state, 46];
+        for i in 0..46 {
+            bytes.extend(slot(match i {
+                9 => main,
+                36 => hotbar,
+                _ => 0,
+            }));
+        }
+        bytes.extend(slot(cursor));
+        bytes
+    };
+    send(stream, id(Packet::PlayPlayerLoaded), &[]);
+    send(stream, id(Packet::PlayChangeGameMode), &[1]);
+    assert_eq!(receive(stream, Packet::PlayGameEvent), [3, 63, 128, 0, 0]);
+    send(
+        stream,
+        id(Packet::PlaySetCreativeModeSlot),
+        &[0, 36, 7, 0x81, 1, 0, 0],
+    );
+    assert_eq!(
+        receive(stream, Packet::PlaySetPlayerInventory),
+        [0, 7, 0x81, 1, 0, 0]
+    );
+    send(stream, id(Packet::PlayChangeGameMode), &[0]);
+    assert_eq!(receive(stream, Packet::PlayGameEvent), [3, 0, 0, 0, 0]);
+    // Client prediction claims two full stacks. Only the right click applies.
+    let split = [
+        0, 1, 0, 36, 1, 0, 1, 0, 36, 1, 0x81, 1, 64, 0, 0, 1, 0x81, 1, 64, 0, 0,
+    ];
+    for _ in 0..2 {
+        send(stream, id(Packet::PlayContainerClick), &split);
+        assert_eq!(
+            receive(stream, Packet::PlayContainerSetContent),
+            content(2, 0, 3, 4)
+        );
+    }
+    send(
+        stream,
+        id(Packet::PlayContainerClick),
+        &[0, 2, 0, 9, 1, 0, 0, 0],
+    );
+    assert_eq!(
+        receive(stream, Packet::PlayContainerSetContent),
+        content(3, 1, 3, 3)
+    );
+    send(stream, id(Packet::PlayContainerClose), &[0]);
+    assert_eq!(
+        receive(stream, Packet::PlayContainerSetContent),
+        content(4, 1, 6, 0)
+    );
+    send(
+        stream,
+        id(Packet::PlayContainerClick),
+        &[0, 4, 0, 9, 0, 1, 0, 0],
+    );
+    assert_eq!(
+        receive(stream, Packet::PlayContainerSetContent),
+        content(5, 0, 7, 0)
+    );
+    send(
+        stream,
+        id(Packet::PlaySetCreativeModeSlot),
+        &[0, 36, 64, 1, 0, 0],
+    );
+    assert_eq!(
+        receive(stream, Packet::PlaySetPlayerInventory),
+        [0, 7, 0x81, 1, 0, 0]
+    );
+}
+
 fn drain_for(stream: &mut TcpStream, duration: Duration) {
     stream
         .set_read_timeout(Some(Duration::from_millis(50)))
@@ -243,6 +341,8 @@ fn live_26_3_server_accepts_777_and_streams_26_3_chunks() {
         }
     }
 
+    state.add_op("NativeServer");
+    inventory_exchange(&mut stream);
     drop(stream);
     state.request_shutdown();
     worker.join().unwrap();

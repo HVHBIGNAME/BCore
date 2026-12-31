@@ -1,6 +1,7 @@
-//! Single-tick-owner creative block actions on canonical, already loaded Level data.
+//! Tick-owned inventory and block actions on already loaded Level data.
 mod actions;
 mod bindings;
+mod inventory;
 pub mod packets;
 mod queue;
 mod runtime;
@@ -47,15 +48,16 @@ impl PlayerContext {
             self.position[1] + bounds.eye_height,
             self.position[2],
         ];
+        let addition = if self.game_mode == GameMode::Creative {
+            bounds.creative_block_range_addition
+        } else {
+            0.0
+        };
         self.ready
-            && self.game_mode == GameMode::Creative
+            && matches!(self.game_mode, GameMode::Survival | GameMode::Creative)
             && self.has_chunk(pos)
             && in_world(pos)
-            && packets::within_reach(
-                eyes,
-                pos,
-                bounds.block_range_default + bounds.creative_block_range_addition + 1.0,
-            )
+            && packets::within_reach(eyes, pos, bounds.block_range_default + addition + 1.0)
     }
 
     fn overlaps(&self, pos: BlockPos) -> bool {

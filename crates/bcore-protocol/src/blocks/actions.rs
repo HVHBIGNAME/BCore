@@ -2,6 +2,7 @@
 use bcore_core::BlockPos;
 
 use super::{bindings, packets, runtime::BlockOwner, PlayerContext};
+use crate::gameplay::GameMode;
 use crate::shared::{PlayerHandle, ServerState};
 use crate::world_state::{WorldError, WorldUpdates};
 
@@ -15,7 +16,7 @@ impl BlockOwner {
         action: u8,
         pos: BlockPos,
     ) -> Result<(), WorldError> {
-        if action != 0 || !context.can_edit(pos) {
+        if context.game_mode != GameMode::Creative || action != 0 || !context.can_edit(pos) {
             return Ok(());
         }
         let Some(before) = updates.loaded_block(pos) else {
@@ -39,7 +40,7 @@ impl BlockOwner {
         hand: u8,
         hit: packets::BlockHit,
     ) -> Result<(), WorldError> {
-        if hand != 0 || !packets::hit_is_valid(hit) || !context.can_edit(hit.pos) {
+        if !packets::hit_is_valid(hit) || !context.can_edit(hit.pos) {
             return Ok(());
         }
         let Some(clicked) = updates.loaded_block(hit.pos) else {
@@ -59,11 +60,11 @@ impl BlockOwner {
         {
             return Ok(());
         }
-        let Some(stack) = self
-            .hotbars
-            .get(&player.id)
-            .and_then(|bar| bar.slots[bar.selected as usize])
-        else {
+        let Some(inventory) = self.inventories.get_mut(&player.id) else {
+            return Ok(());
+        };
+        let slot = inventory.hand(hand);
+        let Some(stack) = inventory.get(slot) else {
             return Ok(());
         };
         let Some(after) = bindings::placement_state(stack.item, stack.count, hit.face) else {
@@ -76,6 +77,9 @@ impl BlockOwner {
             return Ok(());
         }
         if let Some(edit) = updates.edit_block(pos, before, after)? {
+            if context.game_mode == GameMode::Survival {
+                inventory.take(slot, 1);
+            }
             self.publish(server, player.id, &edit)?;
         }
         Ok(())
