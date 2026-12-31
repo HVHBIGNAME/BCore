@@ -1,4 +1,5 @@
 //! World-scoped block ownership, payload invalidation and inert BCC dirty saves.
+use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::rc::Rc;
 use std::sync::{Arc, RwLockReadGuard, RwLockWriteGuard, TryLockError};
@@ -10,6 +11,26 @@ use bcore_worldgen::generation::{ChunkAccessKind, ChunkStatus};
 use bcore_worldgen::generation::{LevelAccess, LevelBlockEdit};
 
 use super::{payload_shard, Ordering, World, WorldError};
+
+/// A read-only view of already published Level blocks. Only the gameplay thread
+/// consumes this view. It must be released before making a block edit.
+pub(crate) struct PublishedBlocks<'a> {
+    levels: RwLockReadGuard<'a, HashMap<ChunkPos, Arc<bcore_worldgen::GeneratedChunk>>>,
+    version: crate::chunk_store::ChunkStoreVersion,
+}
+
+impl PublishedBlocks<'_> {
+    pub(crate) fn version(&self) -> crate::chunk_store::ChunkStoreVersion {
+        self.version
+    }
+
+    pub(crate) fn loaded_block(&self, pos: BlockPos) -> Option<u32> {
+        let (x, y, z) = pos.local();
+        self.levels
+            .get(&pos.chunk())?
+            .get(x as usize, y, z as usize)
+    }
+}
 
 #[derive(Debug)]
 pub(crate) struct WorldMutationOwner {
@@ -25,10 +46,6 @@ pub(crate) struct WorldUpdates<'a> {
 }
 
 impl WorldUpdates<'_> {
-    pub(crate) fn version(&self) -> crate::chunk_store::ChunkStoreVersion {
-        self.world.version()
-    }
-
     pub(crate) fn loaded_block(&self, pos: BlockPos) -> Option<u32> {
         self.access.block(pos)
     }
@@ -39,8 +56,45 @@ impl WorldUpdates<'_> {
         expected: u32,
         after: u32,
     ) -> Result<Option<LevelBlockEdit>, WorldError> {
-        let edited = self.access.edit_block(pos, expected, after)?;
+        let key = pos.chunk();
+        // Drop the physics pin before writing to avoid cloning an entire column
+        // on each edit. Even a rejected comparison must restore that pin.
+        let published = self
+            .world
+            .inner
+            .levels
+            .write()
+            .expect("published levels")
+            .remove(&key)
+            .is_some();
+        let result = self.access.edit_block(pos, expected, after);
+        if published {
+            let current = self
+                .access
+                .shared_chunk(key)
+                .expect("retained published level");
+            self.world
+                .inner
+                .levels
+                .write()
+                .expect("published levels")
+                .insert(key, current);
+        }
+        let edited = result?;
         if let Some(edit) = &edited {
+            // Lighting can detach a neighbour from its previous shared snapshot.
+            let mut levels = self.world.inner.levels.write().expect("published levels");
+            for &neighbour in &edit.light_changed_chunks {
+                if neighbour != key {
+                    if let Some(snapshot) = levels.get_mut(&neighbour) {
+                        *snapshot = self
+                            .access
+                            .shared_chunk(neighbour)
+                            .expect("retained neighbour");
+                    }
+                }
+            }
+            drop(levels);
             self.world.record_edit(edit);
         }
         Ok(edited)
@@ -67,6 +121,22 @@ impl Drop for WorldMutationOwner {
 }
 
 impl World {
+    pub(crate) fn blocks(&self) -> PublishedBlocks<'_> {
+        PublishedBlocks {
+            levels: self.inner.levels.read().expect("published levels"),
+            version: self.version(),
+        }
+    }
+
+    pub(crate) fn has_dirty_chunks(&self) -> bool {
+        !self
+            .inner
+            .dirty_chunks
+            .lock()
+            .expect("dirty chunk lock")
+            .is_empty()
+    }
+
     pub(crate) fn bind_mutations(&self) -> Result<WorldMutationOwner, WorldError> {
         let mut owner = self
             .inner
@@ -156,19 +226,17 @@ impl World {
         state: u32,
     ) -> Result<Option<LevelBlockEdit>, WorldError> {
         self.check_mutation_owner(owner)?;
-        let _publication = self
+        let publication = self
             .inner
             .publication
             .write()
             .expect("world publication lock");
-        let edited = self
-            .inner
-            .generation
-            .edit_level_block(pos, expected, state)?;
-        if let Some(edit) = &edited {
-            self.record_edit(edit);
-        }
-        Ok(edited)
+        let mut updates = WorldUpdates {
+            world: self,
+            access: self.inner.generation.level_access()?,
+            _publication: publication,
+        };
+        updates.edit_block(pos, expected, state)
     }
 
     fn record_edit(&self, edit: &LevelBlockEdit) {
@@ -221,6 +289,34 @@ mod tests {
             .admit_saved_chunks(vec![column.clone().into_saved_data(ChunkPos::new(0, 0))])
             .unwrap();
         (world, column)
+    }
+
+    #[test]
+    fn physics_reads_survive_eviction_and_busy_generation_and_follow_canonical_edits() {
+        let (world, _) = world();
+        let pos = BlockPos::new(0, 64, 0);
+        let owner = world.bind_mutations().unwrap();
+        assert_eq!(world.blocks().loaded_block(pos), None);
+        world.try_chunk_payload(0, 0).unwrap();
+        world.clear_cache();
+        {
+            let _generation = world.inner.generation.level_access().unwrap();
+            let view = world.blocks();
+            assert_eq!(view.loaded_block(pos), Some(block_state::STONE));
+            assert_eq!(view.loaded_block(BlockPos::new(16, 64, 0)), None);
+        }
+        assert!(world
+            .edit_loaded_block(&owner, pos, block_state::AIR, block_state::DIRT)
+            .unwrap()
+            .is_none());
+        assert_eq!(world.blocks().loaded_block(pos), Some(block_state::STONE));
+        world
+            .edit_loaded_block(&owner, pos, block_state::STONE, block_state::AIR)
+            .unwrap()
+            .unwrap();
+        assert_eq!(world.blocks().loaded_block(pos), Some(block_state::AIR));
+        assert_eq!(world.loaded_block(pos).unwrap(), Some(block_state::AIR));
+        assert!(world.generation_progress(1, 0).unwrap().is_none());
     }
 
     #[test]

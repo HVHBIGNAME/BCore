@@ -33,7 +33,7 @@ use std::thread;
 mod mutation;
 mod requests;
 mod saving;
-pub(crate) use mutation::{WorldMutationOwner, WorldUpdates};
+pub(crate) use mutation::{PublishedBlocks, WorldMutationOwner, WorldUpdates};
 pub(crate) use requests::{PayloadStream, VIEW_LOOKAHEAD};
 pub(crate) use saving::DirtyBatch;
 
@@ -226,6 +226,9 @@ struct WorldInner {
     payloads: [PayloadShard; PAYLOAD_SHARDS],
     /// Serialize canonical block edits with payload snapshot/subscription publication.
     publication: RwLock<()>,
+    /// Block reads for movement and entities never wait on generation. Level
+    /// blocks stay valid across payload eviction, lighting and BE-only changes.
+    levels: RwLock<HashMap<ChunkPos, Arc<bcore_worldgen::GeneratedChunk>>>,
     mutation_owner: Mutex<Option<thread::ThreadId>>,
     dirty_chunks: Mutex<BTreeMap<ChunkPos, u64>>,
     mutation_revision: AtomicU64,
@@ -313,6 +316,7 @@ impl World {
                 version,
                 payloads: std::array::from_fn(|_| RwLock::new(HashMap::new())),
                 publication: RwLock::new(()),
+                levels: RwLock::new(HashMap::new()),
                 mutation_owner: Mutex::new(None),
                 dirty_chunks: Mutex::new(BTreeMap::new()),
                 mutation_revision: AtomicU64::new(1),
@@ -642,12 +646,19 @@ impl World {
                     return Ok(hit.payload.as_ref().clone());
                 }
                 // An edit may have completed after load/generation but before encoding.
+                let pos = ChunkPos::new(x, z);
                 let latest = self
                     .inner
                     .generation
-                    .chunk_snapshot(ChunkPos::new(x, z))?
-                    .expect("loaded canonical column");
+                    .level_access()?
+                    .shared_chunk(pos)
+                    .ok_or(GenerationError::NotConverted(pos))?;
                 let column = ChunkColumn::from_generated(&latest);
+                self.inner
+                    .levels
+                    .write()
+                    .expect("published levels")
+                    .insert(pos, latest);
                 Ok(self.cache_column(x, z, &column).payload.as_ref().clone())
             }
             Err(error) => {

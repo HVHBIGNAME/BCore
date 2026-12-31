@@ -44,19 +44,18 @@ impl BlockOwner {
         }
         self.inventories
             .retain(|id, _| server.player(*id).is_some());
-        if self.deferred.is_none() {
-            self.deferred = server.blocks.pop();
+        self.drain_actions(server)?;
+        if !self.mining.is_empty() || !self.drops.is_empty() {
+            let blocks = server.world().blocks();
+            self.tick_mining(server, &blocks);
+            self.drops.tick(server, &blocks, &mut self.inventories);
         }
-        if self.deferred.is_none()
-            && self.acks.is_empty()
-            && self.mining.is_empty()
-            && self.drops.is_empty()
-        {
-            return Ok(());
-        }
-        let Some(mut updates) = server.world().try_updates(&self.owner)? else {
-            return Ok(());
-        };
+        Ok(())
+    }
+
+    fn drain_actions(&mut self, server: &ServerState) -> Result<(), WorldError> {
+        let world = server.world();
+        let mut updates = None;
         let started = Instant::now();
         for index in 0..super::queue::MAX_PENDING_ACTIONS {
             if index != 0 && started.elapsed() >= Duration::from_millis(10) {
@@ -70,27 +69,38 @@ impl BlockOwner {
                 || !server.has_player(&work.player)
             {
                 Err(WorldError::Mutation("inactive gameplay connection"))
+            } else if matches!(
+                work.packet,
+                packets::BlockPacket::Place { .. }
+                    | packets::BlockPacket::Action { action: 0..=2, .. }
+            ) {
+                if updates.is_none() {
+                    updates = world.try_updates(&self.owner)?;
+                }
+                let Some(batch) = &mut updates else {
+                    self.deferred = Some(work);
+                    break;
+                };
+                self.edit(server, batch, &work.player, &work.context, work.packet)
             } else {
-                self.apply(
-                    server,
-                    &mut updates,
-                    &work.player,
-                    &work.context,
-                    work.packet,
-                )
+                self.apply(server, &work.player, &work.context, work.packet);
+                Ok(())
             };
             let _ = work.reply.send(outcome);
         }
-        self.tick_mining(server, &updates);
-        self.drops.tick(server, &updates, &mut self.inventories);
-        self.flush_light(server, &updates);
+        if let Some(batch) = &updates {
+            self.flush_light(server, batch);
+        }
         if !self.saver.active() {
-            let batch = updates.dirty_snapshot()?;
-            if batch.is_empty() {
+            if !world.has_dirty_chunks() {
                 self.flush_acks(server);
             } else {
+                if updates.is_none() {
+                    updates = world.try_updates(&self.owner)?;
+                }
+                let Some(batch) = updates else { return Ok(()) };
                 self.saver.start(SaveJob {
-                    batch,
+                    batch: batch.dirty_snapshot()?,
                     acks: std::mem::take(&mut self.acks),
                 })?;
             }
@@ -127,11 +137,10 @@ impl BlockOwner {
     fn apply(
         &mut self,
         server: &ServerState,
-        updates: &mut WorldUpdates<'_>,
         player: &PlayerHandle,
         context: &PlayerContext,
         packet: packets::BlockPacket,
-    ) -> Result<(), WorldError> {
+    ) {
         match packet {
             packets::BlockPacket::Carried { slot } => {
                 if context.ready {
@@ -166,7 +175,7 @@ impl BlockOwner {
                     if let Some(stack) = inventory.click(
                         click,
                         context.game_mode,
-                        self.drops.can_throw(context, updates),
+                        self.drops.can_throw(context, &server.world().blocks()),
                     ) {
                         self.drops.throw(context, stack);
                     }
@@ -180,24 +189,10 @@ impl BlockOwner {
                     server.send_to(player.id, &inventory.content());
                 }
             }
-            packets::BlockPacket::Action {
-                action,
-                pos,
-                sequence,
-                ..
-            } => {
-                if action <= 2 {
-                    self.ack(player.id, sequence);
-                    if context.game_mode == GameMode::Survival {
-                        self.mine(server, updates, player, context, action, pos)?;
-                    } else {
-                        self.cancel_mining(server, player.id);
-                        self.break_block(server, updates, player, context, action, pos)?;
-                    }
-                    self.correct(server, updates, player, context, pos);
-                } else if matches!(action, 3 | 4) && context.ready {
+            packets::BlockPacket::Action { action, .. } => {
+                if matches!(action, 3 | 4) && context.ready {
                     let inventory = self.inventories.entry(player.id).or_default();
-                    if self.drops.can_throw(context, updates) {
+                    if self.drops.can_throw(context, &server.world().blocks()) {
                         if let Some(stack) =
                             inventory.take(inventory.selected, if action == 3 { 64 } else { 1 })
                         {
@@ -216,6 +211,34 @@ impl BlockOwner {
                     inventory.swap_hands();
                     server.send_to(player.id, &inventory.content());
                 }
+            }
+            packets::BlockPacket::Place { .. } => unreachable!("routed to edit"),
+        }
+    }
+
+    fn edit(
+        &mut self,
+        server: &ServerState,
+        updates: &mut WorldUpdates<'_>,
+        player: &PlayerHandle,
+        context: &PlayerContext,
+        packet: packets::BlockPacket,
+    ) -> Result<(), WorldError> {
+        match packet {
+            packets::BlockPacket::Action {
+                action,
+                pos,
+                sequence,
+                ..
+            } => {
+                self.ack(player.id, sequence);
+                if context.game_mode == GameMode::Survival {
+                    self.mine(server, updates, player, context, action, pos)?;
+                } else {
+                    self.cancel_mining(server, player.id);
+                    self.break_block(server, updates, player, context, action, pos)?;
+                }
+                self.correct(server, updates, player, context, pos);
             }
             packets::BlockPacket::Place {
                 hand,
@@ -241,6 +264,7 @@ impl BlockOwner {
                     packets::adjacent(hit.pos, hit.face),
                 );
             }
+            _ => unreachable!("only block edits require Level access"),
         }
         Ok(())
     }

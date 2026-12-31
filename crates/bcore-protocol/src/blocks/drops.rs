@@ -11,7 +11,7 @@ use super::{
 use crate::entity::{self, ItemEntity, MetadataEntry, Position};
 use crate::gameplay::GameMode;
 use crate::shared::{PlayerHandle, PlayerId, ServerState};
-use crate::world_state::WorldUpdates;
+use crate::world_state::PublishedBlocks;
 use bcore_core::BlockPos;
 
 const ITEM_LIFETIME: i16 = 6000;
@@ -69,7 +69,7 @@ impl Drop {
         bytes
     }
 
-    fn tick_motion(&mut self, updates: &WorldUpdates<'_>) -> Option<bool> {
+    fn tick_motion(&mut self, updates: &PublishedBlocks<'_>) -> Option<bool> {
         let mut desired = self.motion;
         desired[1] -= 0.04;
         let movement = collision::sweep(
@@ -100,7 +100,7 @@ impl Drop {
     fn tick(
         &mut self,
         server: &ServerState,
-        updates: &WorldUpdates<'_>,
+        updates: &PublishedBlocks<'_>,
         players: &[(PlayerHandle, PlayerContext)],
         inventories: &mut BTreeMap<PlayerId, Inventory>,
     ) -> bool {
@@ -193,7 +193,7 @@ impl Drops {
         self.0.len() < DROP_LIMIT
     }
 
-    pub fn can_throw(&self, context: &PlayerContext, updates: &WorldUpdates<'_>) -> bool {
+    pub fn can_throw(&self, context: &PlayerContext, updates: &PublishedBlocks<'_>) -> bool {
         let [x, y, z] = context.position;
         let pos = BlockPos::new(
             x.floor() as i32,
@@ -245,7 +245,7 @@ impl Drops {
     pub fn tick(
         &mut self,
         server: &ServerState,
-        updates: &WorldUpdates<'_>,
+        updates: &PublishedBlocks<'_>,
         inventories: &mut BTreeMap<PlayerId, Inventory>,
     ) {
         if self.0.is_empty() {
@@ -317,12 +317,11 @@ mod tests {
     fn lifetime_expires_even_without_a_viewer_and_never_loads_a_chunk() {
         let server = ServerState::default();
         let world = server.world();
-        let owner = world.bind_mutations().unwrap();
         let mut drops = Drops::default();
         drops.mined(BlockPos::new(1, 65, 1), 1);
         drops.0[0].entity.age = ITEM_LIFETIME - 1;
         {
-            let updates = world.try_updates(&owner).unwrap().unwrap();
+            let updates = world.blocks();
             drops.tick(&server, &updates, &mut BTreeMap::new());
         }
         assert!(drops.is_empty());

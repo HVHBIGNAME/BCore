@@ -18,10 +18,6 @@ pub(crate) struct DirtyBatch {
 }
 
 impl DirtyBatch {
-    pub(crate) fn is_empty(&self) -> bool {
-        self.columns.is_empty()
-    }
-
     pub(crate) fn write(&self, store: Option<&ChunkStore>) -> Result<(), WorldError> {
         if let Some(store) = store {
             for saved in &self.columns {
@@ -82,13 +78,7 @@ impl World {
         owner: &WorldMutationOwner,
     ) -> Result<usize, WorldError> {
         self.check_mutation_owner(owner)?;
-        if self
-            .inner
-            .dirty_chunks
-            .lock()
-            .expect("dirty chunk lock")
-            .is_empty()
-        {
+        if !self.has_dirty_chunks() {
             return Ok(0);
         }
         let batch = {

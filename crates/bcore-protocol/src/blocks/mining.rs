@@ -9,7 +9,7 @@ use serde::Deserialize;
 use super::{bindings, collision, packets, runtime::BlockOwner, PlayerContext};
 use crate::gameplay::GameMode;
 use crate::shared::{PlayerHandle, PlayerId, ServerState};
-use crate::world_state::{WorldError, WorldUpdates};
+use crate::world_state::{PublishedBlocks, WorldError, WorldUpdates};
 
 #[derive(Debug, Clone, Copy)]
 struct MiningRule {
@@ -93,7 +93,7 @@ pub(super) struct Mining {
 fn progress(
     rule: MiningRule,
     context: &PlayerContext,
-    updates: &WorldUpdates<'_>,
+    updates: &PublishedBlocks<'_>,
     ticks: i64,
 ) -> f32 {
     let [x, y, z] = context.position;
@@ -138,7 +138,7 @@ impl BlockOwner {
         }
     }
 
-    pub(super) fn tick_mining(&mut self, server: &ServerState, updates: &WorldUpdates<'_>) {
+    pub(super) fn tick_mining(&mut self, server: &ServerState, updates: &PublishedBlocks<'_>) {
         if self.mining.is_empty() {
             return;
         }
@@ -198,7 +198,7 @@ impl BlockOwner {
         let held = self.held(player.id);
         match action {
             0 => {
-                let damage = progress(rule, ctx, updates, 1);
+                let damage = progress(rule, ctx, &server.world().blocks(), 1);
                 if damage < 1.0 {
                     self.mining.insert(
                         player.id,
@@ -222,7 +222,7 @@ impl BlockOwner {
                     || job.state != state
                     || job.held != held
                     || now - job.started > 36_000
-                    || progress(rule, ctx, updates, now - job.started + 1) < 0.7
+                    || progress(rule, ctx, &server.world().blocks(), now - job.started + 1) < 0.7
                 {
                     return Ok(());
                 }

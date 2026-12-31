@@ -1,7 +1,7 @@
 //! Compare-and-write on canonical Level data without generation or BE replacement.
 use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
-use std::sync::{MutexGuard, TryLockError};
+use std::sync::{Arc, MutexGuard, TryLockError};
 
 use bcore_core::{BlockPos, ChunkPos};
 
@@ -58,6 +58,13 @@ impl GenerationWorld {
 }
 
 impl LevelAccess<'_> {
+    /// Pin the block data of an existing Level for reads outside the generation
+    /// mutex. Later writes use the region's existing copy-on-write boundary.
+    pub fn shared_chunk(&self, pos: ChunkPos) -> Option<Arc<crate::GeneratedChunk>> {
+        self.state.level(pos).ok()?;
+        self.state.region.owned_chunk(pos)
+    }
+
     pub fn block(&self, pos: BlockPos) -> Option<u32> {
         if self.state.level(pos.chunk()).is_err() {
             return None;
