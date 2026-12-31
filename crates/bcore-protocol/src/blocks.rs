@@ -23,6 +23,7 @@ use bcore_core::BlockPos;
 
 use crate::gameplay::GameMode;
 
+pub(crate) use drops::DropSnapshot;
 pub use life::Status;
 pub(crate) use profile::{FirstInventory, Key as ProfileKey, Login, Reservations};
 pub(crate) use queue::{BlockQueue, GameAction, PendingActions};

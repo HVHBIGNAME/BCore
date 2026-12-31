@@ -39,7 +39,7 @@ impl BlockOwner {
             owner: server.world().bind_mutations()?,
             inventories: BTreeMap::new(),
             mining: BTreeMap::new(),
-            drops: Drops::default(),
+            drops: Drops::load(server.world())?,
             fire_random: bcore_worldgen::loot::LegacyRandom::new(server.world().seed()),
             sound_random: bcore_worldgen::loot::LegacyRandom::new(
                 server.world().seed() ^ 0x534f554e44,
@@ -175,14 +175,20 @@ impl BlockOwner {
             } else {
                 Default::default()
             };
-            if batch.is_none() && profiles.is_empty() {
+            let drops = world.store().and_then(|_| self.drops.snapshot(false));
+            if batch.is_none() && profiles.is_empty() && drops.is_none() {
                 self.flush_acks(server);
             } else {
+                let saving_drops = drops.is_some();
                 self.saver.start(SaveJob {
                     batch: batch.unwrap_or_default(),
+                    drops,
                     profiles,
                     acks: std::mem::take(&mut self.acks),
                 })?;
+                if saving_drops {
+                    self.drops.submitted();
+                }
             }
         }
         Ok(())
@@ -196,6 +202,7 @@ impl BlockOwner {
         let world = server.world();
         let job = SaveJob {
             batch: world.final_dirty_snapshot(&self.owner)?,
+            drops: world.store().and_then(|_| self.drops.snapshot(true)),
             profiles: server
                 .profiles
                 .batch(&self.inventories, &BTreeSet::new(), true),
@@ -206,7 +213,12 @@ impl BlockOwner {
     }
 
     fn saved(&mut self, server: &ServerState, done: SaveCompletion) -> Result<(), WorldError> {
-        done.result?;
+        if let Err(error) = done.result {
+            if done.job.drops.is_some() {
+                self.drops.save_failed();
+            }
+            return Err(error);
+        }
         server
             .world()
             .complete_dirty_save(&self.owner, &done.job.batch)?;

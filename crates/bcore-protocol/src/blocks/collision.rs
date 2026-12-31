@@ -6,6 +6,7 @@ use bcore_core::BlockPos;
 use serde::Deserialize;
 
 use super::contact::Hazard;
+use super::drops::ItemSurface;
 use crate::chunk::{MAX_Y, MIN_Y};
 use crate::chunk_store::ChunkStoreVersion;
 
@@ -13,7 +14,7 @@ const EPSILON: f64 = 1.0e-7;
 const CAPTURE: &[u8] = include_bytes!("../../data/collision_26_3.json");
 pub(super) const ENVIRONMENT: &[u8] = include_bytes!("../../data/environment_26_3.json");
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 pub(super) struct Aabb([f64; 6]);
 
 impl Aabb {
@@ -32,6 +33,11 @@ impl Aabb {
 
     pub fn intersects(self, other: Self) -> bool {
         (0..3).all(|a| self.overlaps(a, other))
+    }
+
+    /// Entity queries use strict overlap without voxel clipping tolerance.
+    pub fn intersects_entity(self, other: Self) -> bool {
+        (0..3).all(|i| self.0[i] < other.0[i + 3] && self.0[i + 3] > other.0[i])
     }
 
     pub fn cells(self) -> impl Iterator<Item = BlockPos> {
@@ -136,6 +142,7 @@ pub(super) struct Cell {
     shape: i16,
     pub fluid: bool,
     pub hazard: Hazard,
+    pub item_surface: ItemSurface,
     suffocating: bool,
 }
 
@@ -186,6 +193,7 @@ impl NativeStates {
             for i in start..=last {
                 cells[i].suffocating = flags & 1 != 0;
                 cells[i].hazard = Hazard::from_state(&registry.states[i]);
+                cells[i].item_surface = ItemSurface::from_name(&registry.states[i].name);
             }
             start = last + 1;
         }

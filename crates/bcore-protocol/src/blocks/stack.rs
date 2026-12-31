@@ -2,9 +2,30 @@
 //! persistent patch travels over the wire; the client supplies item defaults.
 use bcore_core::varint::encode_varint;
 use bcore_worldgen::loot::{ItemStack, LootEngine};
+use bcore_worldgen::structure::template::Nbt;
 use serde_json::Value;
+use std::io;
+
+use super::profile::invalid;
 
 pub(super) type Slot = Option<ItemStack>;
+
+pub(super) fn stack_tag(item: &ItemStack) -> io::Result<Nbt> {
+    item.to_nbt()
+        .map_err(|_| invalid("unsupported persistent item"))
+}
+
+pub(super) fn read_stack(tag: &Nbt) -> io::Result<ItemStack> {
+    let item = LootEngine::vanilla()
+        .and_then(|engine| engine.item_stack_from_json(&tag.to_json()))
+        .map_err(|_| invalid("invalid persistent item"))?
+        .filter(admitted)
+        .ok_or_else(|| invalid("empty or oversized item stack"))?;
+    if stack_tag(&item)? != *tag {
+        return Err(invalid("item differs from its persistent NBT"));
+    }
+    Ok(item)
+}
 
 pub(super) fn plain(item: u32, count: u8) -> Option<ItemStack> {
     let name = bcore_registry::registry_key("ITEM", item)?;

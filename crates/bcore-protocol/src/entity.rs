@@ -130,6 +130,39 @@ pub fn encode_spawn_entity_rotated(
     rotation: [f32; 2],
     head_yaw: f32,
 ) -> Vec<u8> {
+    encode_spawn_entity_moving(id, uuid, entity_type, position, [0.; 3], rotation, head_yaw)
+}
+
+/// LpVec3: a shared integer scale, three unsigned 15-bit axes and an optional
+/// VarInt for the high scale bits. The first two bytes precede a big-endian Int.
+fn write_velocity(motion: [f64; 3], out: &mut Vec<u8>) {
+    const MAX: f64 = ((1u64 << 34) - 1) as f64;
+    let axes = motion.map(|v| if v.is_nan() { 0. } else { v.clamp(-MAX, MAX) });
+    let peak = axes.into_iter().map(f64::abs).fold(0., f64::max);
+    if peak < 1. / 32766. {
+        out.push(0);
+        return;
+    }
+    let scale = peak.ceil() as u64;
+    let [x, y, z] = axes.map(|v| ((v / scale as f64 + 1.) * 16383.).round() as u64);
+    let high = scale >> 2;
+    let packed = (scale & 3) | (u64::from(high != 0) << 2) | (x << 3) | (y << 18) | (z << 33);
+    out.extend((packed as u16).to_le_bytes());
+    out.extend(((packed >> 16) as u32).to_be_bytes());
+    if high != 0 {
+        encode_varint(high as i32, out);
+    }
+}
+
+pub(crate) fn encode_spawn_entity_moving(
+    id: i32,
+    uuid: [u8; 16],
+    entity_type: i32,
+    position: Position,
+    motion: [f64; 3],
+    rotation: [f32; 2],
+    head_yaw: f32,
+) -> Vec<u8> {
     let mut data = Vec::new();
     encode_varint(id, &mut data);
     data.extend_from_slice(&uuid);
@@ -137,7 +170,7 @@ pub fn encode_spawn_entity_rotated(
     data.extend_from_slice(&position.x.to_be_bytes());
     data.extend_from_slice(&position.y.to_be_bytes());
     data.extend_from_slice(&position.z.to_be_bytes());
-    data.push(0); // Native LpVec3 encodes the zero vector with one byte.
+    write_velocity(motion, &mut data);
     let angle = |v: f32| (v * 256.0 / 360.0).floor() as i32 as u8;
     data.extend_from_slice(&[angle(rotation[1]), angle(rotation[0]), angle(head_yaw)]);
     encode_varint(0, &mut data); // objectData
@@ -176,12 +209,25 @@ pub fn encode_entity_teleport(
     pitch: f32,
     on_ground: bool,
 ) -> Vec<u8> {
+    encode_entity_teleport_moving(id, position, [0.; 3], yaw, pitch, on_ground)
+}
+
+pub(crate) fn encode_entity_teleport_moving(
+    id: i32,
+    position: Position,
+    motion: [f64; 3],
+    yaw: f32,
+    pitch: f32,
+    on_ground: bool,
+) -> Vec<u8> {
     let mut data = Vec::new();
     encode_varint(id, &mut data);
     data.extend_from_slice(&position.x.to_be_bytes());
     data.extend_from_slice(&position.y.to_be_bytes());
     data.extend_from_slice(&position.z.to_be_bytes());
-    data.extend_from_slice(&[0; 24]); // delta movement: three f64 values
+    for value in motion {
+        data.extend(value.to_be_bytes());
+    }
     data.extend_from_slice(&yaw.to_be_bytes());
     data.extend_from_slice(&pitch.to_be_bytes());
     data.extend_from_slice(&0u32.to_be_bytes()); // no relative fields

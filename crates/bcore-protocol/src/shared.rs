@@ -256,22 +256,15 @@ pub fn open_shared_server_version(
     Ok(Arc::new(server))
 }
 
-fn new_session_id() -> [u8; 16] {
-    static NEXT_SESSION: AtomicU64 = AtomicU64::new(0);
-    let sequence = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
-    // Independent inputs to per-instance randomized hash keys supply UUID halves.
+/// A fresh non-authenticating UUID for a session or dropped item. Keep these
+/// draws independent of generation, gameplay and loot random sequences.
+pub(crate) fn new_uuid() -> [u8; 16] {
+    static NEXT_UUID: AtomicU64 = AtomicU64::new(0);
+    let sequence = NEXT_UUID.fetch_add(1, Ordering::Relaxed);
     let random = RandomState::new();
     let mut id = [0; 16];
-    id[..8].copy_from_slice(
-        &random
-            .hash_one(("bcore-session-high", sequence))
-            .to_be_bytes(),
-    );
-    id[8..].copy_from_slice(
-        &random
-            .hash_one(("bcore-session-low", sequence))
-            .to_be_bytes(),
-    );
+    id[..8].copy_from_slice(&random.hash_one(("bcore-uuid-high", sequence)).to_be_bytes());
+    id[8..].copy_from_slice(&random.hash_one(("bcore-uuid-low", sequence)).to_be_bytes());
     id[6] = (id[6] & 0x0f) | 0x40;
     id[8] = (id[8] & 0x3f) | 0x80;
     id
@@ -288,7 +281,7 @@ impl ServerState {
     pub fn with_world(world: World) -> Self {
         Self {
             world,
-            session_id: new_session_id(),
+            session_id: new_uuid(),
             clock: Mutex::new(WorldClock::default()),
             difficulty: Mutex::new(Difficulty::default()),
             view_distance: crate::world::default_view_distance(),

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::{ChunkColumn, ChunkStore, ChunkStoreError, WorldMetadata};
-use crate::blocks::ProfileKey;
+use crate::blocks::{DropSnapshot, ProfileKey};
 
 #[cfg(test)]
 mod tests;
@@ -83,6 +83,7 @@ fn read_file(path: &Path, limit: usize) -> io::Result<Option<Vec<u8>>> {
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 enum Target {
     Chunk(i32, i32),
+    Drops,
     Player(ProfileKey),
 }
 
@@ -93,6 +94,7 @@ impl Target {
                 directory(store.root(), "chunks", create)?;
                 Ok(store.chunk_path(x, z))
             }
+            Self::Drops => Ok(store.root().join("bcore-items.dat")),
             Self::Player(key) => key.path(store, create),
         }
     }
@@ -100,7 +102,7 @@ impl Target {
     fn limit(self) -> usize {
         match self {
             Self::Chunk(..) => MAX_COLUMN,
-            Self::Player(_) => crate::nbt::file::MAX_COMPRESSED,
+            Self::Drops | Self::Player(_) => crate::nbt::file::MAX_COMPRESSED,
         }
     }
 
@@ -112,9 +114,20 @@ impl Target {
             Self::Chunk(x, z) => {
                 store.decode_at(x, z, bytes)?;
             }
+            Self::Drops => drop(DropSnapshot::decode(bytes, store.version(), seed)?),
             Self::Player(key) => key.validate(store, seed, bytes)?,
         }
         Ok(())
+    }
+}
+
+impl ChunkStore {
+    pub(crate) fn load_drops(&self, seed: i64) -> Result<DropSnapshot> {
+        let path = Target::Drops.path(self, false)?;
+        let Some(bytes) = read_file(&path, Target::Drops.limit())? else {
+            return Ok(DropSnapshot::default());
+        };
+        Ok(DropSnapshot::decode(&bytes, self.version(), seed)?)
     }
 }
 
@@ -249,6 +262,11 @@ impl<'a> SaveBatch<'a> {
         self.stage(Target::Player(key), bytes)
     }
 
+    pub(crate) fn drops(&mut self, snapshot: &DropSnapshot) -> Result<()> {
+        let bytes = snapshot.encode(self.store.version(), self.manifest.world.seed)?;
+        self.stage(Target::Drops, &bytes)
+    }
+
     fn stage(&mut self, target: Target, bytes: &[u8]) -> Result<()> {
         let root = self.store.root();
         let seed = self.manifest.world.seed;
@@ -334,8 +352,7 @@ impl Plan {
             moves: Vec::new(),
             parents: BTreeSet::new(),
         };
-        // Preflight in the same order as installation. Both paths keep BCC
-        // before profiles, independent of how the writer staged its inputs.
+        // Preflight and install in the same order: BCC, dropped items, players.
         let mut targets = BTreeMap::new();
         for (i, entry) in manifest.entries.iter().enumerate() {
             if targets.insert(entry.target, (i, entry)).is_some()

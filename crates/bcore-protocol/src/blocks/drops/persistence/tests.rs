@@ -1,0 +1,256 @@
+use super::*;
+use crate::blocks::drops::native::{item, oracle, VERSIONS};
+use crate::blocks::BlockOwner;
+use crate::chunk::ChunkColumn;
+use crate::chunk_store::{ChunkStore, SaveBatch};
+use crate::shared::ServerState;
+use std::fs;
+
+const SEED: i64 = -42;
+
+struct Scratch(ChunkStore);
+
+impl Scratch {
+    fn new(version: ChunkStoreVersion) -> Self {
+        let suffix = u128::from_be_bytes(crate::shared::new_uuid());
+        let root = std::env::temp_dir()
+            .join("opencode")
+            .join(format!("bcore-drops-{suffix:032x}"));
+        fs::create_dir_all(root.parent().unwrap()).unwrap();
+        fs::create_dir(&root).unwrap();
+        let store = ChunkStore::at_version(root, version);
+        store.prepare_world(SEED).unwrap();
+        Self(store)
+    }
+}
+
+impl std::ops::Drop for Scratch {
+    fn drop(&mut self) {
+        fs::remove_dir_all(self.0.root()).unwrap();
+    }
+}
+
+fn save(store: &ChunkStore, drops: &Drops) {
+    let mut batch = SaveBatch::begin(store, SEED).unwrap();
+    batch.drops(&drops.snapshot(true).unwrap()).unwrap();
+    batch.commit().unwrap();
+}
+
+#[test]
+fn both_versions_round_trip_the_native_typed_tags_without_allocating_session_state() {
+    let samples: Vec<Nbt> = serde_json::from_value(oracle()["rules"]["saves"].clone()).unwrap();
+    assert_eq!(samples.len(), 4);
+    for version in VERSIONS {
+        let mut drops = Drops::default();
+        for sample in &samples {
+            let mut drop = SavedItem::read(sample).unwrap().spawn();
+            drop.viewers.insert(81, 63);
+            drop.ticks = 122;
+            drops.add(drop);
+        }
+        let bytes = drops
+            .snapshot(false)
+            .unwrap()
+            .encode(version, SEED)
+            .unwrap();
+        let decoded = DropSnapshot::decode(&bytes, version, SEED).unwrap();
+        assert_eq!(decoded.encode(version, SEED).unwrap(), bytes);
+        for ((saved, tag), original) in decoded.0.into_iter().zip(&samples).zip(&drops.items) {
+            assert_eq!(&saved.tag().unwrap(), tag);
+            let restored = saved.spawn();
+            assert_eq!(restored.uuid, original.uuid);
+            assert_ne!(restored.entity.id, original.entity.id);
+            assert!(restored.viewers.is_empty() && restored.waiting_for_chunk);
+            assert_eq!(restored.ticks, 0);
+            assert_eq!(restored.stack, original.stack);
+        }
+    }
+}
+
+#[test]
+fn admission_rejects_timer_overflow_wrong_types_invalid_stacks_and_duplicate_uuids() {
+    let [old, new] = VERSIONS;
+    let mut drops = Drops::default();
+    drops.add(item("bread", 3));
+    let bytes = drops.snapshot(false).unwrap().encode(new, SEED).unwrap();
+    assert!(DropSnapshot::decode(&bytes, old, SEED).is_err());
+    assert!(DropSnapshot::decode(&bytes, new, SEED + 1).is_err());
+    let raw = file::read(&bytes[..]).unwrap();
+    let sample = compound_list(raw.get("Entities").unwrap()).unwrap()[0].clone();
+    let reject = |list: Vec<Nbt>| {
+        let mut root = raw.clone();
+        root.compound_mut().unwrap().insert(
+            "Entities".into(),
+            Nbt::List {
+                element_type: 10,
+                values: list,
+            },
+        );
+        assert!(DropSnapshot::decode(&file::encode(&root).unwrap(), new, SEED).is_err());
+    };
+    reject(vec![sample.clone(); 2]);
+    reject(vec![sample.clone(); DROP_LIMIT + 1]);
+    for (key, bad) in [
+        ("Age", Nbt::Short(-1)),
+        ("Age", Nbt::Short(6000)),
+        ("Age", Nbt::Int(1)),
+        ("PickupDelay", Nbt::Short(-1)),
+        ("PickupDelay", Nbt::Short(41)),
+        ("Motion", doubles([0., f64::NAN, 0.])),
+        ("Motion", doubles([0., 0., -4.1])),
+        ("Pos", doubles([0., 0., f64::INFINITY])),
+        ("Pos", doubles([0., -129., 0.])),
+        ("Pos", doubles([-30_000_001., 0., 0.])),
+        ("UUID", Nbt::IntArray(vec![0; 3])),
+        ("UUID", Nbt::IntArray(vec![0; 4])),
+        ("OnGround", Nbt::Byte(2)),
+        ("fall_distance", Nbt::Double(-1.)),
+        ("Item", Nbt::Compound(Fields::default())),
+        ("Health", Nbt::Short(0)),
+        ("id", Nbt::String("minecraft:arrow".into())),
+        ("unknown", Nbt::Int(1)),
+    ] {
+        let mut tag = sample.clone();
+        tag.compound_mut().unwrap().insert(key.into(), bad);
+        reject(vec![tag]);
+    }
+    for count in [0, 65] {
+        let mut tag = sample.clone();
+        tag.compound_mut()
+            .unwrap()
+            .get_mut("Item")
+            .unwrap()
+            .compound_mut()
+            .unwrap()
+            .insert("count".into(), Nbt::Int(count));
+        reject(vec![tag]);
+    }
+    let mut corrupt = raw.clone();
+    corrupt
+        .compound_mut()
+        .unwrap()
+        .get_mut("bcore")
+        .unwrap()
+        .compound_mut()
+        .unwrap()
+        .insert("registry".into(), Nbt::ByteArray(vec![0; 32]));
+    assert!(DropSnapshot::decode(&file::encode(&corrupt).unwrap(), new, SEED).is_err());
+}
+
+#[test]
+fn invalid_or_foreign_item_file_blocks_world_open_and_cannot_be_replaced() {
+    let [old, new] = VERSIONS;
+    let dir = Scratch::new(new);
+    let store = &dir.0;
+    let path = store.root().join("bcore-items.dat");
+    let valid = DropSnapshot::default();
+    for bytes in [
+        vec![31, 139, 8],
+        valid.encode(old, SEED).unwrap(),
+        valid.encode(new, SEED + 1).unwrap(),
+    ] {
+        fs::write(&path, &bytes).unwrap();
+        assert!(World::open(SEED, store.clone()).is_err());
+        let mut save = SaveBatch::begin(store, SEED).unwrap();
+        save.chunk(0, 0, &ChunkColumn::flat()).unwrap();
+        assert!(save.drops(&valid).is_err());
+        drop(save);
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        assert!(!store.contains(0, 0));
+    }
+    fs::remove_file(&path).unwrap();
+    #[cfg(unix)]
+    {
+        let target = store.root().join("untouched");
+        let bytes = valid.encode(new, SEED).unwrap();
+        fs::write(&target, &bytes).unwrap();
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        assert!(World::open(SEED, store.clone()).is_err());
+        assert_eq!(fs::read(target).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn motion_checkpoints_coalesce_and_never_clear_a_later_change_to_an_empty_list() {
+    let mut drops = Drops::default();
+    assert!(drops.snapshot(true).is_none());
+    drops.add(item("egg", 3));
+    let first = drops.snapshot(false).unwrap();
+    drops.submitted();
+    drops.elapsed = MOTION_SAVE_INTERVAL - 1;
+    assert!(drops.snapshot(false).is_none());
+    assert!(drops.snapshot(true).is_some());
+    drops.elapsed += 1;
+    assert!(drops.snapshot(false).is_some());
+    drops.submitted();
+    drops.save_failed();
+    assert!(drops.snapshot(false).is_some());
+    drops.submitted();
+    drops.items[0].entity.age = ITEM_LIFETIME - 1;
+    let server = ServerState::default();
+    drops.tick(&server, &server.world().blocks(), &mut Default::default());
+    assert!(drops.is_empty());
+    assert_eq!(first.0[0].age, 0);
+    assert!(drops.snapshot(false).unwrap().0.is_empty());
+}
+
+#[test]
+fn dormant_items_resume_without_generating_terrain_then_despawn_durably() {
+    for version in VERSIONS {
+        let dir = Scratch::new(version);
+        let store = &dir.0;
+        let mut drops = Drops::default();
+        let mut drop = item("bread", 3);
+        let uuid = drop.uuid;
+        drop.entity.age = ITEM_LIFETIME - 2;
+        drop.fall = 7.5;
+        drop.grounded = true;
+        drops.add(drop);
+        save(store, &drops);
+        store.save(-1, 0, &ChunkColumn::flat()).unwrap();
+        let world = World::open(SEED, store.clone()).unwrap();
+        let server = ServerState::with_world(world.clone());
+        let mut owner = BlockOwner::new(&server).unwrap();
+        for _ in 0..250 {
+            owner.tick(&server).unwrap();
+        }
+        assert_eq!(owner.drops.items[0].uuid, uuid);
+        assert_eq!(owner.drops.items[0].delay, 10);
+        assert_eq!(owner.drops.items[0].fall, 7.5);
+        assert!(owner.drops.items[0].grounded);
+        assert!(world.generation_progress(-1, 0).unwrap().is_none());
+        assert!(owner.drops.snapshot(true).is_none());
+        world.try_chunk_payload(-1, 0).unwrap();
+        owner.tick(&server).unwrap();
+        assert_eq!(owner.drops.items[0].entity.age, ITEM_LIFETIME - 1);
+        owner.tick(&server).unwrap();
+        assert!(owner.drops.is_empty());
+        owner.tick(&server).unwrap();
+        owner.finish(&server).unwrap();
+        assert!(store.load_drops(SEED).unwrap().0.is_empty());
+        let reopened = World::open(SEED, store.clone()).unwrap();
+        assert!(Drops::load(&reopened).unwrap().is_empty());
+        assert_eq!(store.saved_chunks().unwrap(), [(-1, 0)]);
+    }
+}
+
+#[test]
+fn one_full_world_snapshot_fits_the_bounded_codec_in_insertion_order() {
+    let mut drops = Drops::default();
+    for n in 0..DROP_LIMIT {
+        let mut drop = item("bread", (n % 64) as i32 + 1);
+        drop.entity.position.x = n as f64 * 1.1 - 500.;
+        drops.add(drop);
+    }
+    let snapshot = drops.snapshot(false).unwrap();
+    for v in VERSIONS {
+        let bytes = snapshot.encode(v, SEED).unwrap();
+        let after = DropSnapshot::decode(&bytes, v, SEED).unwrap();
+        assert_eq!(after.0.len(), DROP_LIMIT);
+        for (item, saved) in drops.items.iter().zip(&after.0) {
+            assert_eq!(item.uuid, saved.uuid);
+            assert_eq!(item.stack, saved.stack);
+            assert_eq!(item.entity.position, saved.position);
+        }
+    }
+}

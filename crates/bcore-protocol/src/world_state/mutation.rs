@@ -26,6 +26,10 @@ impl PublishedBlocks<'_> {
         self.version
     }
 
+    pub(crate) fn has_column(&self, pos: ChunkPos) -> bool {
+        self.levels.contains_key(&pos)
+    }
+
     pub(crate) fn loaded_block(&self, pos: BlockPos) -> Option<u32> {
         let (x, y, z) = pos.local();
         self.levels

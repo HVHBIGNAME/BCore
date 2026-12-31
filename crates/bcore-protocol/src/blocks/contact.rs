@@ -43,7 +43,7 @@ impl Hazard {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Fluid {
+pub(super) enum Fluid {
     Water,
     Lava,
 }
@@ -92,6 +92,40 @@ fn surface(version: ChunkStoreVersion, state: u32, above: u32) -> Option<Surface
         height,
         eye_height,
     })
+}
+
+/// The inset decides contact. Depth itself starts at the original body floor.
+/// Waterlogged blocks use the same fluid states as player contact.
+pub(super) fn fluid_depths(
+    body: Aabb,
+    version: ChunkStoreVersion,
+    block: impl Fn(BlockPos) -> Option<u32>,
+) -> Option<[f64; 2]> {
+    let inner = body.inflated(-FLUID_INSET, -FLUID_INSET);
+    let mut depths = [0_f64; 2];
+    for pos in inner.cells().filter(|p| (MIN_Y..=MAX_Y).contains(&p.y)) {
+        let state = block(pos)?;
+        if !collision::cell(version, state)?.fluid {
+            continue;
+        }
+        let above = if pos.y == MAX_Y {
+            bcore_registry::block_state::AIR
+        } else {
+            block(pos + BlockPos::new(0, 1, 0))?
+        };
+        let fluid = surface(version, state, above)?;
+        let top = f64::from(pos.y) + f64::from(fluid.height);
+        if inner.bottom() > top {
+            continue;
+        }
+        let depth = top - body.bottom();
+        let index = match fluid.kind {
+            Fluid::Water => 0,
+            Fluid::Lava => 1,
+        };
+        depths[index] = depths[index].max(depth);
+    }
+    Some(depths)
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

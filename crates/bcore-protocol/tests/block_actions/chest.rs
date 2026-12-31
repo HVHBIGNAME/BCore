@@ -9,6 +9,8 @@ use bcore_worldgen::loot::LootEngine;
 use bcore_worldgen::structure::template::Nbt;
 use std::io::Cursor;
 
+#[path = "drops.rs"]
+mod drops;
 #[path = "double_chest.rs"]
 mod pair;
 #[path = "profile.rs"]

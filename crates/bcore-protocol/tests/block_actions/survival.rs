@@ -292,6 +292,9 @@ fn throw_from_hotbar_and_menu_tracks_late_viewers_and_removes_retired_views() {
     viewer.command("tp 1024 65 0");
     assert!(viewer.wait(|ps| contains(ps, wire(Wire::PlayRemoveEntities), &ids(&[1, id]))));
     owner.clear();
+    // Keep the two stacks outside merge range. Both still fit inside the
+    // player's pickup bounds from the midpoint after landing.
+    owner.move_to(5., 65., 4.5);
     let throw_slot = [0, 1, 0, 36, 1, 4, 0, 0];
     owner.send(SB_CONTAINER_CLICK, &throw_slot);
     owner.send(SB_CONTAINER_CLICK, &throw_slot);
@@ -313,7 +316,7 @@ fn throw_from_hotbar_and_menu_tracks_late_viewers_and_removes_retired_views() {
             .count(),
         1
     );
-    owner.move_to(3.5, 65., 7.5);
+    owner.move_to(4.25, 65., 7.5);
     assert!(owner.wait(
         |ps| contains(ps, wire(Wire::PlayTakeItemEntity), &ids(&[id, 392, 1]))
             && contains(ps, wire(Wire::PlayTakeItemEntity), &ids(&[second, 392, 63]))

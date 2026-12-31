@@ -1,4 +1,4 @@
-//! Named-root, gzip-compressed NBT for player files. Bounds apply to both
+//! Named-root, gzip-compressed NBT for player and item files. Bounds apply to both
 //! compressed input and the expanded data, before allocating collections.
 use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
@@ -20,7 +20,7 @@ fn bounded(input: impl Read, limit: usize) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     input.take(limit as u64 + 1).read_to_end(&mut bytes)?;
     if bytes.len() > limit {
-        return Err(invalid("player NBT exceeds the size limit"));
+        return Err(invalid("NBT exceeds the size limit"));
     }
     Ok(bytes)
 }
@@ -37,12 +37,12 @@ pub(crate) fn read(input: impl Read) -> io::Result<Nbt> {
 
 pub(crate) fn encode(root: &Nbt) -> io::Result<Vec<u8>> {
     if !matches!(root, Nbt::Compound(_)) {
-        return Err(invalid("expected player compound"));
+        return Err(invalid("expected root compound"));
     }
     let raw =
         super::encode_typed_nbt(root).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     if raw.len() + 2 > MAX_EXPANDED {
-        return Err(invalid("encoded player NBT exceeds the size limit"));
+        return Err(invalid("encoded NBT exceeds the size limit"));
     }
     let mut gz = GzEncoder::new(Vec::new(), Compression::fast());
     gz.write_all(&[super::TAG_COMPOUND, 0, 0])?;

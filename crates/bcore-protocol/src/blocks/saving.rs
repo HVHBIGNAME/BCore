@@ -4,20 +4,27 @@ use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
 use std::thread::{self, JoinHandle};
 
 use super::profile::SaveProfiles;
+use super::DropSnapshot;
 use crate::chunk_store::ChunkStore;
 use crate::shared::PlayerId;
 use crate::world_state::{DirtyBatch, WorldError};
 
 pub(super) struct SaveJob {
     pub batch: DirtyBatch,
+    pub drops: Option<DropSnapshot>,
     pub profiles: SaveProfiles,
     pub acks: BTreeMap<PlayerId, i32>,
 }
 
 impl SaveJob {
     pub(super) fn write(&self, store: Option<&ChunkStore>, seed: i64) -> Result<(), WorldError> {
-        self.profiles
-            .write_with(store, seed, |save| self.batch.stage(save))
+        self.profiles.write_with(store, seed, |save| {
+            self.batch.stage(save)?;
+            if let Some(drops) = &self.drops {
+                save.drops(drops)?;
+            }
+            Ok(())
+        })
     }
 }
 
@@ -134,6 +141,7 @@ mod tests {
         worker
             .start(SaveJob {
                 batch: DirtyBatch::default(),
+                drops: None,
                 profiles: SaveProfiles::default(),
                 acks: BTreeMap::from([(1, 42)]),
             })

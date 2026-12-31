@@ -3,11 +3,10 @@
 use std::collections::BTreeMap;
 use std::io;
 
-use bcore_worldgen::loot::{ItemStack, LootEngine};
 use bcore_worldgen::structure::template::Nbt;
 
 use super::{Inventory, Key, Life, PlayerContext, Snapshot};
-use crate::blocks::stack;
+use crate::blocks::stack::{read_stack, stack_tag};
 use crate::chunk_store::ChunkStoreVersion;
 use crate::gameplay::{GameMode, DEFAULT_FLYING_SPEED, DEFAULT_WALKING_SPEED};
 
@@ -32,7 +31,7 @@ impl Tags for Fields {
         self.get(name).ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("missing player field {name}"),
+                format!("missing NBT field {name}"),
             )
         })
     }
@@ -40,42 +39,42 @@ impl Tags for Fields {
     fn int(&self, name: &str) -> io::Result<i32> {
         match self.required(name)? {
             Nbt::Int(v) => Ok(*v),
-            _ => Err(invalid("expected Int player field")),
+            _ => Err(invalid("expected Int field")),
         }
     }
 
     fn short(&self, name: &str) -> io::Result<i32> {
         match self.required(name)? {
             Nbt::Short(v) => Ok(i32::from(*v)),
-            _ => Err(invalid("expected Short player field")),
+            _ => Err(invalid("expected Short field")),
         }
     }
 
     fn long(&self, name: &str) -> io::Result<i64> {
         match self.required(name)? {
             Nbt::Long(v) => Ok(*v),
-            _ => Err(invalid("expected Long player field")),
+            _ => Err(invalid("expected Long field")),
         }
     }
 
     fn float(&self, name: &str) -> io::Result<f32> {
         match self.required(name)? {
             Nbt::Float(v) if v.is_finite() => Ok(*v),
-            _ => Err(invalid("expected finite Float player field")),
+            _ => Err(invalid("expected finite Float field")),
         }
     }
 
     fn boolean(&self, name: &str) -> io::Result<bool> {
         match self.required(name)? {
             Nbt::Byte(v @ 0..=1) => Ok(*v == 1),
-            _ => Err(invalid("expected boolean Byte player field")),
+            _ => Err(invalid("expected boolean Byte field")),
         }
     }
 
     fn double(&self, name: &str) -> io::Result<f64> {
         match self.required(name)? {
             Nbt::Double(v) if v.is_finite() => Ok(*v),
-            _ => Err(invalid("expected finite Double player field")),
+            _ => Err(invalid("expected finite Double field")),
         }
     }
 }
@@ -94,14 +93,14 @@ pub(in crate::blocks) fn compound_list(tag: &Nbt) -> io::Result<&[Nbt]> {
     }
 }
 
-fn doubles(v: [f64; 3]) -> Nbt {
+pub(in crate::blocks) fn doubles(v: [f64; 3]) -> Nbt {
     Nbt::List {
         element_type: 6,
         values: v.into_iter().map(Nbt::Double).collect(),
     }
 }
 
-fn vector(tag: &Nbt) -> io::Result<[f64; 3]> {
+pub(in crate::blocks) fn vector(tag: &Nbt) -> io::Result<[f64; 3]> {
     if let Nbt::List {
         element_type: 6,
         values,
@@ -143,23 +142,6 @@ fn abilities(mode: GameMode) -> Nbt {
         ("walkSpeed".into(), Nbt::Float(DEFAULT_WALKING_SPEED)),
         ("flySpeed".into(), Nbt::Float(DEFAULT_FLYING_SPEED)),
     ]))
-}
-
-fn stack_tag(item: &ItemStack) -> io::Result<Nbt> {
-    item.to_nbt()
-        .map_err(|_| invalid("unsupported player item"))
-}
-
-fn read_stack(tag: &Nbt) -> io::Result<ItemStack> {
-    let item = LootEngine::vanilla()
-        .and_then(|engine| engine.item_stack_from_json(&tag.to_json()))
-        .map_err(|_| invalid("invalid player item"))?
-        .filter(stack::admitted)
-        .ok_or_else(|| invalid("empty or oversized player stack"))?;
-    if stack_tag(&item)? != *tag {
-        return Err(invalid("player item differs from its persistent NBT"));
-    }
-    Ok(item)
 }
 
 impl Inventory {
@@ -226,15 +208,30 @@ impl Inventory {
     }
 }
 
-impl Key {
-    fn tag(self) -> Nbt {
-        Nbt::IntArray(
-            self.0
-                .chunks_exact(4)
-                .map(|word| i32::from_be_bytes(word.try_into().unwrap()))
-                .collect(),
-        )
-    }
+pub(in crate::blocks) fn uuid_tag(bytes: [u8; 16]) -> Nbt {
+    Nbt::IntArray(
+        bytes
+            .chunks_exact(4)
+            .map(|word| i32::from_be_bytes(word.try_into().unwrap()))
+            .collect(),
+    )
+}
+
+pub(in crate::blocks) fn identity(version: ChunkStoreVersion, seed: i64) -> Fields {
+    Fields::from([
+        ("schema".into(), Nbt::Int(1)),
+        ("seed".into(), Nbt::Long(seed)),
+        (
+            "registry".into(),
+            Nbt::ByteArray(
+                version
+                    .registry_fingerprint()
+                    .into_iter()
+                    .map(|b| b as i8)
+                    .collect(),
+            ),
+        ),
+    ])
 }
 
 impl Snapshot {
@@ -247,7 +244,7 @@ impl Snapshot {
         let ctx = &self.context;
         let mut fields = Fields::from([
             ("DataVersion".into(), Nbt::Int(version.data_version())),
-            ("UUID".into(), key.tag()),
+            ("UUID".into(), uuid_tag(key.0)),
             (
                 "Dimension".into(),
                 Nbt::String("minecraft:overworld".into()),
@@ -266,21 +263,8 @@ impl Snapshot {
             ("playerGameType".into(), Nbt::Int(ctx.game_mode.id())),
             ("abilities".into(), abilities(ctx.game_mode)),
         ]);
-        let mut extra = Fields::from([
-            ("schema".into(), Nbt::Int(1)),
-            ("seed".into(), Nbt::Long(seed)),
-            (
-                "registry".into(),
-                Nbt::ByteArray(
-                    version
-                        .registry_fingerprint()
-                        .into_iter()
-                        .map(|b| b as i8)
-                        .collect(),
-                ),
-            ),
-            ("rise".into(), Nbt::Double(ctx.motion.rise)),
-        ]);
+        let mut extra = identity(version, seed);
+        extra.insert("rise".into(), Nbt::Double(ctx.motion.rise));
         ctx.life.save(&mut fields, &mut extra, version);
         self.inventory.save(&mut fields, &mut extra)?;
         fields.insert("bcore".into(), Nbt::Compound(extra));
@@ -301,7 +285,7 @@ impl Snapshot {
             .compound()
             .map_err(|_| invalid("invalid BCore profile"))?;
         if fields.int("DataVersion")? != version.data_version()
-            || *fields.required("UUID")? != key.tag()
+            || *fields.required("UUID")? != uuid_tag(key.0)
             || extra.int("schema")? != 1
             || extra.long("seed")? != seed
         {

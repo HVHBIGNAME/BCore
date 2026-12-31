@@ -489,6 +489,7 @@ impl ChunkStore {
                 file.lock()?;
                 let metadata = self.identity(&file, seed)?;
                 self.validate_existing_chunks()?;
+                self.load_drops(seed)?;
                 journal::recover(self, &metadata)
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => {

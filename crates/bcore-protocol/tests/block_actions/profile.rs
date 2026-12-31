@@ -291,17 +291,26 @@ fn reconnect_after_death_shows_respawn_without_duplicate_death_or_items() {
         c.command("kill");
         wait(&mut c, Wire::PlayPlayerCombatKill, |_| true);
         wait(&mut c, Wire::PlayAddEntity, |_| true);
+        let original = drops::only_spawn(&c);
         assert_eq!(snapshot(&mut c, "@s")["Health"], 0.);
         live.stop();
         let live = fixture.live();
         let mut c = Client::join_version(live.address, "Builder", 2, true, v);
         assert_eq!(frames(&c.seen, Wire::PlayPlayerCombatKill.id(v)).count(), 1);
-        assert_eq!(frames(&c.seen, Wire::PlayAddEntity.id(v)).count(), 0);
+        // Pairing is allowed as soon as the connection has received the column,
+        // including before the final chunk batch. The old entity is still there.
+        wait(&mut c, Wire::PlayAddEntity, |_| true);
+        let restored = drops::only_spawn(&c);
+        assert_ne!(original.id, restored.id);
+        assert_eq!(original.uuid, restored.uuid);
+        drops::expect_bread(&mut c, restored.id, 4);
         let dead = snapshot(&mut c, "@s");
         assert_eq!(dead["Pos"], json!([6., 65., z(v)]));
         assert_eq!(dead["Health"], 0.);
         assert_eq!(dead["Inventory"], json!([]));
         assert_eq!(dead["XpLevel"], 5);
+        assert_eq!(frames(&c.seen, Wire::PlayAddEntity.id(v)).count(), 1);
+        assert_eq!(frames(&c.seen, Wire::PlayTakeItemEntity.id(v)).count(), 0);
         c.clear();
         c.send(SB_CLIENT_COMMAND, &[0]);
         wait(&mut c, Wire::PlaySetHealth, |p| health(p) == (20., 20, 5.));

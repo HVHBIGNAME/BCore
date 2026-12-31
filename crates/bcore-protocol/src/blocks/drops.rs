@@ -1,5 +1,12 @@
-//! Short-lived item entities. Worldgen never allocates a drop or advances its RNG.
-use std::collections::{BTreeMap, BTreeSet};
+//! Tick-owned item entities. Worldgen never allocates a drop or advances its RNG.
+mod merging;
+mod motion;
+#[cfg(test)]
+mod native;
+mod persistence;
+pub(super) use motion::ItemSurface;
+pub(crate) use persistence::DropSnapshot;
+use std::collections::BTreeMap;
 
 use super::{
     collision::{self, Aabb},
@@ -16,26 +23,49 @@ use bcore_worldgen::loot::ItemStack;
 const ITEM_LIFETIME: i16 = 6000;
 const DROP_LIMIT: usize = 1024;
 const MAX_PICKUP_DISTANCE: f64 = 1.0;
+const VOID_Y: f64 = (crate::chunk::MIN_Y - 64) as f64;
 
 #[derive(Default)]
-pub(super) struct Drops(Vec<Drop>);
+pub(super) struct Drops {
+    items: Vec<Drop>,
+    // Ownership changes must be saved with the related inventory or column.
+    changed: bool,
+    elapsed: u16,
+}
 
 struct Drop {
     entity: ItemEntity,
+    uuid: [u8; 16],
     stack: ItemStack,
     motion: [f64; 3],
     delay: u8,
-    viewers: BTreeSet<PlayerId>,
+    grounded: bool,
+    fall: f64,
+    ticks: u32,
+    waiting_for_chunk: bool,
+    viewers: BTreeMap<PlayerId, u64>,
+}
+
+#[derive(Clone, Copy)]
+struct Previous {
+    position: Position,
+    grounded: bool,
+    count: i32,
 }
 
 impl Drop {
     fn new(position: Position, motion: [f64; 3], stack: ItemStack, delay: u8) -> Self {
         Self {
             entity: ItemEntity::new(entity::next_runtime_id(), position),
+            uuid: crate::shared::new_uuid(),
             stack,
             motion,
             delay,
-            viewers: BTreeSet::new(),
+            grounded: false,
+            fall: 0.,
+            ticks: 0,
+            waiting_for_chunk: false,
+            viewers: BTreeMap::new(),
         }
     }
 
@@ -59,102 +89,107 @@ impl Drop {
 
     fn pairing(&self) -> Vec<u8> {
         let id = self.entity.id;
-        let mut uuid = (id as u128).to_be_bytes();
-        uuid[6] = 0x80;
-        uuid[8] = 0x80;
-        let mut bytes =
-            entity::encode_spawn_entity(id, uuid, self.entity.entity_type, self.entity.position);
+        let mut bytes = entity::encode_spawn_entity_moving(
+            id,
+            self.uuid,
+            self.entity.entity_type,
+            self.entity.position,
+            self.motion,
+            [0.; 2],
+            0.,
+        );
         bytes.extend(self.metadata());
         bytes
     }
 
-    fn tick_motion(&mut self, updates: &PublishedBlocks<'_>) -> Option<bool> {
-        let mut desired = self.motion;
-        desired[1] -= 0.04;
-        let movement = collision::sweep(
-            updates.version(),
-            |p| updates.loaded_block(p),
-            self.body(),
-            desired,
-        )?;
-        let p = &mut self.entity.position;
-        p.x += movement.delta[0];
-        p.y += movement.delta[1];
-        p.z += movement.delta[2];
-        for (axis, v) in desired.into_iter().enumerate() {
-            self.motion[axis] = if (movement.delta[axis] - v).abs() > 1.0e-7 {
-                0.0
-            } else if axis != 1 && movement.grounded {
-                v * 0.98 * 0.6
-            } else {
-                v * 0.98
-            };
-            if self.motion[axis].abs() < 1.0e-5 {
-                self.motion[axis] = 0.0;
-            }
-        }
-        Some(movement.grounded)
+    fn alive(&self) -> bool {
+        !self.stack.is_empty()
+            && self.entity.age < ITEM_LIFETIME
+            && self.entity.position.y >= VOID_Y
     }
 
-    fn tick(
+    fn track(
         &mut self,
         server: &ServerState,
-        updates: &PublishedBlocks<'_>,
         players: &[(PlayerHandle, PlayerContext)],
-        inventories: &mut BTreeMap<PlayerId, Inventory>,
-    ) -> bool {
-        let before = self.entity.position;
-        let grounded = self.tick_motion(updates).unwrap_or(false);
+        before: Previous,
+    ) {
         let p = self.entity.position;
         let id = self.entity.id;
-        self.entity.age += 1;
-        self.delay = self.delay.saturating_sub(1);
-        let pos = BlockPos::new(p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32);
-        let expired =
-            self.entity.age >= ITEM_LIFETIME || p.y < f64::from(crate::chunk::MIN_Y) - 64.;
-        let mut visible = BTreeSet::new();
+        let pos = motion::cell(p);
+        let mut visible = BTreeMap::new();
         let mut pairing = None;
         let mut movement = None;
+        let mut metadata = None;
+        let mut removal = None;
         for (player, ctx) in players {
-            if expired || !ctx.has_chunk(pos) || player.is_kicked() {
+            if !self.alive() || !ctx.has_chunk(pos) || player.is_kicked() {
                 continue;
             }
-            visible.insert(player.id);
-            if !self.viewers.contains(&player.id) {
+            visible.insert(player.id, ctx.terrain_epoch);
+            let last = self.viewers.get(&player.id);
+            if last != Some(&ctx.terrain_epoch) {
+                if last.is_some() {
+                    player
+                        .outbox
+                        .push(removal.get_or_insert_with(|| entity::encode_remove_entities(&[id])));
+                }
                 player
                     .outbox
                     .push(pairing.get_or_insert_with(|| self.pairing()));
-            } else if before != p {
+                continue;
+            }
+            if before.position != p || before.grounded != self.grounded {
                 player.outbox.push(movement.get_or_insert_with(|| {
-                    entity::encode_entity_teleport(id, p, 0., 0., grounded)
+                    entity::encode_entity_teleport_moving(id, p, self.motion, 0., 0., self.grounded)
                 }));
             }
+            if self.stack.count() != before.count {
+                player
+                    .outbox
+                    .push(metadata.get_or_insert_with(|| self.metadata()));
+            }
         }
-        for &old in self.viewers.difference(&visible) {
-            server.send_to(old, &entity::encode_remove_entities(&[id]));
+        for &old in self.viewers.keys() {
+            if !visible.contains_key(&old) {
+                server.send_to(
+                    old,
+                    removal.get_or_insert_with(|| entity::encode_remove_entities(&[id])),
+                );
+            }
         }
         self.viewers = visible;
-        if expired {
-            return false;
-        }
-        if self.delay != 0 || self.viewers.is_empty() {
-            return true;
-        }
+    }
 
+    fn pickup(
+        &mut self,
+        server: &ServerState,
+        players: &[(PlayerHandle, PlayerContext)],
+        inventories: &mut BTreeMap<PlayerId, Inventory>,
+    ) {
+        if self.delay != 0 || self.viewers.is_empty() {
+            return;
+        }
+        let id = self.entity.id;
         // BTreeMap player order is the tie-break for simultaneous pickup.
         for (player, ctx) in players {
-            if !self.viewers.contains(&player.id)
+            if !self.viewers.contains_key(&player.id)
                 || !ctx.ready()
                 || ctx.game_mode == GameMode::Spectator
                 || !ctx
                     .body()
                     .inflated(MAX_PICKUP_DISTANCE, 0.5)
-                    .intersects(self.body())
+                    .intersects_entity(self.body())
                 || !server.has_player(player)
             {
                 continue;
             }
-            let inventory = inventories.entry(player.id).or_default();
+            let inventory = inventories.entry(player.id).or_insert_with(|| {
+                player
+                    .first_inventory
+                    .as_ref()
+                    .map_or_else(Inventory::default, |saved| saved.adopt())
+            });
             let taken = inventory.insert(self.stack.clone());
             if taken == 0 {
                 continue;
@@ -173,23 +208,31 @@ impl Drop {
             } else {
                 self.metadata()
             };
-            for &viewer in &self.viewers {
+            for &viewer in self.viewers.keys() {
                 server.send_to(viewer, &update);
             }
             if self.stack.is_empty() {
-                return false;
+                break;
             }
         }
-        true
     }
 }
 
 impl Drops {
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.items.is_empty()
     }
     pub fn has_room(&self) -> bool {
-        self.0.len() < DROP_LIMIT
+        self.items.len() < DROP_LIMIT
+    }
+
+    fn add(&mut self, item: Drop) {
+        assert!(
+            self.has_room(),
+            "reserve space before publishing a dropped item"
+        );
+        self.items.push(item);
+        self.changed = true;
     }
 
     pub fn can_throw(&self, context: &PlayerContext, updates: &PublishedBlocks<'_>) -> bool {
@@ -230,7 +273,7 @@ impl Drops {
             -pitch.sin() * 0.3 + 0.1,
             yaw.cos() * pitch.cos() * 0.3,
         ];
-        self.0.push(Drop::new(
+        self.add(Drop::new(
             Position {
                 x,
                 y: y + context.eye_height() - 0.3,
@@ -248,7 +291,7 @@ impl Drops {
             y: pos.y as f64 + 0.375,
             z: pos.z as f64 + 0.5,
         };
-        self.0.push(Drop::new(
+        self.add(Drop::new(
             position,
             [0., 0.2, 0.],
             stack::plain(item, 1).expect("validated mining binding"),
@@ -257,15 +300,27 @@ impl Drops {
     }
 
     pub fn on_death(&mut self, [x, y, z]: [f64; 3], stack: ItemStack) -> bool {
+        if y + 1.3 < VOID_Y {
+            return true;
+        }
         if !self.has_room() {
             return false;
         }
-        let mut item = Drop::new(Position { x, y: y + 1.3, z }, [0., 0.2, 0.], stack, 40);
+        let mut item = Drop::new(
+            Position {
+                x,
+                y: (y + 1.3).min(20_000_000.),
+                z,
+            },
+            [0., 0.2, 0.],
+            stack,
+            40,
+        );
         // Local scatter uses the runtime entity ID. No generation RNG is consumed.
         let direction = f64::from(item.entity.id) * 2.399963229728653;
         item.motion[0] = 0.18 * direction.cos();
         item.motion[2] = 0.18 * direction.sin();
-        self.0.push(item);
+        self.add(item);
         true
     }
 
@@ -275,7 +330,21 @@ impl Drops {
         updates: &PublishedBlocks<'_>,
         inventories: &mut BTreeMap<PlayerId, Inventory>,
     ) {
-        if self.0.is_empty() {
+        if self.items.is_empty() {
+            return;
+        }
+        // A saved item waits for its column to be published. A restart must
+        // neither generate terrain nor consume lifetime in an unopened area.
+        let mut active = false;
+        for item in &mut self.items {
+            if item.waiting_for_chunk
+                && updates.has_column(motion::cell(item.entity.position).chunk())
+            {
+                item.waiting_for_chunk = false;
+            }
+            active |= !item.waiting_for_chunk;
+        }
+        if !active {
             return;
         }
         let players: Vec<_> = server
@@ -286,8 +355,29 @@ impl Drops {
                 (p, ctx)
             })
             .collect();
-        self.0
-            .retain_mut(|drop| drop.tick(server, updates, &players, inventories));
+        self.elapsed = self.elapsed.saturating_add(1);
+        let before: Vec<_> = self
+            .items
+            .iter()
+            .map(|item| Previous {
+                position: item.entity.position,
+                grounded: item.grounded,
+                count: item.stack.count(),
+            })
+            .collect();
+        // A later entity observes the result of earlier merges in the same tick.
+        for i in 0..self.items.len() {
+            self.tick_one(i, updates.version(), |pos| updates.loaded_block(pos));
+        }
+        for (item, previous) in self.items.iter_mut().zip(before) {
+            if item.waiting_for_chunk {
+                continue;
+            }
+            item.track(server, &players, previous);
+            item.pickup(server, &players, inventories);
+            self.changed |= !item.alive() || item.stack.count() != previous.count;
+        }
+        self.items.retain(Drop::alive);
     }
 }
 
@@ -361,8 +451,8 @@ mod tests {
         );
         assert_eq!(inv.get(0), None);
         inv.drop_on_death(|stack| drops.on_death([1., 65., 1.], stack));
-        assert_eq!(drops.0.len(), DROP_LIMIT);
-        assert_eq!(drops.0.last().unwrap().stack.count(), 7);
+        assert_eq!(drops.items.len(), DROP_LIMIT);
+        assert_eq!(drops.items.last().unwrap().stack.count(), 7);
         assert_eq!(inv.clear(None, 0), 12);
         assert_eq!(inv.get(40).unwrap().count(), 9);
         inv.close();
@@ -376,7 +466,7 @@ mod tests {
         let world = server.world();
         let mut drops = Drops::default();
         drops.mined(BlockPos::new(1, 65, 1), 1);
-        drops.0[0].entity.age = ITEM_LIFETIME - 1;
+        drops.items[0].entity.age = ITEM_LIFETIME - 1;
         {
             let updates = world.blocks();
             drops.tick(&server, &updates, &mut BTreeMap::new());
