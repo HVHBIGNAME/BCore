@@ -1,0 +1,69 @@
+"""Verify the pinned player rules and play packets in two fresh JVMs per release."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+import core
+
+ROOT = core.ROOT
+SCRIPTS = ROOT / "scripts"
+
+
+def capture(preparation: Path, version: str) -> tuple[str, dict]:
+    release, java = core.environment(preparation, version)
+    sources = [SCRIPTS / path for path in (
+        "TreeReference.java", "TreeEffectReference.java", "NativeEntityLevel.java",
+        "native-generation-reference/NativeAccess.java", "migration-26.2/ProtocolSchema.java",
+        "migration-26.2/BlockActionReference.java", "migration-26.3/SurvivalReference.java",
+        ("migration-26.3/" if version == "26.3" else "") + "NativeWorldgenRegistries.java",
+    )]
+    with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="survival-") as temporary:
+        build = Path(temporary)
+        subprocess.run([os.environ.get("JAVAC", "javac"), "--release", "21", "-d", build, *sources],
+                       cwd=build, check=True)
+        cp = os.pathsep.join(map(str, [build, ROOT / release["jar"]["path"],
+                                       *[ROOT / lib["path"] for lib in release["libraries"].values()]]))
+        previous = None
+        for _ in range(2):
+            job = subprocess.run([java, "-Xmx1G", "-XX:ActiveProcessorCount=2", "-cp", cp, "SurvivalReference"],
+                                 cwd=build, text=True, stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, timeout=180)
+            records = [line.split("SURVIVAL=", 1)[1] for line in job.stdout.splitlines() if "SURVIVAL=" in line]
+            if job.returncode or len(records) != 1:
+                raise RuntimeError(job.stdout[-4000:])
+            data = json.loads(records[0])
+            if previous is not None and data != previous:
+                raise ValueError(f"{version} player captures differ")
+            previous = data
+    core.environment(preparation, version)
+    print(version, "two matching runs", {k: len(v) for k, v in data.items()}, flush=True)
+    return release["jar"]["sha256"], data
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--preparation", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    if args.output.resolve().parent != ROOT / "target" or args.output.exists():
+        parser.error("use a new output file directly under target/")
+    result = {"schema": "bcore.player.v1", "repeat_matches": True}
+    for version in ("26.2", "26.3"):
+        digest, data = capture(args.preparation, version)
+        result[version] = {"jar_sha256": digest, "packets": data.pop("packets")}
+        if result.setdefault("rules", data) != data:
+            raise ValueError(f"player rules differ: {[k for k, v in data.items() if result['rules'].get(k) != v]}")
+    payload = (json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n").encode()
+    with args.output.open("xb") as output:
+        output.write(payload)
+    print("bytes", len(payload), "sha256", hashlib.sha256(payload).hexdigest())
+
+
+if __name__ == "__main__":
+    main()

@@ -392,6 +392,12 @@ packets! {
     PlayPlayerAbilities => (Play, Clientbound, "minecraft:player_abilities"),
     PlayGameEvent => (Play, Clientbound, "minecraft:game_event"),
     PlaySetHealth => (Play, Clientbound, "minecraft:set_health"),
+    PlaySetExperience => (Play, Clientbound, "minecraft:set_experience"),
+    PlayChangeDifficulty => (Play, Clientbound, "minecraft:change_difficulty"),
+    PlayDamageEvent => (Play, Clientbound, "minecraft:damage_event"),
+    PlayHurtAnimation => (Play, Clientbound, "minecraft:hurt_animation"),
+    PlayUpdateMobEffect => (Play, Clientbound, "minecraft:update_mob_effect"),
+    PlayRemoveMobEffect => (Play, Clientbound, "minecraft:remove_mob_effect"),
     PlaySetTime => (Play, Clientbound, "minecraft:set_time"),
     PlaySystemChat => (Play, Clientbound, "minecraft:system_chat"),
     PlayPlayerChat => (Play, Clientbound, "minecraft:player_chat"),
@@ -421,6 +427,9 @@ packets! {
     PlayMovePlayerPos => (Play, Serverbound, "minecraft:move_player_pos"),
     PlayMovePlayerPosRot => (Play, Serverbound, "minecraft:move_player_pos_rot"),
     PlayMovePlayerRot => (Play, Serverbound, "minecraft:move_player_rot"),
+    PlayMovePlayerStatus => (Play, Serverbound, "minecraft:move_player_status_only"),
+    PlayPlayerCommand => (Play, Serverbound, "minecraft:player_command"),
+    PlayPlayerInput => (Play, Serverbound, "minecraft:player_input"),
     PlayPlayerLoaded => (Play, Serverbound, "minecraft:player_loaded"),
     PlayChangeGameMode => (Play, Serverbound, "minecraft:change_game_mode"),
     PlayChatCommand => (Play, Serverbound, "minecraft:chat_command"),
@@ -435,6 +444,7 @@ packets! {
     PlayContainerClose => (Play, Serverbound, "minecraft:container_close"),
     PlayClientCommand => (Play, Serverbound, "minecraft:client_command"),
     PlayUseItemOn => (Play, Serverbound, "minecraft:use_item_on"),
+    PlayUseItem => (Play, Serverbound, "minecraft:use_item"),
 }
 
 /// Typed IDs for [`Packet`] under one protocol version.

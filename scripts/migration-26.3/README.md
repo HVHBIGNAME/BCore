@@ -14,6 +14,7 @@ python -B scripts/run_generation_check.py core-26_2 -- python -B scripts/migrati
 python -B scripts/run_generation_check.py project-26_3 -- python -B scripts/migration-26.3/project.py --preparation target/prepare-26_3/results.json --core target/core-26_3 --output target/project-26_3
 python -B scripts/run_generation_check.py audit-26_3 -- python -B scripts/migration-26.3/audit.py --preparation target/prepare-26_3/results.json --before target/core-26_2 --after target/core-26_3 --projection target/project-26_3 --output target/audit-26_3.json
 python -B scripts/run_generation_check.py gameplay-26_3 -- python -B scripts/migration-26.3/run_gameplay_reference.py --preparation target/prepare-26_3/results.json --output target/gameplay-26_3
+python -B scripts/run_generation_check.py survival-26_3 -- python -B scripts/migration-26.3/run_survival_reference.py --preparation target/prepare-26_3/results.json --output target/survival_26_3.json
 python -B -m unittest discover -s scripts/migration-26.3 -p 'test_*.py'
 ```
 
@@ -40,6 +41,15 @@ results. The output contains the versioned JSON files `gameplay_packets_26_3`,
 The mining projection covers dry full cubes with the same hardness and tool
 requirement in both versions, and deterministic bare-hand drops. Unsupported
 loot conditions and unbreakable blocks are omitted.
+
+`run_survival_reference.py` uses the same four-process check for player rules.
+The two release tables must agree before sharing `rules` in `survival_26_3.json`.
+Each version keeps its own packet names, IDs and payloads. The Java fixture supplies
+the level difficulty, default game rules, health storage and movement inputs. It
+records damage requests at `hurtServer` and suppresses scoreboard writes. The game
+calculates fall damage, food timers, sprint costs, XP transitions and effect ticks.
+The food list includes only stackable foods with no remainder, cooldown or extra
+consume effect. This probe does not exercise armour, combat cooldowns or networking.
 
 ## Build retention
 

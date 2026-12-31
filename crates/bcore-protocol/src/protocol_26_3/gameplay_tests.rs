@@ -39,6 +39,81 @@ fn check_translation(packet: Packet, name: &str) {
     assert_eq!(mapped, Some((packet.id(PROTOCOL_26_3), after)), "{name}");
 }
 
+pub(crate) fn player_capture() -> &'static serde_json::Value {
+    static DATA: OnceLock<serde_json::Value> = OnceLock::new();
+    DATA.get_or_init(|| {
+        let bytes = include_bytes!("../../data/survival_26_3.json");
+        assert_eq!(
+            sha256_hex(bytes),
+            "33bb10798a77c9a96fd538da4c3eda2f628d3006bb87d13b3219dcd8709cb313"
+        );
+        let data: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+        assert_eq!(data["schema"], "bcore.player.v1");
+        assert_eq!(data["repeat_matches"], true);
+        assert_eq!(
+            data["26.2"]["jar_sha256"],
+            bcore_registry::SERVER_JAR_SHA256
+        );
+        assert_eq!(
+            data["26.3"]["jar_sha256"],
+            bcore_registry::SERVER_JAR_SHA256_26_3
+        );
+        data
+    })
+}
+
+pub(crate) fn player_packet(version: ProtocolVersion, name: &str) -> (i32, Vec<u8>) {
+    let row = &player_capture()[version.minecraft()]["packets"][name];
+    let id = row[1].as_i64().unwrap() as i32;
+    let text = row[2].as_str().unwrap();
+    let payload = (0..text.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
+        .collect();
+    (id, payload)
+}
+
+#[test]
+fn native_player_frames_keep_their_direction_names_and_payloads_across_releases() {
+    let old = ProtocolVersion::V26_2;
+    let new = ProtocolVersion::V26_3;
+    let data = player_capture();
+    for v in [old, new] {
+        assert_eq!(
+            data[v.minecraft()]["packets"].as_object().unwrap().len(),
+            23
+        );
+    }
+    for (key, row) in data[old.minecraft()]["packets"].as_object().unwrap() {
+        let packet = Packet::ALL
+            .iter()
+            .copied()
+            .find(|p| {
+                p.state() == PacketState::Play && row[0] == p.native_name() && row[1] == p.id(old)
+            })
+            .unwrap();
+        let before = player_packet(old, key);
+        let after = player_packet(new, key);
+        assert_eq!(
+            data[new.minecraft()]["packets"][key][0],
+            packet.native_name()
+        );
+        assert_eq!(after.0, packet.id(new));
+        match packet.direction() {
+            Direction::Clientbound => assert_eq!(
+                translate_outbound_play_packet_26_2_to_26_3(before.0, &before.1),
+                Some(after),
+                "{key}"
+            ),
+            Direction::Serverbound => assert_eq!(
+                translate_inbound_play_packet_26_3_to_26_2(after.0, &after.1),
+                Some(before),
+                "{key}"
+            ),
+        }
+    }
+}
+
 #[test]
 fn container_click_predictions_match_legacy_bytes_but_do_not_become_intent() {
     use crate::blocks::packets::{parse, BlockPacket, Click, ClickKind, SB_CONTAINER_CLICK};
