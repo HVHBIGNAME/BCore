@@ -178,6 +178,11 @@ pub(super) fn block_item(item: u32, count: u8) -> Option<u32> {
     placement_state(item, count, 1)
 }
 
+pub(super) fn supported_item(item: u32, count: u8) -> bool {
+    block_item(item, count).is_some()
+        || ((1..=64).contains(&count) && super::life::food(item).is_some())
+}
+
 pub(super) fn placement_state(item: u32, count: u8, face: u8) -> Option<u32> {
     let axis = match face {
         0 | 1 => 1,

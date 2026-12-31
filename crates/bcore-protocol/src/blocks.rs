@@ -4,7 +4,9 @@ mod bindings;
 mod collision;
 mod drops;
 mod inventory;
+mod life;
 mod mining;
+mod movement;
 pub mod packets;
 mod queue;
 mod runtime;
@@ -17,18 +19,27 @@ use bcore_core::BlockPos;
 
 use crate::gameplay::GameMode;
 
-pub(crate) use queue::{BlockQueue, PendingActions};
+pub use life::Status;
+pub(crate) use queue::{BlockQueue, GameAction, PendingActions};
 pub(crate) use runtime::BlockOwner;
 
 #[derive(Debug, Clone)]
 pub(crate) struct PlayerContext {
     pub position: [f64; 3],
     pub rotation: [f32; 2],
+    pub spawn: [f64; 3],
+    pub grounded: bool,
     pub game_mode: GameMode,
     /// Invalidates continuous actions even if a transition is reversed between ticks.
     pub interaction_epoch: u64,
+    /// An old stream callback cannot restore a retired subscription after /tp.
+    pub terrain_epoch: u64,
     pub loaded: Arc<BTreeSet<(i32, i32)>>,
-    pub ready: bool,
+    pub pending_teleport: Option<i32>,
+    pub next_teleport: i32,
+    pub player_loaded: bool,
+    pub life: life::Life,
+    motion: movement::PlayerMotion,
 }
 
 impl Default for PlayerContext {
@@ -36,18 +47,34 @@ impl Default for PlayerContext {
         Self {
             position: [0.0; 3],
             rotation: [0.0; 2],
+            spawn: [0.0; 3],
+            grounded: false,
             game_mode: GameMode::Survival,
             interaction_epoch: 0,
+            terrain_epoch: 0,
             loaded: Arc::new(BTreeSet::new()),
-            ready: false,
+            pending_teleport: None,
+            next_teleport: 2,
+            player_loaded: false,
+            life: life::Life::default(),
+            motion: movement::PlayerMotion::default(),
         }
     }
 }
 
 impl PlayerContext {
+    pub fn ready(&self) -> bool {
+        self.player_loaded && self.pending_teleport.is_none() && self.life.alive()
+    }
+
     fn body(&self) -> collision::Aabb {
         let bounds = bindings::player_bounds();
-        collision::Aabb::at(self.position, bounds.width, bounds.height)
+        let height = if self.motion.sneaking() {
+            1.5
+        } else {
+            bounds.height
+        };
+        collision::Aabb::at(self.position, bounds.width, height)
     }
 
     fn has_chunk(&self, pos: BlockPos) -> bool {
@@ -58,7 +85,7 @@ impl PlayerContext {
         let bounds = bindings::player_bounds();
         let eyes = [
             self.position[0],
-            self.position[1] + bounds.eye_height,
+            self.position[1] + self.eye_height(),
             self.position[2],
         ];
         let addition = if self.game_mode == GameMode::Creative {
@@ -66,7 +93,7 @@ impl PlayerContext {
         } else {
             0.0
         };
-        self.ready
+        self.ready()
             && matches!(self.game_mode, GameMode::Survival | GameMode::Creative)
             && self.has_chunk(pos)
             && in_world(pos)
@@ -74,18 +101,22 @@ impl PlayerContext {
     }
 
     fn overlaps(&self, pos: BlockPos) -> bool {
-        if !self.ready || self.game_mode == GameMode::Spectator {
+        if !self.ready() || self.game_mode == GameMode::Spectator {
             return false;
         }
-        let bounds = bindings::player_bounds();
-        let [x, y, z] = self.position;
-        let half = bounds.width / 2.0;
-        x - half < f64::from(pos.x) + 1.0
-            && x + half > f64::from(pos.x)
-            && y < f64::from(pos.y) + 1.0
-            && y + bounds.height > f64::from(pos.y)
-            && z - half < f64::from(pos.z) + 1.0
-            && z + half > f64::from(pos.z)
+        self.body().intersects(collision::Aabb::at(
+            [pos.x as f64 + 0.5, pos.y as f64, pos.z as f64 + 0.5],
+            1.0,
+            1.0,
+        ))
+    }
+
+    fn eye_height(&self) -> f64 {
+        if self.motion.sneaking() {
+            f64::from(1.27f32)
+        } else {
+            bindings::player_bounds().eye_height
+        }
     }
 }
 

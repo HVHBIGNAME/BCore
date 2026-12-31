@@ -23,7 +23,7 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, RwLock};
 
 use crate::chunk_store::{ChunkStore, ChunkStoreError};
-use crate::gameplay::{encode_set_day_time, WorldClock};
+use crate::gameplay::{encode_set_day_time, Difficulty, WorldClock};
 use crate::world_state::{World, DEFAULT_SEED};
 
 const OUTBOX_MAX_BYTES: usize = 8 * 1024 * 1024;
@@ -134,22 +134,33 @@ impl PlayerHandle {
             .clone()
     }
 
-    pub(crate) fn update_view(
-        &self,
-        view: &crate::world::PlayerView,
-        delivered: Option<&BTreeSet<(i32, i32)>>,
-    ) {
+    /// Only the join path sets the spawn. From here on, the tick owns position,
+    /// rotation, health and readiness, and the socket owns terrain subscriptions.
+    pub(crate) fn initialize_view(&self, view: &crate::world::PlayerView) {
         let mut context = self.interaction.lock().expect("player interaction lock");
-        if context.game_mode != view.game_mode || context.ready != view.interaction_ready() {
-            context.interaction_epoch = context.interaction_epoch.wrapping_add(1);
-        }
         context.position = [view.x, view.y, view.z];
+        context.spawn = view.spawn.into();
         context.rotation = [view.yaw, view.pitch];
         context.game_mode = view.game_mode;
-        context.ready = view.interaction_ready();
-        if let Some(delivered) = delivered {
-            context.loaded = Arc::new(delivered.clone());
+        let (pending, next) = view.teleport_state();
+        context.pending_teleport = pending;
+        context.next_teleport = next;
+    }
+
+    pub(crate) fn publish_delivery(&self, epoch: u64, delivered: &BTreeSet<(i32, i32)>) {
+        let chunks = Arc::new(delivered.clone());
+        let mut context = self.interaction.lock().expect("player interaction lock");
+        if context.terrain_epoch == epoch {
+            context.loaded = chunks;
         }
+    }
+
+    pub(crate) fn publish_context(&self, mut next: crate::blocks::PlayerContext) {
+        let mut context = self.interaction.lock().expect("player interaction lock");
+        if next.terrain_epoch == context.terrain_epoch {
+            next.loaded = Arc::clone(&context.loaded);
+        }
+        *context = next;
     }
     /// Ask the owning connection to close after flushing.
     pub fn kick(&self) {
@@ -168,6 +179,7 @@ pub struct ServerState {
     world: World,
     session_id: [u8; 16],
     clock: Mutex<WorldClock>,
+    difficulty: Mutex<Difficulty>,
     view_distance: i32,
     state_directory: Option<PathBuf>,
     players: RwLock<BTreeMap<PlayerId, PlayerHandle>>,
@@ -271,6 +283,7 @@ impl ServerState {
             world,
             session_id: new_session_id(),
             clock: Mutex::new(WorldClock::default()),
+            difficulty: Mutex::new(Difficulty::default()),
             view_distance: crate::world::default_view_distance(),
             state_directory: None,
             players: RwLock::new(BTreeMap::new()),
@@ -307,6 +320,16 @@ impl ServerState {
 
     pub fn clock_snapshot(&self) -> WorldClock {
         *self.clock.lock().expect("world clock lock")
+    }
+
+    pub fn difficulty(&self) -> Difficulty {
+        *self.difficulty.lock().expect("world difficulty lock")
+    }
+
+    pub fn set_difficulty(&self, difficulty: Difficulty) {
+        let mut current = self.difficulty.lock().expect("world difficulty lock");
+        *current = difficulty;
+        self.broadcast(&current.packet());
     }
 
     /// Queue the snapshot while holding the clock lock so a tick/time command

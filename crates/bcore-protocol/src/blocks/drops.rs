@@ -2,7 +2,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-    bindings,
     collision::{self, Aabb},
     inventory::Inventory,
     packets::{self, SimpleStack},
@@ -145,7 +144,7 @@ impl Drop {
         // BTreeMap player order is the tie-break for simultaneous pickup.
         for (player, ctx) in players {
             if !self.viewers.contains(&player.id)
-                || !ctx.ready
+                || !ctx.ready()
                 || ctx.game_mode == GameMode::Spectator
                 || !ctx
                     .body()
@@ -197,10 +196,10 @@ impl Drops {
         let [x, y, z] = context.position;
         let pos = BlockPos::new(
             x.floor() as i32,
-            (y + bindings::player_bounds().eye_height - 0.3).floor() as i32,
+            (y + context.eye_height() - 0.3).floor() as i32,
             z.floor() as i32,
         );
-        context.ready
+        context.ready()
             && context.game_mode != GameMode::Spectator
             && self.has_room()
             && super::in_world(pos)
@@ -219,7 +218,7 @@ impl Drops {
         self.0.push(Drop::new(
             Position {
                 x,
-                y: y + bindings::player_bounds().eye_height - 0.3,
+                y: y + context.eye_height() - 0.3,
                 z,
             },
             motion,
@@ -240,6 +239,19 @@ impl Drops {
             SimpleStack { item, count: 1 },
             10,
         ));
+    }
+
+    pub fn on_death(&mut self, [x, y, z]: [f64; 3], stack: SimpleStack) -> bool {
+        if !self.has_room() {
+            return false;
+        }
+        let mut item = Drop::new(Position { x, y: y + 1.3, z }, [0., 0.2, 0.], stack, 40);
+        // Local scatter uses the runtime entity ID. No generation RNG is consumed.
+        let direction = f64::from(item.entity.id) * 2.399963229728653;
+        item.motion[0] = 0.18 * direction.cos();
+        item.motion[2] = 0.18 * direction.sin();
+        self.0.push(item);
+        true
     }
 
     pub fn tick(
@@ -311,6 +323,39 @@ mod tests {
             let (_, mapped) = translate_outbound_play_packet_26_2_to_26_3(pid, &body).unwrap();
             assert_eq!(mapped, sample(ProtocolVersion::V26_3, name));
         }
+    }
+
+    #[test]
+    fn death_at_entity_limit_keeps_every_unpublished_stack_including_the_cursor() {
+        use packets::{Click, ClickKind};
+        let mut drops = Drops::default();
+        for _ in 1..DROP_LIMIT {
+            drops.mined(BlockPos::new(1, 65, 1), 1);
+        }
+        let mut inv = Inventory::default();
+        for (slot, count) in [(0, 3), (1, 7), (40, 9)] {
+            inv.set(slot, Some(SimpleStack { item: 1, count }));
+        }
+        inv.click(
+            Click {
+                window: 0,
+                state: 1,
+                slot: 36,
+                button: 0,
+                kind: ClickKind::Pickup,
+            },
+            GameMode::Survival,
+            false,
+        );
+        assert_eq!(inv.get(0), None);
+        inv.drop_on_death(|stack| drops.on_death([1., 65., 1.], stack));
+        assert_eq!(drops.0.len(), DROP_LIMIT);
+        assert_eq!(drops.0.last().unwrap().stack.count, 7);
+        assert_eq!(inv.clear(None, 0), 12);
+        assert_eq!(inv.get(40).unwrap().count, 9);
+        inv.close();
+        assert_eq!(inv.get(40).unwrap().count, 12);
+        assert_eq!(inv.clear(None, 0), 12);
     }
 
     #[test]

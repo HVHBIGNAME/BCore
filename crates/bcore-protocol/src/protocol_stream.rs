@@ -4,20 +4,26 @@ use std::io::{self, Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
 
-use bcore_core::varint::{decode_varint, VarIntError};
+use bcore_core::varint::decode_varint;
 
-use crate::packet::write_packet;
+use crate::blocks::{packets, GameAction};
+use crate::packet::{read_varint, write_packet, PacketError};
+use crate::protocol::{Packet, ProtocolVersion};
 use crate::protocol_26_3::{
-    translate_inbound_play_packet_26_3_to_26_2, translate_outbound_play_packet_26_2_to_26_3,
+    decode_accept_teleportation, translate_inbound_play_packet_26_3_to_26_2,
+    translate_outbound_play_packet_26_2_to_26_3,
 };
+use crate::world::Movement;
 
 /// Minimal socket operations used by the shared join/play loop.
 pub trait GameStream: Read + Write {
+    const VERSION: ProtocolVersion;
     fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()>;
     fn set_write_timeout(&self, timeout: Option<Duration>) -> io::Result<()>;
 }
 
 impl GameStream for TcpStream {
+    const VERSION: ProtocolVersion = ProtocolVersion::V26_2;
     fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
         TcpStream::set_read_timeout(self, timeout)
     }
@@ -27,99 +33,91 @@ impl GameStream for TcpStream {
     }
 }
 
-/// A TcpStream that presents protocol 26.2 frames to shared gameplay code while
-/// reading/writing protocol 777 frames on the wire.
+pub(crate) enum PlayInput {
+    Action(GameAction),
+    Common(i32, Vec<u8>),
+    Unsupported,
+}
+
+/// Decode after the incremental frame reader. An action with version-specific
+/// semantics must reach the tick without passing through a lossy legacy frame.
+pub(crate) fn decode_input(
+    version: ProtocolVersion,
+    id: i32,
+    payload: Vec<u8>,
+) -> Result<PlayInput, PacketError> {
+    if id == Packet::PlayPlayerAction.id(version) {
+        return Ok(PlayInput::Action(
+            packets::player_action(&payload, version)?.into(),
+        ));
+    }
+    if id == Packet::PlayAcceptTeleportation.id(version) {
+        let confirm = match version {
+            ProtocolVersion::V26_2 => {
+                let mut bytes = payload.as_slice();
+                let id = read_varint(&mut bytes)?;
+                if !bytes.is_empty() {
+                    return Err(PacketError::Malformed("trailing teleport confirmation"));
+                }
+                GameAction::Confirm(id, None)
+            }
+            ProtocolVersion::V26_3 => {
+                let accepted = decode_accept_teleportation(&payload)?;
+                GameAction::Confirm(
+                    accepted.teleport_id,
+                    Some(Movement {
+                        position: Some([accepted.x, accepted.y, accepted.z]),
+                        rotation: Some([accepted.yaw, accepted.pitch]),
+                        flags: 0,
+                    }),
+                )
+            }
+        };
+        return Ok(PlayInput::Action(confirm));
+    }
+    let (id, data) = match version {
+        ProtocolVersion::V26_2 => (id, payload),
+        ProtocolVersion::V26_3 => match translate_inbound_play_packet_26_3_to_26_2(id, &payload) {
+            Some(pair) => pair,
+            None => return Ok(PlayInput::Unsupported),
+        },
+    };
+    if id == crate::world::SB_PLAYER_LOADED {
+        if !data.is_empty() {
+            return Err(PacketError::Malformed(
+                "player-loaded payload must be empty",
+            ));
+        }
+        return Ok(PlayInput::Action(GameAction::Loaded));
+    }
+    if let Some(movement) = Movement::decode(id, &data)? {
+        return Ok(PlayInput::Action(GameAction::Move(movement)));
+    }
+    if let Some(packet) = packets::parse(id, &data)? {
+        return Ok(PlayInput::Action(packet.into()));
+    }
+    Ok(PlayInput::Common(id, data))
+}
+
+/// Read wire bytes directly into the shared incremental frame reader. Only
+/// outbound writes contain batches of complete, internally encoded 776 frames.
 pub struct Stream26_3<'a> {
     inner: &'a mut TcpStream,
-    pending: Vec<u8>,
-    output: Vec<u8>,
-    output_at: usize,
 }
 
 impl<'a> Stream26_3<'a> {
     pub fn new(inner: &'a mut TcpStream) -> Self {
-        Self {
-            inner,
-            pending: Vec::new(),
-            output: Vec::new(),
-            output_at: 0,
-        }
+        Self { inner }
     }
 
     fn invalid(message: &'static str) -> io::Error {
         io::Error::new(io::ErrorKind::InvalidData, message)
     }
-
-    fn drain_pending_frames(&mut self) -> io::Result<()> {
-        let mut consumed = 0usize;
-        let mut frames = Vec::new();
-        loop {
-            let pending = &self.pending[consumed..];
-            let (length, prefix) = match decode_varint(pending) {
-                Ok(value) => value,
-                Err(VarIntError::Eof) => break,
-                Err(_) => return Err(Self::invalid("invalid inbound frame length")),
-            };
-            if !(1..=8 * 1024 * 1024).contains(&length) {
-                return Err(Self::invalid("inbound frame length out of range"));
-            }
-            let end = prefix + length as usize;
-            if pending.len() < end {
-                break;
-            }
-            let body = &pending[prefix..end];
-            let (id, used) =
-                decode_varint(body).map_err(|_| Self::invalid("invalid inbound packet id"))?;
-            let payload = &body[used..];
-            if let Some((old_id, old_payload)) =
-                translate_inbound_play_packet_26_3_to_26_2(id, payload)
-            {
-                let mut frame = Vec::new();
-                write_packet(&mut frame, old_id, &old_payload);
-                frames.extend_from_slice(&frame);
-            } else {
-                let mut frame = Vec::new();
-                write_packet(&mut frame, 0x7f, &[]);
-                frames.extend_from_slice(&frame);
-            }
-            consumed += end;
-        }
-        if consumed != 0 {
-            self.pending.drain(..consumed);
-            if self.output_at == self.output.len() {
-                self.output.clear();
-                self.output_at = 0;
-            }
-            self.output.extend_from_slice(&frames);
-        }
-        Ok(())
-    }
 }
 
 impl Read for Stream26_3<'_> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        loop {
-            if self.output_at < self.output.len() {
-                let count = (self.output.len() - self.output_at).min(buf.len());
-                buf[..count].copy_from_slice(&self.output[self.output_at..self.output_at + count]);
-                self.output_at += count;
-                if self.output_at == self.output.len() {
-                    self.output.clear();
-                    self.output_at = 0;
-                }
-                return Ok(count);
-            }
-            self.drain_pending_frames()?;
-            if self.output_at < self.output.len() {
-                continue;
-            }
-            let mut temp = [0u8; 16 * 1024];
-            match self.inner.read(&mut temp) {
-                Ok(0) => return Ok(0),
-                Ok(read) => self.pending.extend_from_slice(&temp[..read]),
-                Err(error) => return Err(error),
-            }
-        }
+        self.inner.read(buf)
     }
 }
 
@@ -160,6 +158,7 @@ impl Write for Stream26_3<'_> {
 }
 
 impl GameStream for Stream26_3<'_> {
+    const VERSION: ProtocolVersion = ProtocolVersion::V26_3;
     fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
         self.inner.set_read_timeout(timeout)
     }

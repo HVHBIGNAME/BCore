@@ -82,6 +82,7 @@ impl MiningRule {
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Mining {
     pub(super) position: BlockPos,
+    pub(super) face: u8,
     interaction_epoch: u64,
     state: u32,
     held: Option<u32>,
@@ -99,7 +100,7 @@ fn progress(
     let [x, y, z] = context.position;
     let eye = BlockPos::new(
         x.floor() as i32,
-        (y + bindings::player_bounds().eye_height).floor() as i32,
+        (y + context.eye_height()).floor() as i32,
         z.floor() as i32,
     );
     let version = updates.version();
@@ -170,6 +171,14 @@ impl BlockOwner {
                 work.overlay(server, id, stage);
                 work.stage = stage;
             }
+            let elapsed = now - work.started;
+            if elapsed > 0 && updates.version() == crate::chunk_store::ChunkStoreVersion::V26_3 {
+                server.send_to_chunk(
+                    work.position.chunk(),
+                    None,
+                    &packets::mining_event(work.position, work.face, elapsed % 4 == 0),
+                );
+            }
             true
         });
     }
@@ -179,9 +188,10 @@ impl BlockOwner {
         server: &ServerState,
         updates: &mut WorldUpdates<'_>,
         player: &PlayerHandle,
-        ctx: &PlayerContext,
+        ctx: &mut PlayerContext,
         action: u8,
         pos: BlockPos,
+        face: u8,
     ) -> Result<(), WorldError> {
         let pending = self.mining.get(&player.id).copied();
         self.cancel_mining(server, player.id);
@@ -204,6 +214,7 @@ impl BlockOwner {
                         player.id,
                         Mining {
                             position: pos,
+                            face,
                             interaction_epoch: ctx.interaction_epoch,
                             state,
                             held,
@@ -236,6 +247,7 @@ impl BlockOwner {
         if let Some(edit) = updates.edit_block(pos, state, bcore_registry::block_state::AIR)? {
             self.publish(server, player.id, &edit)?;
             if let Some(item) = rule.drop {
+                ctx.life.exhaust(0.005);
                 self.drops.mined(pos, item);
             }
         }

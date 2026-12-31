@@ -507,9 +507,12 @@ fn debug_gamemode_switch_advertises_and_enforces_operator_permissions() {
     assert_eq!(event.data[4], 24, "guest permission level 0");
     guest.clear();
     send(&mut guest.stream, 0x05, &[1]);
+    guest.send_command("gamemode creative");
+    guest.send_command("tp 1 2 3");
     guest.send_command("seed");
     assert!(guest.wait_for_chat("846692123413862008"));
     assert!(guest.first(CB_GAME_STATE_CHANGE).is_none());
+    assert!(guest.first(CB_POSITION).is_none());
 }
 
 #[test]
@@ -724,7 +727,7 @@ fn me_and_say_broadcast_as_profileless_chat() {
 
 #[test]
 fn gamemode_teleport_spawn_and_time_change_state() {
-    let server = start_server();
+    let server = start_server_with_ops(&["AlphaProbe"]);
     let addr = server.addr;
     let mut alpha = Client::join(addr, "AlphaProbe", 0xA1);
     alpha.wait_for_join_notice("Welcome to BCore, AlphaProbe!", Duration::from_millis(800));

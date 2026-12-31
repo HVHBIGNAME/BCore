@@ -411,6 +411,7 @@ packets! {
     PlaySetEquipment => (Play, Clientbound, "minecraft:set_equipment"),
     PlayEntityEvent => (Play, Clientbound, "minecraft:entity_event"),
     PlayLightUpdate => (Play, Clientbound, "minecraft:light_update"),
+    PlayLevelEvent => (Play, Clientbound, "minecraft:level_event"),
     PlayLevelParticles => (Play, Clientbound, "minecraft:level_particles"),
     PlayTakeItemEntity => (Play, Clientbound, "minecraft:take_item_entity"),
     PlayContainerSetSlot => (Play, Clientbound, "minecraft:container_set_slot"),

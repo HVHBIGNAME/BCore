@@ -157,6 +157,45 @@ impl Inventory {
         }
     }
 
+    /// Walk the cursor and every slot exactly once. A stack that cannot be
+    /// published at the entity cap stays with the player through respawn.
+    pub fn drop_on_death(&mut self, mut spawn: impl FnMut(SimpleStack) -> bool) {
+        for slot in self.slots.iter_mut().chain([&mut self.cursor]) {
+            if slot.is_some_and(&mut spawn) {
+                *slot = None;
+            }
+        }
+        self.selected = 0;
+        self.advance();
+    }
+
+    pub fn clear(&mut self, filter: Option<u32>, limit: u32) -> u32 {
+        let mut removed = 0;
+        for slot in self.slots.iter_mut().chain([&mut self.cursor]) {
+            let Some(stack) = slot else { continue };
+            if filter.is_some_and(|id| stack.item != id) {
+                continue;
+            }
+            if limit == 0 {
+                removed += u32::from(stack.count);
+                continue;
+            }
+            let count = (limit - removed).min(u32::from(stack.count));
+            stack.count -= count as u8;
+            removed += count;
+            if stack.count == 0 {
+                *slot = None;
+            }
+            if removed == limit {
+                break;
+            }
+        }
+        if limit > 0 && removed > 0 {
+            self.advance();
+        }
+        removed
+    }
+
     fn pickup(&mut self, i: usize, right: bool) {
         let slot = &mut self.slots[i];
         match (*slot, self.cursor) {

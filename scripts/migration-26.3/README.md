@@ -53,6 +53,10 @@ update. Each release also has its own `landings` array: the probe invokes `fallO
 and records the distance, multiplier and calculated damage passed through the player.
 An empty result means that the block did not request damage. The 26.3 array adds
 the shelf mushroom and straw bed.
+The packet table includes every `ServerboundPlayerActionPacket.Action` and all
+six `use_item_on` directions. `CHANGE_DESTROY_DIRECTION` was inserted after
+`START_DESTROY_BLOCK` in 26.3, shifting all seven later actions. Air supply and
+environmental damage events also have separate wire samples for both releases.
 The food list includes only stackable foods with no remainder, cooldown or extra
 consume effect. This probe does not exercise armour, combat cooldowns or networking.
 

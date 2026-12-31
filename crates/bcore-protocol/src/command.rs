@@ -5,17 +5,18 @@
 //! packets to send and the state changes to apply; it performs no I/O and needs
 //! no socket, so every command is unit-testable without a client.
 //!
-//! Commands implemented: `/help`, `/list`, `/me`, `/say`, `/spawn`, `/gamemode`,
-//! `/tp`, `/seed`, `/time set`, `/kick`, `/stop`. The advertised tree in
-//! [`crate::commands::bcore_command_tree`] matches this set exactly.
+//! Player commands are applied and acknowledged by the tick owner. The console
+//! uses the same parser and receives plain text for local responses.
 
 use crate::chat::{
-    encode_profileless_chat, encode_system_chat, encode_system_message, CHAT_TYPE_EMOTE_COMMAND,
-    CHAT_TYPE_SAY_COMMAND,
+    encode_profileless_chat, encode_system_chat, CHAT_TYPE_EMOTE_COMMAND, CHAT_TYPE_SAY_COMMAND,
 };
 use crate::chunk_store::ChunkStoreVersion;
-use crate::gameplay::{GameMode, TIME_DAY, TIME_MIDNIGHT, TIME_NIGHT, TIME_NOON};
+use crate::gameplay::{TIME_DAY, TIME_MIDNIGHT, TIME_NIGHT, TIME_NOON};
 use crate::nbt::Component;
+
+mod player;
+pub use player::{PlayerCommand, XpChange, XpUnit};
 
 /// Vanilla's colour for command errors.
 const ERROR_COLOR: &str = "red";
@@ -39,21 +40,36 @@ pub struct OutboundPacket {
     pub destination: Destination,
     /// Fully framed packet bytes (length prefix + id + payload).
     pub bytes: Vec<u8>,
+    pub(crate) console_text: Option<String>,
+}
+
+impl OutboundPacket {
+    fn sender(component: Component) -> Self {
+        Self {
+            destination: Destination::Sender,
+            bytes: encode_system_chat(&component, false),
+            console_text: Some(component.text),
+        }
+    }
 }
 
 /// A state change the play loop must apply after running a command.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
-    /// Switch the sender's gamemode (abilities + `game_state_change`).
-    SetGameMode(GameMode),
-    /// Teleport the sender to these coordinates.
-    Teleport { x: f64, y: f64, z: f64 },
     /// Set the world's day time and tell everyone.
     SetDayTime(i64),
+    Difficulty(Option<crate::gameplay::Difficulty>),
+    Player {
+        name: String,
+        command: PlayerCommand,
+    },
     /// Disconnect the named player.
     Kick(String),
     /// Promote (`op = true`) or demote (`op = false`) a player to/from operator.
-    SetOp { name: String, op: bool },
+    SetOp {
+        name: String,
+        op: bool,
+    },
     /// Stop the whole server.
     Stop,
 }
@@ -66,12 +82,9 @@ pub struct CommandOutcome {
 }
 
 impl CommandOutcome {
-    fn to_sender(bytes: Vec<u8>) -> Self {
+    fn to_sender(component: Component) -> Self {
         Self {
-            packets: vec![OutboundPacket {
-                destination: Destination::Sender,
-                bytes,
-            }],
+            packets: vec![OutboundPacket::sender(component)],
             effects: Vec::new(),
         }
     }
@@ -81,6 +94,7 @@ impl CommandOutcome {
             packets: vec![OutboundPacket {
                 destination: Destination::Everyone,
                 bytes,
+                console_text: None,
             }],
             effects: Vec::new(),
         }
@@ -93,18 +107,12 @@ impl CommandOutcome {
 
     /// An error reply in vanilla's red.
     fn error(message: &str) -> Self {
-        Self::to_sender(encode_system_chat(
-            &Component::colored(message, ERROR_COLOR),
-            false,
-        ))
+        Self::to_sender(Component::colored(message, ERROR_COLOR))
     }
 
     /// An informational reply in yellow.
     fn info(message: &str) -> Self {
-        Self::to_sender(encode_system_chat(
-            &Component::colored(message, INFO_COLOR),
-            false,
-        ))
+        Self::to_sender(Component::colored(message, INFO_COLOR))
     }
 }
 
@@ -119,8 +127,8 @@ pub struct CommandContext<'a> {
     pub max_players: usize,
     /// The world seed reported by `/seed`.
     pub seed: i64,
-    /// The spawn position `/spawn` teleports to.
-    pub spawn: (f64, f64, f64),
+    /// A console command cannot use a player as its implicit target.
+    pub is_console: bool,
     /// Whether the sender is a server operator (can use `/op`, `/stop`, ...).
     pub is_op: bool,
 }
@@ -132,8 +140,15 @@ pub const HELP_LINES: &[&str] = &[
     "/me <действие> — эмоция для всех",
     "/say <сообщение> — сообщение от сервера",
     "/spawn — телепорт на точку появления",
-    "/gamemode <режим> — сменить режим игры",
-    "/tp <цель|x y z> — телепорт",
+    "/gamemode <режим> [игрок] — сменить режим игры",
+    "/tp [игрок] <x> <y> <z> — телепорт",
+    "/data get entity <игрок> [поле] — прочитать состояние игрока",
+    "/give <игрок> <предмет> [число] — выдать предмет",
+    "/clear [игрок] [предмет] [число] — очистить инвентарь",
+    "/kill [игрок] — убить игрока",
+    "/effect <give|clear> [игрок] [эффект] — изменить эффекты",
+    "/xp <add|set|query> <игрок> [число] [levels|points] — опыт",
+    "/difficulty [peaceful|easy|normal|hard] — сложность мира",
     "/seed — показать зерно мира",
     "/time set <время> — установить время",
     "/weather <clear|rain|thunder> — погода",
@@ -164,14 +179,13 @@ pub fn execute(command: &str, ctx: &CommandContext<'_>) -> CommandOutcome {
         None => (trimmed, ""),
     };
 
-    match name.to_ascii_lowercase().as_str() {
+    let name = name.to_ascii_lowercase();
+    match name.as_str() {
         "help" | "?" => help(rest),
         "list" => list(ctx),
         "me" => me(rest, ctx),
         "say" => say(rest, ctx),
-        "spawn" => spawn(ctx),
-        "gamemode" | "gm" => gamemode(rest),
-        "tp" | "teleport" => teleport(rest),
+        "spawn" => player::parse(&name, rest, ctx),
         "seed" => seed(ctx),
         "time" => time(rest),
         "kick" => require_op(ctx).unwrap_or_else(|| kick(rest, ctx)),
@@ -187,11 +201,14 @@ pub fn execute(command: &str, ctx: &CommandContext<'_>) -> CommandOutcome {
         )),
         "weather" => weather(rest),
         "scoreboard" => scoreboard(rest),
-        "save-all" | "save-on" | "save-off" | "defaultgamemode" | "difficulty" | "spawnpoint"
-        | "setworldspawn" | "give" | "clear" | "kill" | "effect" | "xp" | "experience"
-        | "playsound" | "summon" | "locate" => CommandOutcome::info(
-            "Команда принята; действие будет применено серверным игровым циклом",
-        ),
+        "difficulty" | "give" | "clear" | "kill" | "effect" | "xp" | "experience" | "gamemode"
+        | "gm" | "tp" | "teleport" | "data" => {
+            require_op(ctx).unwrap_or_else(|| player::parse(&name, rest, ctx))
+        }
+        "save-all" | "save-on" | "save-off" | "defaultgamemode" | "spawnpoint"
+        | "setworldspawn" | "playsound" | "summon" | "locate" => {
+            CommandOutcome::error("Эта команда пока не поддерживается")
+        }
         "op" => require_op(ctx).unwrap_or_else(|| op(rest, ctx)),
         "deop" => require_op(ctx).unwrap_or_else(|| deop(rest, ctx)),
         "stop" => require_op(ctx).unwrap_or_else(stop),
@@ -202,21 +219,12 @@ pub fn execute(command: &str, ctx: &CommandContext<'_>) -> CommandOutcome {
 fn help(argument: &str) -> CommandOutcome {
     if argument.is_empty() {
         let mut packets = Vec::with_capacity(HELP_LINES.len() + 1);
-        packets.push(OutboundPacket {
-            destination: Destination::Sender,
-            bytes: encode_system_chat(
-                &Component::colored(
-                    format!("BCore commands ({}):", HELP_LINES.len()),
-                    INFO_COLOR,
-                ),
-                false,
-            ),
-        });
+        packets.push(OutboundPacket::sender(Component::colored(
+            format!("BCore commands ({}):", HELP_LINES.len()),
+            INFO_COLOR,
+        )));
         for line in HELP_LINES {
-            packets.push(OutboundPacket {
-                destination: Destination::Sender,
-                bytes: encode_system_message(line),
-            });
+            packets.push(OutboundPacket::sender(Component::text(*line)));
         }
         return CommandOutcome {
             packets,
@@ -229,7 +237,7 @@ fn help(argument: &str) -> CommandOutcome {
         .iter()
         .find(|line| line[1..].starts_with(&wanted))
     {
-        Some(line) => CommandOutcome::to_sender(encode_system_message(line)),
+        Some(line) => CommandOutcome::to_sender(Component::text(*line)),
         None => CommandOutcome::error(&format!("Неизвестная команда: /{wanted}")),
     }
 }
@@ -265,43 +273,6 @@ fn say(message: &str, ctx: &CommandContext<'_>) -> CommandOutcome {
         CHAT_TYPE_SAY_COMMAND,
         ctx.sender_name,
     ))
-}
-
-fn spawn(ctx: &CommandContext<'_>) -> CommandOutcome {
-    let (x, y, z) = ctx.spawn;
-    CommandOutcome::info(&format!("Teleported to spawn ({x}, {y}, {z})"))
-        .with_effect(Effect::Teleport { x, y, z })
-}
-
-fn gamemode(argument: &str) -> CommandOutcome {
-    if argument.is_empty() {
-        return CommandOutcome::error("Usage: /gamemode <survival|creative|adventure|spectator>");
-    }
-    match GameMode::parse(argument) {
-        Some(mode) => CommandOutcome::info(&format!("Set own game mode to {}", mode.name()))
-            .with_effect(Effect::SetGameMode(mode)),
-        None => CommandOutcome::error(&format!("Неизвестный режим игры: {argument}")),
-    }
-}
-
-fn teleport(argument: &str) -> CommandOutcome {
-    let parts: Vec<&str> = argument.split_whitespace().collect();
-    if parts.len() != 3 {
-        return CommandOutcome::error("Usage: /tp <x> <y> <z>");
-    }
-    let mut coords = [0.0f64; 3];
-    for (slot, text) in coords.iter_mut().zip(&parts) {
-        match text.parse::<f64>() {
-            Ok(value) if value.is_finite() => *slot = value,
-            _ => return CommandOutcome::error(&format!("Invalid coordinate: {text}")),
-        }
-    }
-    let [x, y, z] = coords;
-    CommandOutcome::info(&format!("Teleported to {x}, {y}, {z}")).with_effect(Effect::Teleport {
-        x,
-        y,
-        z,
-    })
 }
 
 fn seed(ctx: &CommandContext<'_>) -> CommandOutcome {
@@ -371,7 +342,7 @@ fn private_message(argument: &str, ctx: &CommandContext<'_>) -> CommandOutcome {
         return CommandOutcome::error("Использование: /msg <игрок> <сообщение>");
     }
     if ctx.online.iter().any(|n| n.eq_ignore_ascii_case(target)) {
-        CommandOutcome::to_sender(encode_system_message(&format!("Вы → {target}: {message}")))
+        CommandOutcome::to_sender(Component::text(format!("Вы → {target}: {message}")))
     } else {
         CommandOutcome::error("Игрок не найден")
     }
@@ -456,6 +427,7 @@ fn stop() -> CommandOutcome {
 mod tests {
     use super::*;
     use crate::chat::{CB_PROFILELESS_CHAT, CB_SYSTEM_CHAT};
+    use crate::gameplay::GameMode;
     use bcore_core::varint::decode_varint;
 
     const ONLINE: [&str; 2] = ["AlphaProbe", "BetaProbe"];
@@ -467,7 +439,7 @@ mod tests {
             online,
             max_players: 20,
             seed: 1027236290406173232,
-            spawn: (10.5, -60.0, -3.5),
+            is_console: false,
             is_op: true,
         }
     }
@@ -624,18 +596,89 @@ mod tests {
     }
 
     #[test]
-    fn spawn_teleports_to_the_context_spawn() {
+    fn spawn_resolves_the_callers_live_spawn_on_the_tick() {
         let online = online();
-        let outcome = execute("spawn", &ctx(&online));
-        assert_eq!(
-            outcome.effects,
-            vec![Effect::Teleport {
-                x: 10.5,
-                y: -60.0,
-                z: -3.5
-            }]
-        );
-        assert!(chat_text(&outcome.packets[0].bytes).contains("spawn"));
+        let mut context = ctx(&online);
+        context.is_op = false;
+        let outcome = execute("spawn", &context);
+        assert_eq!(outcome.effects, vec![own(PlayerCommand::Spawn)]);
+        assert!(outcome.packets.is_empty());
+        assert!(execute("spawn BetaProbe", &context).effects.is_empty());
+    }
+
+    fn own(command: PlayerCommand) -> Effect {
+        Effect::Player {
+            name: ONLINE[0].into(),
+            command,
+        }
+    }
+
+    #[test]
+    fn player_commands_resolve_explicit_targets_and_fail_closed() {
+        let online = online();
+        let mut context = ctx(&online);
+        let actions = [
+            "gamemode creative",
+            "tp 100 69 -100",
+            "kill",
+            "effect clear",
+            "xp set @s 20 levels",
+            "experience query AlphaProbe points",
+            "clear",
+            "give @s bread",
+            "difficulty hard",
+            "data get entity @s",
+        ];
+        for command in actions {
+            let result = execute(command, &context);
+            assert!(
+                result.packets.is_empty() && result.effects.len() == 1,
+                "{command}"
+            );
+        }
+        for command in [
+            "effect give @s hunger 0",
+            "effect give @s regen",
+            "effect give @s hunger 1 256",
+            "xp set @s -1",
+            "xp add @s 1000001",
+            "clear @s stone -2",
+            "give @s bread 0",
+            "give @a bread",
+            "kill unknown",
+            "data get entity @s Other",
+            "tp 30000001 0 0",
+        ] {
+            assert!(execute(command, &context).effects.is_empty(), "{command}");
+        }
+        context.is_op = false;
+        for command in actions {
+            let result = execute(command, &context);
+            assert!(result.effects.is_empty());
+            assert!(chat_text(&result.packets[0].bytes).contains("нет прав"));
+        }
+        context.is_op = true;
+        context.is_console = true;
+        assert!(execute("kill", &context).effects.is_empty());
+        assert!(execute("give @s bread", &context).effects.is_empty());
+        for (command, expected) in [
+            (
+                "gamemode creative alphaprobe",
+                PlayerCommand::Mode(GameMode::Creative),
+            ),
+            ("tp AlphaProbe 1 2 3", PlayerCommand::Teleport([1., 2., 3.])),
+            (
+                "effect give AlphaProbe minecraft:hunger 1 2 true",
+                PlayerCommand::GiveEffect {
+                    status: crate::blocks::Status::Hunger,
+                    ticks: 20,
+                    amplifier: 2,
+                    visible: false,
+                },
+            ),
+        ] {
+            assert_eq!(execute(command, &context).effects, vec![own(expected)]);
+        }
     }
 
     #[test]
@@ -653,7 +696,7 @@ mod tests {
             let outcome = execute(&format!("gamemode {argument}"), &ctx(&online));
             assert_eq!(
                 outcome.effects,
-                vec![Effect::SetGameMode(want)],
+                vec![own(PlayerCommand::Mode(want))],
                 "/gamemode {argument}"
             );
         }
@@ -661,7 +704,7 @@ mod tests {
         let outcome = execute("gm creative", &ctx(&online));
         assert_eq!(
             outcome.effects,
-            vec![Effect::SetGameMode(GameMode::Creative)]
+            vec![own(PlayerCommand::Mode(GameMode::Creative))]
         );
     }
 
@@ -682,21 +725,13 @@ mod tests {
         let outcome = execute("tp 100.5 -60 -3.25", &ctx(&online));
         assert_eq!(
             outcome.effects,
-            vec![Effect::Teleport {
-                x: 100.5,
-                y: -60.0,
-                z: -3.25
-            }]
+            vec![own(PlayerCommand::Teleport([100.5, -60., -3.25]))]
         );
         // `teleport` is accepted as an alias.
         let outcome = execute("teleport 1 2 3", &ctx(&online));
         assert_eq!(
             outcome.effects,
-            vec![Effect::Teleport {
-                x: 1.0,
-                y: 2.0,
-                z: 3.0
-            }]
+            vec![own(PlayerCommand::Teleport([1., 2., 3.]))]
         );
     }
 

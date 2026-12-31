@@ -18,6 +18,7 @@ use sha2::Digest;
 
 use bcore_core::varint::encode_varint;
 
+use crate::blocks::{GameAction, PendingActions};
 use crate::chat::{
     encode_player_chat, encode_profileless_chat, encode_system_chat, encode_system_message,
     parse_chat_input, parse_gamemode, ChatInput, CHAT_TYPE_SAY_COMMAND, SB_CHANGE_GAMEMODE,
@@ -25,14 +26,14 @@ use crate::chat::{
 use crate::command::{self, CommandContext, Destination, Effect};
 use crate::commands::{bcore_command_tree, CB_DECLARE_COMMANDS};
 use crate::gameplay::{
-    encode_abilities_for, encode_full_health, encode_gamemode_switch, encode_player_info_add,
-    encode_player_info_remove, GameMode, CB_ABILITIES, CB_UPDATE_HEALTH, CB_UPDATE_TIME,
+    encode_abilities_for, encode_full_health, encode_player_info_add, encode_player_info_remove,
+    GameMode, CB_ABILITIES, CB_UPDATE_HEALTH, CB_UPDATE_TIME,
 };
 use crate::nbt::Component;
 use crate::packet::{
     read_frame, read_string, read_varint, write_packet, write_string, PacketError,
 };
-use crate::protocol_stream::GameStream;
+use crate::protocol_stream::{decode_input, GameStream, PlayInput};
 use crate::shared::{PlayerHandle, SharedServer};
 use crate::world::{
     PlayerView, CB_CHUNK_BATCH_FINISHED, CB_CHUNK_BATCH_START, CB_MAP_CHUNK, CB_PING_RESPONSE,
@@ -60,7 +61,7 @@ const CONFIG_FINISH_ID: i32 = 0x03;
 const PLAY_POSITION_ID: i32 = 0x48;
 const PLAY_PLAYER_INFO_ID: i32 = 0x46;
 const PLAY_KEEP_ALIVE_ID: i32 = 0x2c;
-const PLAY_TELEPORT_CONFIRM_ID: i32 = 0x00;
+const PLAY_DIFFICULTY_ID: i32 = 0x0a;
 /// Clientbound `kick_disconnect`: present in the capture, never replayed.
 const PLAY_KICK_DISCONNECT_ID: i32 = 0x20;
 /// Captured recipe declarations are omitted after template-item decode failures.
@@ -224,6 +225,7 @@ pub(crate) fn send_join_state<S: GameStream>(
     handle: &PlayerHandle,
 ) -> Result<(), PacketError> {
     let mut out = Vec::new();
+    out.extend_from_slice(&server.difficulty().packet());
     out.extend_from_slice(&encode_abilities_for(view.game_mode));
     out.extend_from_slice(&crate::gameplay::encode_permission_level(
         PLAY_LOGIN_ENTITY_ID,
@@ -231,13 +233,12 @@ pub(crate) fn send_join_state<S: GameStream>(
     ));
     out.extend_from_slice(&bcore_command_tree().encode());
     out.extend_from_slice(&encode_full_health());
-    // Tab list: every online player. The joiner gets its own gamemode; the
-    // others are tracked as survival until gamemode changes are persisted.
+    // Include the current mode of every player already on the server.
     for player in server.players() {
         let mode = if player.id == handle.id {
             view.game_mode
         } else {
-            GameMode::Survival
+            player.context().game_mode
         };
         out.extend_from_slice(&encode_player_info_add(&player.uuid, &player.name, mode, 0));
     }
@@ -328,6 +329,7 @@ fn skip_play_capture(id: i32) -> bool {
             | CB_UPDATE_TIME
             | CB_ABILITIES
             | PLAY_LOGIN_ID
+            | PLAY_DIFFICULTY_ID
             | PLAY_KICK_DISCONNECT_ID
     )
 }
@@ -426,11 +428,11 @@ pub(crate) fn stream_initial_chunks<S: GameStream>(
         .map_err(|error| PacketError::Io(std::io::Error::other(error)))?;
     if (y - view.y).abs() > 0.5 || (x - view.x).abs() > 0.5 || (z - view.z).abs() > 0.5 {
         let frame = view.teleport(x, y, z);
-        handle.update_view(view, Some(view.delivery_chunks()));
         stream.write_all(&frame)?;
         view.spawn = (x, y, z);
     }
 
+    handle.initialize_view(view);
     // Stream the remaining view through subsequent bounded batches.
     requests.update(view.generation_chunks());
     let sent = stream_world_chunks(stream, view, server, handle, 4)?;
@@ -461,7 +463,7 @@ fn stream_world_chunks<S: GameStream>(
         }
     }
     view.stream_ready_chunks_from_with(stream, world, budget, |view, delivered| {
-        handle.update_view(view, Some(delivered))
+        handle.publish_delivery(view.terrain_epoch, delivered)
     })
 }
 
@@ -484,9 +486,8 @@ pub(crate) fn play_loop<S: GameStream>(
     let mut last_keepalive = Instant::now();
     let mut keepalive_id: i64 = 0;
     let mut reader = crate::packet::FrameReader::default();
-    let mut actions = crate::blocks::PendingActions::default();
+    let mut actions = PendingActions::default();
     let mut flow = stream_flow::ChunkFlow::new(Instant::now(), initial_chunks);
-    handle.update_view(view, None);
 
     loop {
         if handle.is_kicked() || server.is_shutting_down() {
@@ -517,62 +518,36 @@ pub(crate) fn play_loop<S: GameStream>(
         }
         stream.set_read_timeout(Some(flow.time_until_poll(Instant::now())))?;
         match reader.read(stream) {
-            Ok((pid, data)) => {
-                if pid == PLAY_TELEPORT_CONFIRM_ID {
-                    let mut cursor = Cursor::new(data.as_slice());
-                    let id = read_varint(&mut cursor)?;
-                    if cursor.position() != data.len() as u64 {
-                        return Err(PacketError::Malformed("trailing teleport confirmation"));
-                    }
-                    view.confirm_teleport(id);
-                } else if pid == crate::world::SB_PLAYER_LOADED {
-                    if !data.is_empty() {
-                        return Err(PacketError::Malformed(
-                            "player-loaded payload must be empty",
-                        ));
-                    }
-                    view.mark_player_loaded();
-                } else if view.apply_movement(pid, &data) {
-                    // The clock-paced sender below handles changes of view position.
-                } else if let Some(input) = parse_chat_input(pid, &data) {
-                    handle_chat_input(stream, view, server, handle, input)?;
-                } else if pid == SB_CHANGE_GAMEMODE {
-                    // F3+F4 debug screen: the client asks to switch gamemode.
-                    if !server.is_op(&handle.name) {
-                        continue;
-                    }
-                    if let Some(mode) = parse_gamemode(&data) {
-                        println!("[BCore] change_gamemode (F3+F4) -> {mode:?}");
-                        view.game_mode = mode;
-                        // Vanilla order: abilities, player_info, game_state_change, abilities.
-                        let packets = encode_gamemode_switch(&handle.uuid, mode);
-                        let player_info = &packets[1];
-                        for packet in &packets {
-                            stream.write_all(packet)?;
+            Ok((pid, data)) => match decode_input(S::VERSION, pid, data)? {
+                PlayInput::Unsupported => {}
+                PlayInput::Action(action) => actions.submit(server, handle, action)?,
+                PlayInput::Common(pid, data) => {
+                    if let Some(input) = parse_chat_input(pid, &data) {
+                        handle_chat_input(stream, server, handle, input, &mut actions)?;
+                    } else if pid == SB_CHANGE_GAMEMODE {
+                        // F3+F4 debug screen: the client asks to switch gamemode.
+                        if server.is_op(&handle.name) {
+                            if let Some(mode) = parse_gamemode(&data) {
+                                actions.submit(server, handle, GameAction::Mode(mode))?;
+                            }
                         }
-                        server.broadcast_except(handle.id, player_info);
-                    }
-                } else if let Some(packet) = crate::blocks::packets::parse(pid, &data)? {
-                    actions.submit(server, handle, packet)?;
-                } else if pid == SB_PING_REQUEST {
-                    // ping_request expects a ping_response echo.
-                    let mut out = Vec::new();
-                    write_packet(&mut out, CB_PING_RESPONSE, &data);
-                    if stream.write_all(&out).is_err() {
-                        break;
-                    }
-                } else if pid == SB_CHUNK_BATCH_RECEIVED && data.len() >= 4 {
-                    // Vanilla sends the desired chunks/tick as an f32.
-                    let desired = f32::from_be_bytes(data[..4].try_into().expect("checked length"));
-                    if desired.is_finite() && desired >= 0.0 {
-                        flow.acknowledge(desired);
+                    } else if pid == SB_PING_REQUEST {
+                        // ping_request expects a ping_response echo.
+                        let mut out = Vec::new();
+                        write_packet(&mut out, CB_PING_RESPONSE, &data);
+                        if stream.write_all(&out).is_err() {
+                            break;
+                        }
+                    } else if pid == SB_CHUNK_BATCH_RECEIVED && data.len() >= 4 {
+                        // Vanilla sends the desired chunks/tick as an f32.
+                        let desired =
+                            f32::from_be_bytes(data[..4].try_into().expect("checked length"));
+                        if desired.is_finite() && desired >= 0.0 {
+                            flow.acknowledge(desired);
+                        }
                     }
                 }
-                handle.update_view(view, None);
-                // Client keep-alive (0x1c), pong (0x2d), player_loaded (0x2c),
-                // message_acknowledgement (0x06) and chat_session_update (0x0a)
-                // need no reply.
-            }
+            },
             Err(PacketError::Io(e))
                 if matches!(
                     e.kind(),
@@ -587,13 +562,15 @@ pub(crate) fn play_loop<S: GameStream>(
             break;
         }
 
-        let allowance = flow.poll(Instant::now());
-        if view.teleport_pending() {
-            requests.update(std::iter::empty());
-        } else if let Some(allowance) = allowance {
-            requests.update(view.generation_chunks());
-            let sent = stream_world_chunks(stream, view, server, handle, allowance)?;
-            flow.sent(sent);
+        if let Some(allowance) = flow.poll(Instant::now()) {
+            view.follow(&handle.context());
+            if view.teleport_pending() {
+                requests.update(std::iter::empty());
+            } else {
+                requests.update(view.generation_chunks());
+                let sent = stream_world_chunks(stream, view, server, handle, allowance)?;
+                flow.sent(sent);
+            }
         }
 
         if last_keepalive.elapsed() >= Duration::from_secs(10) {
@@ -612,10 +589,10 @@ pub(crate) fn play_loop<S: GameStream>(
 /// Handle one chat message or command from this player.
 fn handle_chat_input<S: GameStream>(
     stream: &mut S,
-    view: &mut PlayerView,
     server: &SharedServer,
     handle: &PlayerHandle,
     input: ChatInput,
+    actions: &mut PendingActions,
 ) -> Result<(), PacketError> {
     match input {
         ChatInput::Message(message) => {
@@ -640,7 +617,7 @@ fn handle_chat_input<S: GameStream>(
         }
         ChatInput::Command(command) => {
             println!("[BCore] {} ran /{command}", handle.name);
-            run_command(stream, view, server, handle, &command)
+            run_command(stream, server, handle, &command, actions)
         }
     }
 }
@@ -648,10 +625,10 @@ fn handle_chat_input<S: GameStream>(
 /// Execute a command and apply its packets and effects.
 fn run_command<S: GameStream>(
     stream: &mut S,
-    view: &mut PlayerView,
     server: &SharedServer,
     handle: &PlayerHandle,
     command: &str,
+    actions: &mut PendingActions,
 ) -> Result<(), PacketError> {
     let online = server.player_names();
     let ctx = CommandContext {
@@ -660,7 +637,7 @@ fn run_command<S: GameStream>(
         online: &online,
         max_players: MAX_PLAYERS,
         seed: server.world().seed(),
-        spawn: view.spawn,
+        is_console: false,
         is_op: server.is_op(&handle.name),
     };
     let outcome = command::execute(command, &ctx);
@@ -677,39 +654,48 @@ fn run_command<S: GameStream>(
     }
 
     for effect in &outcome.effects {
-        apply_effect(stream, view, server, handle, effect)?;
+        apply_effect(server, handle, effect, actions)?;
     }
     Ok(())
 }
 
 /// Apply one command effect: state change plus the packets it implies.
-fn apply_effect<S: GameStream>(
-    stream: &mut S,
-    view: &mut PlayerView,
+fn apply_effect(
     server: &SharedServer,
     handle: &PlayerHandle,
     effect: &Effect,
+    actions: &mut PendingActions,
 ) -> Result<(), PacketError> {
     match effect {
-        Effect::SetGameMode(mode) => {
-            view.game_mode = *mode;
-            handle.update_view(view, None);
-            let packets = encode_gamemode_switch(&handle.uuid, *mode);
-            let player_info = &packets[1];
-            for packet in &packets {
-                stream.write_all(packet)?;
-            }
-            server.broadcast_except(handle.id, player_info);
-            Ok(())
+        Effect::Player { name, command } => {
+            let target = if handle.name == *name {
+                Some(handle.clone())
+            } else {
+                server.find_by_name(name)
+            };
+            let Some(target) = target else {
+                handle
+                    .outbox
+                    .push(&encode_system_message("Игрок вышел с сервера"));
+                return Ok(());
+            };
+            actions.submit(
+                server,
+                &target,
+                GameAction::Command {
+                    source: Some(handle.id),
+                    command: *command,
+                },
+            )
         }
-        Effect::Teleport { x, y, z } => {
-            let packet = view.teleport(*x, *y, *z);
-            handle.update_view(view, Some(view.delivery_chunks()));
-            stream.write_all(&packet)?;
-            // The main play loop owns confirmation and defers the new terrain
-            // batch without dropping actions or other frames while it waits.
-            Ok(())
-        }
+        Effect::Difficulty(mode) => actions.submit(
+            server,
+            handle,
+            GameAction::Command {
+                source: Some(handle.id),
+                command: command::PlayerCommand::Difficulty(*mode),
+            },
+        ),
         Effect::SetDayTime(ticks) => {
             server.set_day_time(*ticks);
             Ok(())

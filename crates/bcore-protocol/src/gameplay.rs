@@ -21,6 +21,7 @@
 use bcore_core::varint::{encode_varint, encode_varlong};
 
 use crate::packet::{write_packet, write_string};
+use crate::protocol::{Packet, ProtocolVersion};
 
 /// Clientbound `game_state_change`.
 pub const CB_GAME_STATE_CHANGE: i32 = 0x26;
@@ -32,6 +33,39 @@ pub const CB_UPDATE_HEALTH: i32 = 0x68;
 pub const CB_UPDATE_TIME: i32 = 0x71;
 /// Clientbound `player_info_update` (tab list / player list).
 pub const CB_PLAYER_INFO_UPDATE: i32 = 0x46;
+
+/// Dedicated server default. The setting is scoped to a running world.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Difficulty {
+    Peaceful,
+    #[default]
+    Easy,
+    Normal,
+    Hard,
+}
+
+impl Difficulty {
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "peaceful" => Some(Self::Peaceful),
+            "easy" => Some(Self::Easy),
+            "normal" => Some(Self::Normal),
+            "hard" => Some(Self::Hard),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn packet(self) -> Vec<u8> {
+        let mut frame = Vec::new();
+        write_packet(
+            &mut frame,
+            Packet::PlayChangeDifficulty.id(ProtocolVersion::V26_2),
+            &[self as u8, 0],
+        );
+        frame
+    }
+}
 
 /// Clientbound entity event, including the client's permission-level projection.
 pub fn encode_permission_level(entity_id: i32, level: u8) -> Vec<u8> {
@@ -115,6 +149,10 @@ pub enum GameMode {
 }
 
 impl GameMode {
+    pub(crate) fn takes_damage(self) -> bool {
+        matches!(self, Self::Survival | Self::Adventure)
+    }
+
     /// The protocol id (as used by `game_state_change` and `player_info`).
     pub fn id(self) -> i32 {
         match self {

@@ -254,6 +254,9 @@ fn live_26_3_server_accepts_777_and_streams_26_3_chunks() {
         );
         let (id, data) = read_frame(&mut stream).unwrap();
         match id {
+            x if x == Packet::PlayChangeDifficulty.id(ProtocolVersion::V26_3) => {
+                assert_eq!(data, [1, 0]);
+            }
             x if x == Packet::PlayGameEvent.id(ProtocolVersion::V26_3) => {
                 assert_eq!(data, [13, 0, 0, 0, 0]);
                 load_start = true;

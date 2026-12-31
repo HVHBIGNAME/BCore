@@ -240,7 +240,13 @@ impl Client {
     }
 
     pub fn action(&mut self, action: u8, pos: BlockPos, sequence: i32) {
-        let mut payload = vec![action];
+        // The native 777 enum inserts CHANGE_DESTROY_DIRECTION after START.
+        let ordinal = if self.version == ProtocolVersion::V26_3 && action != 0 {
+            action + 1
+        } else {
+            action
+        };
+        let mut payload = vec![ordinal];
         payload.extend_from_slice(&packed(pos));
         payload.push(1);
         encode_varint(sequence, &mut payload);

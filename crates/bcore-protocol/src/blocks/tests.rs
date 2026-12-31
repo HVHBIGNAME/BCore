@@ -202,6 +202,10 @@ fn malformed_wire_fuzz_is_bounded_and_does_not_panic() {
             })
             .collect();
         for id in [
+            SB_CLIENT_COMMAND,
+            SB_PLAYER_COMMAND,
+            SB_PLAYER_INPUT,
+            SB_USE_ITEM,
             SB_PLAYER_ACTION,
             SB_USE_ITEM_ON,
             SB_SET_CARRIED_ITEM,
@@ -211,6 +215,19 @@ fn malformed_wire_fuzz_is_bounded_and_does_not_panic() {
         ] {
             let _ = parse(id, &data);
         }
+    }
+}
+
+#[test]
+fn new_mining_direction_effects_equal_java() {
+    use crate::protocol::ProtocolVersion;
+    use crate::protocol_26_3::gameplay_tests::player_packet;
+    for (name, sound) in [("level_2019", false), ("level_2020", true)] {
+        let frame = mining_event(BlockPos::new(-17, 319, 32), 5, sound);
+        assert_eq!(
+            read_frame(&mut frame.as_slice()).unwrap(),
+            player_packet(ProtocolVersion::V26_2, name)
+        );
     }
 }
 

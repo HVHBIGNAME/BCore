@@ -45,7 +45,7 @@ pub(crate) fn player_capture() -> &'static serde_json::Value {
         let bytes = include_bytes!("../../data/survival_26_3.json");
         assert_eq!(
             sha256_hex(bytes),
-            "4bf16f7904019fc06d61aa00644adf7029a45d2846d0d65b1e14820469345243"
+            "da58873f547863a28eba8496d3636186068b6cc49816bea358421ab2d8b98832"
         );
         let data: serde_json::Value = serde_json::from_slice(bytes).unwrap();
         assert_eq!(data["schema"], "bcore.player.v1");
@@ -78,10 +78,10 @@ fn native_player_frames_keep_their_direction_names_and_payloads_across_releases(
     let old = ProtocolVersion::V26_2;
     let new = ProtocolVersion::V26_3;
     let data = player_capture();
-    for v in [old, new] {
+    for (v, count) in [(old, 60), (new, 61)] {
         assert_eq!(
             data[v.minecraft()]["packets"].as_object().unwrap().len(),
-            27
+            count
         );
     }
     for (key, row) in data[old.minecraft()]["packets"].as_object().unwrap() {
@@ -110,6 +110,65 @@ fn native_player_frames_keep_their_direction_names_and_payloads_across_releases(
                 Some(before),
                 "{key}"
             ),
+        }
+    }
+}
+
+#[test]
+fn signed_entity_int_metadata_keeps_negative_air_but_ids_remain_unsigned() {
+    for direction in [CodecDirection::To26_2, CodecDirection::To26_3] {
+        let remap = |input: &[u8]| remap_entity_metadata_payload_26_3(input, direction);
+        for value in [i32::MIN, -19, -1, 0, 300, i32::MAX] {
+            let mut data = vec![1, 1, 1];
+            encode_varint(value, &mut data);
+            data.extend([7, 1, 0, 255]);
+            assert_eq!(remap(&data).as_ref(), Some(&data));
+            for n in 0..data.len() {
+                assert_eq!(remap(&data[..n]), None);
+            }
+        }
+        assert_eq!(remap(&[255, 255, 255, 255, 15, 255]), None);
+        assert_eq!(remap(&[1, 1, 255, 255, 255, 255, 15, 0, 255]), None);
+        assert_eq!(remap(&[1, 1, 1, 255, 255, 255, 255, 16, 255]), None);
+    }
+}
+
+#[test]
+fn player_actions_validate_direction_and_distinguish_the_777_only_action() {
+    use crate::blocks::packets::{player_action, BlockPacket};
+    use bcore_core::BlockPos;
+    let v = ProtocolVersion::V26_3;
+    let (id, data) = player_packet(v, "action_CHANGE_DESTROY_DIRECTION");
+    assert_eq!(id, Packet::PlayPlayerAction.id(v));
+    assert_eq!(
+        player_action(&data, v).unwrap(),
+        BlockPacket::ChangeDestroyDirection {
+            pos: BlockPos::new(-17, 319, 32),
+            face: 1,
+            sequence: 257
+        }
+    );
+    assert!(translate_inbound_play_packet_26_3_to_26_2(id, &data).is_none());
+    for version in ProtocolVersion::ALL {
+        for key in player_capture()[version.minecraft()]["packets"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .filter(|key| key.starts_with("action_"))
+        {
+            let (_, mut data) = player_packet(version, key);
+            assert!(player_action(&data, version).is_ok());
+            for n in 0..data.len() {
+                assert!(player_action(&data[..n], version).is_err());
+            }
+            data.push(0);
+            assert!(player_action(&data, version).is_err());
+            data.pop();
+            data[9] = 6;
+            assert!(player_action(&data, version).is_err());
+            data[9] = 1;
+            data[0] = if version == v { 9 } else { 8 };
+            assert!(player_action(&data, version).is_err());
         }
     }
 }

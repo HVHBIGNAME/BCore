@@ -1,6 +1,8 @@
 //! Actual 26.2 packets drive tick-owned mutations, viewer replies and BCC restart.
 #[path = "support/block_client.rs"]
 mod client;
+#[path = "block_actions/player.rs"]
+mod player;
 #[path = "support/block_server.rs"]
 mod server;
 #[path = "block_actions/survival.rs"]
@@ -413,6 +415,7 @@ fn player_loaded_is_required_and_unsupported_creative_items_are_corrected_withou
     builder.ack(1);
     assert_eq!(fixture.bytes(), before);
     builder.send(bcore_protocol::world::SB_PLAYER_LOADED, &[]);
+    builder.move_to(3.5, 65.0, -6.5);
     builder.hotbar(0, "minecraft:chest");
     let packet = builder
         .seen

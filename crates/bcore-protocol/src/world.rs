@@ -22,6 +22,8 @@ pub const SB_POSITION: i32 = 0x1e;
 pub const SB_POSITION_LOOK: i32 = 0x1f;
 /// Serverbound: `look` — yaw/pitch + movement flags.
 pub const SB_LOOK: i32 = 0x20;
+/// Serverbound: movement flags only.
+pub const SB_MOVE_STATUS: i32 = 0x21;
 /// Serverbound: `teleport_confirm`.
 pub const SB_TELEPORT_CONFIRM: i32 = 0x00;
 /// Serverbound: `chunk_batch_received` — the client's requested chunks/tick.
@@ -56,6 +58,45 @@ pub const MIN_CHUNK_BATCH_SIZE: usize = 1;
 
 // The join replay already used teleport id 1.
 const FIRST_TELEPORT_ID: i32 = 2;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Movement {
+    pub position: Option<[f64; 3]>,
+    pub rotation: Option<[f32; 2]>,
+    pub flags: u8,
+}
+
+pub(crate) fn valid_position([x, y, z]: [f64; 3]) -> bool {
+    x.abs() <= 30_000_000.0 && z.abs() <= 30_000_000.0 && y.abs() <= 20_000_000.0
+}
+
+impl Movement {
+    pub(crate) fn decode(id: i32, data: &[u8]) -> Result<Option<Self>, PacketError> {
+        let (xyz, look) = match id {
+            SB_POSITION => (true, false),
+            SB_POSITION_LOOK => (true, true),
+            SB_LOOK => (false, true),
+            SB_MOVE_STATUS => (false, false),
+            _ => return Ok(None),
+        };
+        let offset = usize::from(xyz) * 24;
+        if data.len() != offset + usize::from(look) * 8 + 1 {
+            return Err(PacketError::Malformed("invalid movement payload size"));
+        }
+        let position = xyz.then(|| [read_f64(data, 0), read_f64(data, 8), read_f64(data, 16)]);
+        let rotation = look.then(|| [read_f32(data, offset), read_f32(data, offset + 4)]);
+        if position.is_some_and(|p| !valid_position(p))
+            || rotation.is_some_and(|r| !r.into_iter().all(f32::is_finite))
+        {
+            return Err(PacketError::Malformed("invalid player coordinates"));
+        }
+        Ok(Some(Self {
+            position,
+            rotation,
+            flags: data[data.len() - 1],
+        }))
+    }
+}
 
 /// A test-only override for [`default_view_distance`]; 0 means "use the default".
 static VIEW_DISTANCE_OVERRIDE: AtomicI32 = AtomicI32::new(0);
@@ -134,6 +175,7 @@ pub struct PlayerView {
     pub day_time: i64,
     /// The position `/spawn` returns to (where the player entered the world).
     pub spawn: (f64, f64, f64),
+    pub(crate) terrain_epoch: u64,
     /// Chunks the client has been sent and has not been told to unload.
     loaded: BTreeSet<(i32, i32)>,
     tracked_entities: BTreeMap<(i32, i32), TrackedEntities>,
@@ -162,6 +204,7 @@ impl PlayerView {
             game_mode: GameMode::Survival,
             day_time: DEFAULT_DAY_TIME,
             spawn: (x, y, z),
+            terrain_epoch: 0,
             loaded: BTreeSet::new(),
             tracked_entities: BTreeMap::new(),
             retired_chunks: BTreeSet::new(),
@@ -208,30 +251,35 @@ impl PlayerView {
         self.loaded.iter()
     }
 
-    pub(crate) fn delivery_chunks(&self) -> &BTreeSet<(i32, i32)> {
-        &self.loaded
-    }
-
-    pub(crate) fn interaction_ready(&self) -> bool {
-        self.player_loaded && self.pending_teleport.is_none()
+    pub(crate) fn teleport_state(&self) -> (Option<i32>, i32) {
+        (self.pending_teleport, self.next_teleport_id)
     }
 
     pub(crate) fn expect_teleport(&mut self, id: i32) {
         self.pending_teleport = Some(id);
     }
 
-    pub(crate) fn confirm_teleport(&mut self, id: i32) {
-        if self.pending_teleport == Some(id) {
-            self.pending_teleport = None;
-        }
-    }
-
     pub(crate) fn teleport_pending(&self) -> bool {
         self.pending_teleport.is_some()
     }
 
-    pub(crate) fn mark_player_loaded(&mut self) {
-        self.player_loaded = true;
+    /// Streaming follows the last tick-approved state. A local correction keeps
+    /// all delivered terrain; a real teleport or respawn retires the old view.
+    pub(crate) fn follow(&mut self, context: &crate::blocks::PlayerContext) {
+        let [x, y, z] = context.position;
+        if self.terrain_epoch != context.terrain_epoch {
+            self.retired_chunks.append(&mut self.loaded);
+            self.generation_direction = (0.0, 0.0);
+            self.terrain_epoch = context.terrain_epoch;
+        } else if self.x != x || self.z != z {
+            self.generation_direction = (x - self.x, z - self.z);
+        }
+        (self.x, self.y, self.z) = (x, y, z);
+        [self.yaw, self.pitch] = context.rotation;
+        self.on_ground = context.grounded;
+        self.game_mode = context.game_mode;
+        self.pending_teleport = context.pending_teleport;
+        self.player_loaded = context.player_loaded;
     }
 
     /// Consume this view to hand off its delivery state on the same connection.
@@ -277,66 +325,25 @@ impl PlayerView {
         Ok(())
     }
 
-    /// Apply a serverbound movement packet, returning `true` if it was one.
-    ///
-    /// Malformed/short payloads are ignored rather than dropping the connection:
-    /// a bad movement packet should not disconnect a player.
+    /// Move a detached streaming view (replays and selection tests). Live sockets
+    /// submit an intent to the gameplay owner and call `follow` after validation.
     pub fn apply_movement(&mut self, packet_id: i32, data: &[u8]) -> bool {
-        if self.pending_teleport.is_some()
-            && matches!(packet_id, SB_POSITION | SB_POSITION_LOOK | SB_LOOK)
-        {
+        let movement = match Movement::decode(packet_id, data) {
+            Ok(None) => return false,
+            Ok(Some(movement)) => movement,
+            Err(_) => return true,
+        };
+        if self.pending_teleport.is_some() {
             return true;
         }
-        match packet_id {
-            SB_POSITION if data.len() >= 24 => {
-                if !self.read_xyz(data) {
-                    return true;
-                }
-                self.on_ground = data.get(24).is_some_and(|f| f & 0x01 != 0);
-                true
-            }
-            SB_POSITION_LOOK if data.len() >= 32 => {
-                let yaw = read_f32(data, 24);
-                let pitch = read_f32(data, 28);
-                if !yaw.is_finite() || !pitch.is_finite() || !self.read_xyz(data) {
-                    return true;
-                }
-                self.yaw = yaw;
-                self.pitch = pitch;
-                self.on_ground = data.get(32).is_some_and(|f| f & 0x01 != 0);
-                true
-            }
-            SB_LOOK if data.len() >= 8 => {
-                let yaw = read_f32(data, 0);
-                let pitch = read_f32(data, 4);
-                if !yaw.is_finite() || !pitch.is_finite() {
-                    return true;
-                }
-                self.yaw = yaw;
-                self.pitch = pitch;
-                self.on_ground = data.get(8).is_some_and(|f| f & 0x01 != 0);
-                true
-            }
-            SB_POSITION | SB_POSITION_LOOK | SB_LOOK => true, // short: ignore payload
-            _ => false,
+        if let Some([x, y, z]) = movement.position {
+            self.generation_direction = (x - self.x, z - self.z);
+            (self.x, self.y, self.z) = (x, y, z);
         }
-    }
-
-    fn read_xyz(&mut self, data: &[u8]) -> bool {
-        let x = read_f64(data, 0);
-        let y = read_f64(data, 8);
-        let z = read_f64(data, 16);
-        if ![x, y, z].into_iter().all(f64::is_finite)
-            || x.abs() > 30_000_000.0
-            || z.abs() > 30_000_000.0
-            || y.abs() > 20_000_000.0
-        {
-            return false;
+        if let Some(rotation) = movement.rotation {
+            [self.yaw, self.pitch] = rotation;
         }
-        self.generation_direction = (x - self.x, z - self.z);
-        self.x = x;
-        self.y = y;
-        self.z = z;
+        self.on_ground = movement.flags & 1 != 0;
         true
     }
 
@@ -409,18 +416,7 @@ impl PlayerView {
         self.next_teleport_id = self.next_teleport_id.wrapping_add(1).max(1);
         self.expect_teleport(teleport_id);
 
-        let mut data = Vec::with_capacity(61);
-        encode_varint(teleport_id, &mut data);
-        for value in [x, y, z, 0.0, 0.0, 0.0] {
-            data.extend_from_slice(&value.to_be_bytes());
-        }
-        data.extend_from_slice(&self.yaw.to_be_bytes());
-        data.extend_from_slice(&self.pitch.to_be_bytes());
-        data.extend_from_slice(&0u32.to_be_bytes()); // all values absolute
-
-        let mut out = Vec::new();
-        write_packet(&mut out, CB_POSITION, &data);
-        out
+        encode_position(teleport_id, [x, y, z], [self.yaw, self.pitch], 0.)
     }
 
     /// Stream the chunks that entered the view distance and unload the rest.
@@ -558,6 +554,25 @@ impl PlayerView {
         payload.extend_from_slice(&x.to_be_bytes());
         write_packet(out, CB_UNLOAD_CHUNK, &payload);
     }
+}
+
+pub(crate) fn encode_position(
+    id: i32,
+    [x, y, z]: [f64; 3],
+    [yaw, pitch]: [f32; 2],
+    velocity_y: f64,
+) -> Vec<u8> {
+    let mut data = Vec::with_capacity(61);
+    encode_varint(id, &mut data);
+    for value in [x, y, z, 0.0, velocity_y, 0.0] {
+        data.extend_from_slice(&value.to_be_bytes());
+    }
+    data.extend_from_slice(&yaw.to_be_bytes());
+    data.extend_from_slice(&pitch.to_be_bytes());
+    data.extend_from_slice(&0u32.to_be_bytes());
+    let mut out = Vec::new();
+    write_packet(&mut out, CB_POSITION, &data);
+    out
 }
 
 fn read_f64(data: &[u8], at: usize) -> f64 {

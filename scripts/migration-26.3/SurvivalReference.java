@@ -328,6 +328,19 @@ public final class SurvivalReference {
     }
 
     private static void packets() throws Exception {
+        for (int type : new int[] {2019, 2020}) {
+            packet("level_" + type, "ClientboundLevelEventPacket", type, make("core.BlockPos", -17, 319, 32), 5, false);
+        }
+        for (Object action : NativeAccess.type(GAME + "ServerboundPlayerActionPacket$Action").getEnumConstants()) {
+            packet("action_" + ((Enum<?>)action).name(), "ServerboundPlayerActionPacket", action,
+                make("core.BlockPos", -17, 319, 32), field("core.Direction", "UP"), 257);
+        }
+        for (Object direction : NativeAccess.type("core.Direction").getEnumConstants()) {
+            Object hit = make("world.phys.BlockHitResult", make("world.phys.Vec3", -16.75, -63.5, 33.0),
+                direction, make("core.BlockPos", -17, -64, 32), false, false);
+            packet("place_" + ((Enum<?>)direction).name(), "ServerboundUseItemOnPacket",
+                field("world.InteractionHand", "MAIN_HAND"), hit, 128);
+        }
         packet("pos_rot", "ServerboundMovePlayerPacket$PosRot", -0.5, 67.875, 4.25, 90f, -15f, true, true);
         packet("status", "ServerboundMovePlayerPacket$StatusOnly", false, true);
         packet("input", "ServerboundPlayerInputPacket", make("world.entity.player.Input", true, false, false, true, true, false, true));
@@ -339,7 +352,8 @@ public final class SurvivalReference {
         }
         packet("xp", "ClientboundSetExperiencePacket", 0.625f, 1234, 37);
         packet("hurt", "ClientboundHurtAnimationPacket", 392, 0f);
-        for (String name : List.of("fall", "starve", "magic", "wither", "genericKill", "fellOutOfWorld")) {
+        for (String name : List.of("fall", "starve", "magic", "wither", "genericKill", "fellOutOfWorld",
+                "drown", "lava", "inFire", "onFire", "inWall", "cactus", "hotFloor", "freeze", "sweetBerryBush")) {
             Object source = call(call(player, "damageSources"), name);
             packet(name, "ClientboundDamageEventPacket", player, source);
         }
@@ -351,6 +365,16 @@ public final class SurvivalReference {
             Object value = call(NativeAccess.type("network.syncher.SynchedEntityData$DataValue"), "create",
                 field("world.entity.LivingEntity", "DATA_LIVING_ENTITY_FLAGS"), flags);
             packet("use_" + flags, "ClientboundSetEntityDataPacket", 392, List.of(value));
+        }
+        for (int air : new int[]{-19, 0, 257, 300}) {
+            Object value = call(NativeAccess.type("network.syncher.SynchedEntityData$DataValue"), "create",
+                field("world.entity.Entity", "DATA_AIR_SUPPLY_ID"), air);
+            packet("air_" + air, "ClientboundSetEntityDataPacket", 392, List.of(value));
+        }
+        for (byte flags : new byte[]{0, 1, 3, 9}) {
+            Object value = call(NativeAccess.type("network.syncher.SynchedEntityData$DataValue"), "create",
+                field("world.entity.Entity", "DATA_SHARED_FLAGS_ID"), flags);
+            packet("flags_" + flags, "ClientboundSetEntityDataPacket", 392, List.of(value));
         }
         Object holder = field("world.effect.MobEffects", "REGENERATION");
         for (boolean visible : List.of(true, false)) {

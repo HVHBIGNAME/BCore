@@ -360,6 +360,73 @@ mod tests {
     }
 
     #[test]
+    fn busy_generation_preserves_move_edit_and_mode_order_while_ticks_continue() {
+        use crate::blocks::{packets::BlockPacket, BlockOwner, GameAction};
+        use crate::gameplay::GameMode;
+        use crate::world::Movement;
+        use std::time::Duration;
+
+        let (world, _) = world();
+        world.try_chunk_payload(0, 0).unwrap();
+        let server = ServerState::with_world(world.clone());
+        let player = server.join("Builder", [1; 16]);
+        server.add_op(&player.name);
+        let mut view = PlayerView::new(9., 65., 0.5);
+        view.game_mode = GameMode::Creative;
+        player.initialize_view(&view);
+        player.publish_delivery(0, &[(0, 0)].into());
+        let mut owner = BlockOwner::new(&server).unwrap();
+        let submit = |action| server.blocks.submit(&server, &player, action).unwrap();
+        let loaded = submit(GameAction::Loaded);
+        owner.tick(&server).unwrap();
+        loaded.try_recv().unwrap().unwrap();
+        let pos = BlockPos::new(0, 64, 0);
+        let moved = submit(GameAction::Move(Movement {
+            position: Some([0.5, 65., 0.5]),
+            rotation: None,
+            flags: 0,
+        }));
+        let edit = submit(GameAction::Block(BlockPacket::Action {
+            action: 0,
+            pos,
+            face: 1,
+            sequence: 9,
+        }));
+        let mode = submit(GameAction::Mode(GameMode::Survival));
+        let (held_tx, held_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let generation = world.clone();
+        let worker = thread::spawn(move || {
+            let _busy = generation.inner.generation.level_access().unwrap();
+            held_tx.send(()).unwrap();
+            release_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        });
+        held_rx.recv().unwrap();
+        for _ in 0..4 {
+            owner.tick(&server).unwrap();
+        }
+        moved.try_recv().unwrap().unwrap();
+        let before = player.context();
+        assert_eq!(before.position, [0.5, 65., 0.5]);
+        assert!(before.grounded);
+        assert_eq!(before.game_mode, GameMode::Creative);
+        assert_eq!(world.blocks().loaded_block(pos), Some(block_state::STONE));
+        for reply in [&edit, &mode] {
+            assert!(matches!(reply.try_recv(), Err(mpsc::TryRecvError::Empty)));
+        }
+        release_tx.send(()).unwrap();
+        worker.join().unwrap();
+        for _ in 0..2 {
+            owner.tick(&server).unwrap();
+        }
+        edit.try_recv().unwrap().unwrap();
+        mode.try_recv().unwrap().unwrap();
+        assert_eq!(world.blocks().loaded_block(pos), Some(block_state::AIR));
+        assert_eq!(player.context().game_mode, GameMode::Survival);
+        owner.finish(&server).unwrap();
+    }
+
+    #[test]
     fn completing_an_older_save_preserves_newer_dirty_data_and_inert_pending_tags() {
         let directory = Directory::new();
         let store = ChunkStore::at(&directory.0);
@@ -649,7 +716,7 @@ mod tests {
         };
         assert_eq!(
             view.stream_chunks_from_with(&mut writer, &world, |view, loaded| player
-                .update_view(view, Some(loaded)))
+                .publish_delivery(view.terrain_epoch, loaded))
                 .unwrap(),
             1
         );

@@ -641,6 +641,9 @@ pub fn decode_accept_teleportation(payload: &[u8]) -> Result<AcceptTeleportation
     let yaw = read_f32(&mut cur)?;
     let pitch = read_f32(&mut cur)?;
     ensure_consumed(&cur, payload.len(), "trailing accept_teleportation payload")?;
+    if !crate::world::valid_position([x, y, z]) || !yaw.is_finite() || !pitch.is_finite() {
+        return Err(PacketError::Malformed("invalid teleport confirmation"));
+    }
     Ok(AcceptTeleportation {
         teleport_id,
         x,
@@ -967,9 +970,8 @@ pub fn translate_outbound_play_packet_26_2_to_26_3(
     Some((target, payload))
 }
 
-/// Translate one inbound 26.3 play packet into the 26.2 internal handler form.
-/// The 26.3 `accept_teleportation` carries position and rotation; the internal
-/// 26.2 handler accepts only the leading teleport id.
+/// Translate a 26.3 frame with a 26.2 equivalent. The live reader preserves
+/// the additional teleport coordinates and the new mining direction separately.
 pub fn translate_inbound_play_packet_26_3_to_26_2(
     id_26_3: i32,
     payload: &[u8],
@@ -991,6 +993,9 @@ pub fn translate_inbound_play_packet_26_3_to_26_2(
             remap_creative_slot_payload(payload, CodecDirection::To26_2)?
         }
         Some(Packet::PlayContainerClick) => crate::blocks::packets::remap_click_26_3(payload)?,
+        Some(Packet::PlayPlayerAction) => {
+            crate::blocks::packets::remap_player_action_26_3(payload)?
+        }
         _ => payload.to_vec(),
     };
     Some((target, payload))

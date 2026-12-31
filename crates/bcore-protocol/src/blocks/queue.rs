@@ -3,25 +3,46 @@ use std::collections::VecDeque;
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender, TryRecvError, TrySendError};
 use std::sync::Mutex;
 
-use super::{packets::BlockPacket, PlayerContext};
+use super::packets::BlockPacket;
+use crate::gameplay::GameMode;
 use crate::packet::PacketError;
 use crate::shared::{PlayerHandle, ServerState};
+use crate::world::Movement;
 use crate::world_state::WorldError;
 
-pub(super) const MAX_PENDING_ACTIONS: usize = 128;
+pub(super) const MAX_PENDING_ACTIONS: usize = 512;
+const PER_CONNECTION: usize = 128;
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum GameAction {
+    Block(BlockPacket),
+    Move(Movement),
+    Mode(GameMode),
+    Confirm(i32, Option<Movement>),
+    Loaded,
+    Command {
+        source: Option<crate::shared::PlayerId>,
+        command: crate::command::PlayerCommand,
+    },
+}
+
+impl From<BlockPacket> for GameAction {
+    fn from(packet: BlockPacket) -> Self {
+        Self::Block(packet)
+    }
+}
 
 #[derive(Debug)]
-pub(super) struct QueuedBlock {
+pub(super) struct QueuedAction {
     pub player: PlayerHandle,
-    pub context: PlayerContext,
-    pub packet: BlockPacket,
+    pub action: GameAction,
     pub reply: Sender<Result<(), WorldError>>,
 }
 
 #[derive(Debug)]
 pub(crate) struct BlockQueue {
-    tx: SyncSender<QueuedBlock>,
-    rx: Mutex<Receiver<QueuedBlock>>,
+    tx: SyncSender<QueuedAction>,
+    rx: Mutex<Receiver<QueuedAction>>,
 }
 
 /// Connection-local completions; receiving another frame never waits for a tick.
@@ -35,14 +56,14 @@ impl PendingActions {
         &mut self,
         server: &ServerState,
         player: &PlayerHandle,
-        packet: BlockPacket,
+        action: impl Into<GameAction>,
     ) -> Result<(), PacketError> {
         self.poll()?;
-        if self.replies.len() >= MAX_PENDING_ACTIONS {
+        if self.replies.len() >= PER_CONNECTION {
             return Err(PacketError::Malformed("gameplay action queue full"));
         }
         self.replies
-            .push_back(server.blocks.submit(server, player, packet)?);
+            .push_back(server.blocks.submit(server, player, action)?);
         Ok(())
     }
 
@@ -78,17 +99,15 @@ impl BlockQueue {
         &self,
         server: &ServerState,
         player: &PlayerHandle,
-        packet: BlockPacket,
+        action: impl Into<GameAction>,
     ) -> Result<Receiver<Result<(), WorldError>>, PacketError> {
         if server.is_shutting_down() || player.is_kicked() || !server.has_player(player) {
             return Err(PacketError::Malformed("inactive gameplay connection"));
         }
-        let context = player.context();
         let (tx, rx) = mpsc::channel();
-        let work = QueuedBlock {
+        let work = QueuedAction {
             player: player.clone(),
-            context,
-            packet,
+            action: action.into(),
             reply: tx,
         };
         match self.tx.try_send(work) {
@@ -103,7 +122,7 @@ impl BlockQueue {
         Ok(rx)
     }
 
-    pub(super) fn pop(&self) -> Option<QueuedBlock> {
+    pub(super) fn pop(&self) -> Option<QueuedAction> {
         match self.rx.lock().expect("gameplay queue lock").try_recv() {
             Ok(work) => Some(work),
             Err(TryRecvError::Empty | TryRecvError::Disconnected) => None,

@@ -35,18 +35,41 @@ fn execute_line(server: &SharedServer, line: &str) {
         online: &online,
         max_players: crate::join::MAX_PLAYERS,
         seed: server.world().seed(),
-        spawn: (0.5, crate::chunk::SEA_LEVEL as f64 + 1.0, 0.5),
+        is_console: true,
         is_op: true,
     };
     let outcome = command::execute(command_text, &ctx);
     for packet in &outcome.packets {
         match packet.destination {
-            Destination::Sender | Destination::Everyone => server.broadcast(&packet.bytes),
-            Destination::Others => server.broadcast(&packet.bytes),
+            Destination::Sender => {
+                if let Some(text) = &packet.console_text {
+                    println!("[BCore] {text}");
+                }
+            }
+            Destination::Others | Destination::Everyone => server.broadcast(&packet.bytes),
         }
     }
     for effect in &outcome.effects {
         match effect {
+            Effect::Player { name, command } => {
+                if let Some(target) = server.find_by_name(name) {
+                    let action = crate::blocks::GameAction::Command {
+                        source: None,
+                        command: *command,
+                    };
+                    if let Err(error) = server.blocks.submit(server, &target, action) {
+                        eprintln!("[BCore] {error}");
+                    }
+                } else {
+                    eprintln!("[BCore] Игрок {name} вышел с сервера");
+                }
+            }
+            Effect::Difficulty(mode) => {
+                if let Some(mode) = mode {
+                    server.set_difficulty(*mode);
+                }
+                println!("[BCore] Сложность: {:?}", server.difficulty());
+            }
             Effect::Kick(name) => {
                 if let Some(player) = server.find_by_name(name) {
                     player.kick();
@@ -62,16 +85,8 @@ fn execute_line(server: &SharedServer, line: &str) {
                 server.save_ops();
             }
             Effect::SetDayTime(ticks) => server.set_day_time(*ticks),
-            Effect::SetGameMode(_) | Effect::Teleport { .. } => {
-                println!("[bcore] console effect requires a player target: {effect:?}");
-            }
         }
     }
-    println!(
-        "[bcore] > /{command_text}: packets={}, effects={}",
-        outcome.packets.len(),
-        outcome.effects.len()
-    );
 }
 
 #[cfg(test)]

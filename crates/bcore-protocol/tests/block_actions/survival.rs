@@ -92,12 +92,24 @@ fn mine_pickup_place(version: ProtocolVersion) {
     viewer.clear();
     miner.action(0, target, 1);
     miner.ack(1);
+    if version == ProtocolVersion::V26_3 {
+        let mut change = vec![1];
+        change.extend(packed(target));
+        change.extend([5, 2]);
+        miner.send(bcore_protocol::blocks::packets::SB_PLAYER_ACTION, &change);
+        miner.ack(2);
+        assert!(
+            viewer.wait(|ps| ps.iter().any(|p| p.id == wire(Wire::PlayLevelEvent)
+                && p.body
+                    .ends_with(&[packed(target).as_slice(), &[0, 0, 0, 5, 0]].concat())))
+        );
+    }
     // Wait for actual server progress, independent of CPU speed and TCP timing.
     assert!(viewer.wait(|packets| cracks(packets, target, 9)));
     assert_eq!(fixture.read(target), DIRT);
-    miner.action(2, target, 2);
     miner.action(2, target, 3);
-    miner.ack(3);
+    miner.action(2, target, 4);
+    miner.ack(4);
     assert_eq!(fixture.read(target), AIR);
     assert!(miner.wait(|ps| ps.iter().any(|p| p.id == wire(Wire::PlayRemoveEntities))));
     assert!(viewer.wait(|ps| ps.iter().any(|p| p.id == wire(Wire::PlayRemoveEntities))));
@@ -150,8 +162,8 @@ fn mine_pickup_place(version: ProtocolVersion) {
     let base = BlockPos::new(8, 64, target.z);
     let placed = BlockPos::new(base.x, 65, base.z);
     miner.clear();
-    miner.place(base, 1, 0, [0.5, 1., 0.5], false, 4);
-    miner.ack(4);
+    miner.place(base, 1, 0, [0.5, 1., 0.5], false, 5);
+    miner.ack(5);
     assert!(contains(
         &miner.seen,
         wire(Wire::PlaySetPlayerInventory),

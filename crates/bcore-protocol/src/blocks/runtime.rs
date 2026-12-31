@@ -7,7 +7,7 @@ use bcore_worldgen::generation::LevelBlockEdit;
 
 use super::inventory::Inventory;
 use super::saving::{SaveCompletion, SaveJob, SaveWorker};
-use super::{bindings, packets, PlayerContext};
+use super::{bindings, packets, GameAction, PlayerContext};
 use super::{drops::Drops, mining::Mining};
 use crate::gameplay::GameMode;
 use crate::shared::{PlayerHandle, PlayerId, ServerState};
@@ -20,7 +20,7 @@ pub(crate) struct BlockOwner {
     pub(super) drops: Drops,
     acks: BTreeMap<PlayerId, i32>,
     light_updates: BTreeSet<bcore_core::ChunkPos>,
-    deferred: Option<super::queue::QueuedBlock>,
+    deferred: Option<super::queue::QueuedAction>,
     saver: SaveWorker,
 }
 
@@ -45,6 +45,7 @@ impl BlockOwner {
         self.inventories
             .retain(|id, _| server.player(*id).is_some());
         self.drain_actions(server)?;
+        self.tick_players(server);
         if !self.mining.is_empty() || !self.drops.is_empty() {
             let blocks = server.world().blocks();
             self.tick_mining(server, &blocks);
@@ -64,27 +65,43 @@ impl BlockOwner {
             let Some(work) = self.deferred.take().or_else(|| server.blocks.pop()) else {
                 break;
             };
+            let player = &work.player;
             let outcome = if server.is_shutting_down()
                 || work.player.is_kicked()
                 || !server.has_player(&work.player)
             {
-                Err(WorldError::Mutation("inactive gameplay connection"))
-            } else if matches!(
-                work.packet,
-                packets::BlockPacket::Place { .. }
-                    | packets::BlockPacket::Action { action: 0..=2, .. }
-            ) {
-                if updates.is_none() {
-                    updates = world.try_updates(&self.owner)?;
+                if let GameAction::Command { source, .. } = work.action {
+                    Self::command_reply(server, source, Err("Игрок вышел с сервера"));
+                    Ok(())
+                } else {
+                    Err(WorldError::Mutation("inactive gameplay connection"))
                 }
-                let Some(batch) = &mut updates else {
-                    self.deferred = Some(work);
-                    break;
-                };
-                self.edit(server, batch, &work.player, &work.context, work.packet)
             } else {
-                self.apply(server, &work.player, &work.context, work.packet);
-                Ok(())
+                // Resolve state in FIFO order. A queued edit sees the preceding
+                // accepted move and never a later mode change or client prediction.
+                let mut context = player.context();
+                let outcome = match work.action {
+                    GameAction::Block(
+                        packet @ (packets::BlockPacket::Place { .. }
+                        | packets::BlockPacket::Action { action: 0..=2, .. }),
+                    ) => {
+                        if updates.is_none() {
+                            updates = world.try_updates(&self.owner)?;
+                        }
+                        let Some(batch) = &mut updates else {
+                            self.deferred = Some(work);
+                            break;
+                        };
+                        self.edit(server, batch, player, &mut context, packet)
+                    }
+                    action => {
+                        self.apply(server, player, &mut context, action);
+                        Ok(())
+                    }
+                };
+                self.validate_eating(player, &mut context);
+                self.publish_player(server, player, context);
+                outcome
             };
             let _ = work.reply.send(outcome);
         }
@@ -138,12 +155,78 @@ impl BlockOwner {
         &mut self,
         server: &ServerState,
         player: &PlayerHandle,
-        context: &PlayerContext,
+        context: &mut PlayerContext,
+        action: GameAction,
+    ) {
+        match action {
+            GameAction::Confirm(id, movement) => {
+                if context.pending_teleport == Some(id) {
+                    context.pending_teleport = None;
+                    if let Some(mut movement) = movement {
+                        // A stationary echo is valid before the new terrain has arrived.
+                        if movement.position == Some(context.position) {
+                            movement.position = None;
+                        }
+                        context.move_player(movement, &server.world().blocks(), player);
+                    }
+                }
+            }
+            GameAction::Loaded => context.player_loaded = true,
+            GameAction::Move(movement) => {
+                context.move_player(movement, &server.world().blocks(), player)
+            }
+            GameAction::Mode(mode) => {
+                if context.life.alive() && server.is_op(&player.name) {
+                    self.change_mode(server, player, context, mode);
+                }
+            }
+            GameAction::Block(packet) => self.interact(server, player, context, packet),
+            GameAction::Command { source, command } => {
+                let result = self.player_command(server, player, context, source, command);
+                Self::command_reply(server, source, result);
+            }
+        }
+    }
+
+    fn interact(
+        &mut self,
+        server: &ServerState,
+        player: &PlayerHandle,
+        context: &mut PlayerContext,
         packet: packets::BlockPacket,
     ) {
         match packet {
+            packets::BlockPacket::ChangeDestroyDirection {
+                pos,
+                face,
+                sequence,
+            } => {
+                self.ack(player.id, sequence);
+                if context.can_edit(pos) {
+                    if let Some(work) = self.mining.get_mut(&player.id).filter(|work| {
+                        work.position == pos && context.game_mode == GameMode::Survival
+                    }) {
+                        work.face = face;
+                    }
+                }
+            }
+            packets::BlockPacket::Respawn => self.respawn(server, player, context),
+            packets::BlockPacket::Input { flags } => {
+                if context.ready() {
+                    context.set_shift(flags & 0x20 != 0, &server.world().blocks());
+                }
+            }
+            packets::BlockPacket::Sprint { enabled } => {
+                if context.ready() {
+                    context.motion.sprinting = enabled;
+                }
+            }
+            packets::BlockPacket::Use { hand, sequence } => {
+                self.ack(player.id, sequence);
+                self.start_eating(server, player, context, hand);
+            }
             packets::BlockPacket::Carried { slot } => {
-                if context.ready {
+                if context.ready() {
                     if self
                         .inventories
                         .get(&player.id)
@@ -157,10 +240,9 @@ impl BlockOwner {
             }
             packets::BlockPacket::Creative { slot, stack } => {
                 let inventory = self.inventories.entry(player.id).or_default();
-                if context.ready
+                if context.ready()
                     && context.game_mode == GameMode::Creative
-                    && stack
-                        .is_none_or(|stack| bindings::block_item(stack.item, stack.count).is_some())
+                    && stack.is_none_or(|stack| bindings::supported_item(stack.item, stack.count))
                 {
                     inventory.set(slot, stack);
                 }
@@ -171,7 +253,7 @@ impl BlockOwner {
             }
             packets::BlockPacket::Click(click) => {
                 let inventory = self.inventories.entry(player.id).or_default();
-                if context.ready {
+                if context.ready() {
                     if let Some(stack) = inventory.click(
                         click,
                         context.game_mode,
@@ -183,14 +265,16 @@ impl BlockOwner {
                 server.send_to(player.id, &inventory.content());
             }
             packets::BlockPacket::Close { window } => {
-                if window == 0 && context.ready {
+                if window == 0 && context.ready() {
                     let inventory = self.inventories.entry(player.id).or_default();
                     inventory.close();
                     server.send_to(player.id, &inventory.content());
                 }
             }
             packets::BlockPacket::Action { action, .. } => {
-                if matches!(action, 3 | 4) && context.ready {
+                if action == 5 {
+                    context.life.stop_eating(player);
+                } else if matches!(action, 3 | 4) && context.ready() {
                     let inventory = self.inventories.entry(player.id).or_default();
                     if self.drops.can_throw(context, &server.world().blocks()) {
                         if let Some(stack) =
@@ -206,7 +290,9 @@ impl BlockOwner {
                             inventory.get(inventory.selected),
                         ),
                     );
-                } else if action == 6 && context.ready && context.game_mode != GameMode::Spectator {
+                } else if action == 6 && context.ready() && context.game_mode != GameMode::Spectator
+                {
+                    context.life.stop_eating(player);
                     let inventory = self.inventories.entry(player.id).or_default();
                     inventory.swap_hands();
                     server.send_to(player.id, &inventory.content());
@@ -221,19 +307,22 @@ impl BlockOwner {
         server: &ServerState,
         updates: &mut WorldUpdates<'_>,
         player: &PlayerHandle,
-        context: &PlayerContext,
+        context: &mut PlayerContext,
         packet: packets::BlockPacket,
     ) -> Result<(), WorldError> {
         match packet {
             packets::BlockPacket::Action {
                 action,
                 pos,
+                face,
                 sequence,
-                ..
             } => {
                 self.ack(player.id, sequence);
+                if action == 0 {
+                    context.life.stop_eating(player);
+                }
                 if context.game_mode == GameMode::Survival {
-                    self.mine(server, updates, player, context, action, pos)?;
+                    self.mine(server, updates, player, context, action, pos, face)?;
                 } else {
                     self.cancel_mining(server, player.id);
                     self.break_block(server, updates, player, context, action, pos)?;

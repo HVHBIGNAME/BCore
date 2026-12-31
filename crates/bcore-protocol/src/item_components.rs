@@ -131,7 +131,7 @@ impl<'a> Reader<'a> {
         Some(value)
     }
 
-    fn varint(&mut self) -> Option<i32> {
+    fn signed_varint(&mut self) -> Option<i32> {
         let mut value = 0u32;
         for index in 0..5 {
             let byte = self.u8()?;
@@ -140,10 +140,14 @@ impl<'a> Reader<'a> {
             }
             value |= u32::from(byte & 0x7f) << (index * 7);
             if byte & 0x80 == 0 {
-                return i32::try_from(value).ok();
+                return Some(value as i32);
             }
         }
         None
+    }
+
+    fn varint(&mut self) -> Option<i32> {
+        self.signed_varint().filter(|value| *value >= 0)
     }
 
     fn copy_varint(&mut self, out: &mut Vec<u8>) -> Option<i32> {
@@ -1269,9 +1273,8 @@ pub(crate) fn remap_entity_metadata_payload(
         write_varint(type_id, &mut out);
         match type_id {
             0 => copy_bytes(&mut reader, &mut out, 1)?,
-            1 => {
-                reader.copy_varint(&mut out)?;
-            }
+            // INT metadata (e.g. air while drowning) is signed, unlike IDs and counts.
+            1 => write_varint(reader.signed_varint()?, &mut out),
             2 => {
                 reader.copy_varlong(&mut out)?;
             }

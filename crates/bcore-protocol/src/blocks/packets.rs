@@ -9,12 +9,16 @@ mod click;
 pub(crate) use click::remap_click_26_3;
 pub use click::{Click, ClickKind};
 
+pub const SB_CLIENT_COMMAND: i32 = 12;
 pub const SB_CONTAINER_CLICK: i32 = 18;
 pub const SB_CONTAINER_CLOSE: i32 = 19;
 pub const SB_PLAYER_ACTION: i32 = 41;
+pub const SB_PLAYER_COMMAND: i32 = 42;
+pub const SB_PLAYER_INPUT: i32 = 43;
 pub const SB_SET_CARRIED_ITEM: i32 = 53;
 pub const SB_SET_CREATIVE_SLOT: i32 = 56;
 pub const SB_USE_ITEM_ON: i32 = 66;
+pub const SB_USE_ITEM: i32 = 67;
 pub const CB_BLOCK_ACK: i32 = 4;
 pub const CB_BLOCK_DESTRUCTION: i32 = 5;
 pub const CB_BLOCK_UPDATE: i32 = 8;
@@ -41,6 +45,23 @@ pub struct BlockHit {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum BlockPacket {
+    /// New in protocol 777. Only changes the face used for mining effects.
+    ChangeDestroyDirection {
+        pos: BlockPos,
+        face: u8,
+        sequence: i32,
+    },
+    Respawn,
+    Input {
+        flags: u8,
+    },
+    Sprint {
+        enabled: bool,
+    },
+    Use {
+        hand: u8,
+        sequence: i32,
+    },
     Action {
         action: u8,
         pos: BlockPos,
@@ -158,27 +179,107 @@ fn place(input: &mut Cursor<&[u8]>) -> Result<BlockPacket, PacketError> {
     })
 }
 
+pub(crate) fn player_action(
+    data: &[u8],
+    version: crate::protocol::ProtocolVersion,
+) -> Result<BlockPacket, PacketError> {
+    use crate::protocol::ProtocolVersion;
+    let mut input = Cursor::new(data);
+    let action = bounded(&mut input, 8, "invalid player action")? as u8;
+    let pos = position(&mut input)?;
+    let face = bytes::<1>(&mut input)?[0];
+    if face > 5 {
+        return Err(PacketError::Malformed("invalid block face"));
+    }
+    let sequence = bounded(&mut input, i32::MAX, "negative block sequence")?;
+    if input.position() != data.len() as u64 {
+        return Err(PacketError::Malformed("trailing player action"));
+    }
+    // START stayed at zero. Protocol 777 inserted CHANGE before ABORT, so
+    // RELEASE_USE_ITEM (6) must never be interpreted as an offhand swap.
+    let action = match (version, action) {
+        (ProtocolVersion::V26_2, 8) => return Err(PacketError::Malformed("invalid legacy action")),
+        (ProtocolVersion::V26_2, _) | (_, 0) => action,
+        (ProtocolVersion::V26_3, 1) => {
+            return Ok(BlockPacket::ChangeDestroyDirection {
+                pos,
+                face,
+                sequence,
+            })
+        }
+        (ProtocolVersion::V26_3, _) => action - 1,
+    };
+    Ok(BlockPacket::Action {
+        action,
+        pos,
+        face,
+        sequence,
+    })
+}
+
+pub(crate) fn remap_player_action_26_3(payload: &[u8]) -> Option<Vec<u8>> {
+    let BlockPacket::Action {
+        action,
+        pos,
+        face,
+        sequence,
+    } = player_action(payload, crate::protocol::ProtocolVersion::V26_3).ok()?
+    else {
+        return None;
+    };
+    let mut out = vec![action];
+    out.extend(packed_pos(pos));
+    out.push(face);
+    encode_varint(sequence, &mut out);
+    Some(out)
+}
+
 pub fn parse(id: i32, data: &[u8]) -> Result<Option<BlockPacket>, PacketError> {
     let mut input = Cursor::new(data);
     let packet = match id {
+        SB_CLIENT_COMMAND => {
+            let request = bounded(&mut input, 2, "invalid client command")?;
+            if input.position() != data.len() as u64 {
+                return Err(PacketError::Malformed("trailing client command"));
+            }
+            if request != 0 {
+                return Ok(None);
+            }
+            BlockPacket::Respawn
+        }
+        SB_PLAYER_COMMAND => {
+            let entity = read_varint(&mut input)?;
+            let action = bounded(&mut input, 6, "invalid player command")?;
+            read_varint(&mut input)?;
+            if input.position() != data.len() as u64 {
+                return Err(PacketError::Malformed("trailing player command"));
+            }
+            if entity != crate::join::PLAY_LOGIN_ENTITY_ID || !matches!(action, 1 | 2) {
+                return Ok(None);
+            }
+            BlockPacket::Sprint {
+                enabled: action == 1,
+            }
+        }
+        SB_PLAYER_INPUT => BlockPacket::Input {
+            flags: bytes::<1>(&mut input)?[0],
+        },
+        SB_USE_ITEM => {
+            let hand = bounded(&mut input, 1, "invalid interaction hand")? as u8;
+            let sequence = bounded(&mut input, i32::MAX, "negative use sequence")?;
+            let yaw = f32::from_be_bytes(bytes(&mut input)?);
+            let pitch = f32::from_be_bytes(bytes(&mut input)?);
+            if !yaw.is_finite() || !pitch.is_finite() {
+                return Err(PacketError::Malformed("invalid use rotation"));
+            }
+            BlockPacket::Use { hand, sequence }
+        }
         SB_CONTAINER_CLICK => BlockPacket::Click(click::decode(&mut input, None)?),
         SB_CONTAINER_CLOSE => BlockPacket::Close {
             window: bounded(&mut input, i32::MAX, "invalid window id")?,
         },
         SB_PLAYER_ACTION => {
-            let action = bounded(&mut input, 7, "invalid player action")? as u8;
-            let pos = position(&mut input)?;
-            let face = bytes::<1>(&mut input)?[0];
-            if face > 5 {
-                return Err(PacketError::Malformed("invalid block face"));
-            }
-            let sequence = bounded(&mut input, i32::MAX, "negative block sequence")?;
-            BlockPacket::Action {
-                action,
-                pos,
-                face,
-                sequence,
-            }
+            return player_action(data, crate::protocol::ProtocolVersion::V26_2).map(Some)
         }
         SB_USE_ITEM_ON => place(&mut input)?,
         SB_SET_CARRIED_ITEM => {
@@ -209,7 +310,7 @@ pub fn encode_ack(sequence: i32) -> Vec<u8> {
     frame(CB_BLOCK_ACK, &payload)
 }
 
-fn packed_pos(pos: BlockPos) -> [u8; 8] {
+pub(super) fn packed_pos(pos: BlockPos) -> [u8; 8] {
     (((pos.x as u64 & 0x3ff_ffff) << 38)
         | ((pos.z as u64 & 0x3ff_ffff) << 12)
         | (pos.y as u64 & 0xfff))
@@ -222,6 +323,16 @@ pub(super) fn encode_cracks(id: i32, pos: BlockPos, stage: u8) -> Vec<u8> {
     payload.extend_from_slice(&packed_pos(pos));
     payload.push(stage);
     frame(CB_BLOCK_DESTRUCTION, &payload)
+}
+
+pub(super) fn mining_event(pos: BlockPos, face: u8, sound: bool) -> Vec<u8> {
+    use crate::protocol::{Packet, ProtocolVersion};
+    let kind = if sound { 2020i32 } else { 2019 };
+    let mut body = kind.to_be_bytes().to_vec();
+    body.extend(packed_pos(pos));
+    body.extend(i32::from(face).to_be_bytes());
+    body.push(0);
+    frame(Packet::PlayLevelEvent.id(ProtocolVersion::V26_2), &body)
 }
 
 pub fn encode_block_update(pos: BlockPos, state: u32) -> Vec<u8> {

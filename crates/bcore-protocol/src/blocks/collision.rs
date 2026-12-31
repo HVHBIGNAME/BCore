@@ -174,6 +174,8 @@ pub(super) fn contains_fluid(version: ChunkStoreVersion, id: u32) -> bool {
 pub(super) struct Motion {
     pub delta: [f64; 3],
     pub grounded: bool,
+    pub support: Option<u32>,
+    pub inside: bool,
 }
 
 /// Resolve Y first, then the larger horizontal component. Missing Level cells
@@ -205,6 +207,7 @@ pub(super) fn sweep(
     }
     let table = catalog();
     let mut obstacles = Vec::new();
+    let mut states = Vec::new();
     for y in min[1].max(MIN_Y)..=max[1].min(MAX_Y) {
         for z in min[2]..=max[2] {
             for x in min[0]..=max[0] {
@@ -217,7 +220,10 @@ pub(super) fn sweep(
                     continue;
                 };
                 let cell = table.cell(version, id)?;
-                obstacles.extend(table.boxes(cell).iter().map(|b| b.translated(pos)));
+                for &shape in table.boxes(cell) {
+                    obstacles.push(shape.translated(pos));
+                    states.push(id);
+                }
             }
         }
     }
@@ -233,8 +239,24 @@ pub(super) fn sweep(
             body = body.offset(a, delta[a]);
         }
     }
-    let grounded = body.clip(&obstacles, 1, -1.0e-5) > -1.0e-5;
-    Some(Motion { delta, grounded })
+    let foot = body.offset(1, -1.0e-5);
+    let distance = |shape: &Aabb| {
+        let x = shape.0[0] + shape.0[3] - body.0[0] - body.0[3];
+        let z = shape.0[2] + shape.0[5] - body.0[2] - body.0[5];
+        x * x + z * z
+    };
+    let support = obstacles
+        .iter()
+        .zip(states)
+        .filter(|(b, _)| b.0[4] <= body.0[1] + EPSILON && foot.intersects(**b))
+        .min_by(|(a, _), (b, _)| distance(a).total_cmp(&distance(b)))
+        .map(|(_, state)| state);
+    Some(Motion {
+        delta,
+        grounded: support.is_some(),
+        support,
+        inside: obstacles.iter().any(|b| body.intersects(*b)),
+    })
 }
 
 #[cfg(test)]
