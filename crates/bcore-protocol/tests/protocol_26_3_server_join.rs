@@ -244,6 +244,7 @@ fn live_26_3_server_accepts_777_and_streams_26_3_chunks() {
     let mut load_start = false;
     let mut inventory = false;
     let mut held = false;
+    let mut experience = false;
     let mut chunks = 0usize;
     let mut saw_batch_finished = false;
     let deadline = Instant::now() + Duration::from_secs(30);
@@ -269,8 +270,13 @@ fn live_26_3_server_accepts_777_and_streams_26_3_chunks() {
                 assert_eq!(data, p::play_frames()[21].1);
                 inventory = true;
             }
+            x if x == Packet::PlaySetExperience.id(ProtocolVersion::V26_3) => {
+                assert!(!experience, "duplicate XP at login");
+                assert_eq!((id, data), p::play_frames()[26]);
+                experience = true;
+            }
             x if x == Packet::PlayChunkBatchStart.id(ProtocolVersion::V26_3) => {
-                assert!(load_start && inventory && held);
+                assert!(load_start && inventory && held && experience);
                 saw_batch_start = true;
             }
             x if x == Packet::PlayLevelChunkWithLight.id(ProtocolVersion::V26_3) => {

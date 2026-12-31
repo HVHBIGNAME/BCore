@@ -160,6 +160,7 @@ pub enum WorldError {
     Generation(GenerationError),
     Native(NativeRequestError),
     Store(Arc<ChunkStoreError>),
+    PlayerData(Arc<std::io::Error>),
     Mutation(&'static str),
 }
 
@@ -169,6 +170,7 @@ impl std::fmt::Display for WorldError {
             Self::Generation(error) => write!(f, "{error}"),
             Self::Native(error) => write!(f, "{error}"),
             Self::Store(error) => write!(f, "{error}"),
+            Self::PlayerData(error) => write!(f, "player data: {error}"),
             Self::Mutation(reason) => write!(f, "world mutation: {reason}"),
         }
     }
@@ -180,6 +182,7 @@ impl std::error::Error for WorldError {
             Self::Generation(error) => Some(error),
             Self::Native(error) => Some(error),
             Self::Store(error) => Some(error.as_ref()),
+            Self::PlayerData(error) => Some(error.as_ref()),
             Self::Mutation(_) => None,
         }
     }

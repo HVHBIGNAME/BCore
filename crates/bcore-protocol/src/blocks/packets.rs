@@ -400,8 +400,9 @@ pub fn encode_content(
     frame(CB_CONTAINER_CONTENT, &payload)
 }
 
+#[cfg(test)]
 pub(crate) fn initial_inventory() -> Vec<u8> {
-    encode_content(INITIAL_STATE_ID, &[None; PLAYER_MENU_SLOTS], None)
+    super::inventory::Inventory::default().content()
 }
 
 pub(super) fn encode_light(pos: ChunkPos, data: &[u8]) -> Vec<u8> {

@@ -9,6 +9,9 @@ use bcore_worldgen::loot::LootEngine;
 use bcore_worldgen::structure::template::Nbt;
 use std::io::Cursor;
 
+#[path = "profile.rs"]
+mod profile;
+
 const TABLE: &str = "minecraft:chests/ancient_city";
 const SEED: i64 = -7254086727650229488;
 

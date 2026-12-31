@@ -30,6 +30,27 @@ impl Default for Exposure {
 }
 
 impl Exposure {
+    pub(super) fn restored(air: i32, fire: i32, frozen: u8) -> Self {
+        Self {
+            air,
+            fire,
+            frozen,
+            flags: u8::from(fire > 0),
+        }
+    }
+
+    pub(super) fn join_frames(&self, out: &mut Vec<u8>) {
+        if self.air != MAX_AIR {
+            out.extend(wire::air(self.air));
+        }
+        if self.flags != 0 {
+            out.extend(wire::flags(self.flags));
+        }
+        if self.frozen != 0 {
+            out.extend(wire::frozen(self.frozen));
+        }
+    }
+
     fn breathe(&mut self, submerged: bool, hold: bool) -> bool {
         if !submerged {
             self.air = (self.air + 4).min(MAX_AIR);

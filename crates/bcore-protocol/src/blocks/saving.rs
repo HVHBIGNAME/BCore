@@ -3,12 +3,14 @@ use std::collections::BTreeMap;
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
 use std::thread::{self, JoinHandle};
 
+use super::profile::SaveProfiles;
 use crate::chunk_store::ChunkStore;
 use crate::shared::PlayerId;
 use crate::world_state::{DirtyBatch, WorldError};
 
 pub(super) struct SaveJob {
     pub batch: DirtyBatch,
+    pub profiles: SaveProfiles,
     pub acks: BTreeMap<PlayerId, i32>,
 }
 
@@ -25,12 +27,15 @@ pub(super) struct SaveWorker {
 }
 
 impl SaveWorker {
-    pub(super) fn new(store: Option<ChunkStore>) -> Result<Self, WorldError> {
-        Self::with_writer(move |batch| batch.write(store.as_ref()))
+    pub(super) fn new(store: Option<ChunkStore>, seed: i64) -> Result<Self, WorldError> {
+        Self::with_writer(move |job| {
+            job.profiles
+                .write_with(store.as_ref(), seed, || job.batch.write(store.as_ref()))
+        })
     }
 
     fn with_writer(
-        mut write: impl FnMut(&DirtyBatch) -> Result<(), WorldError> + Send + 'static,
+        mut write: impl FnMut(&SaveJob) -> Result<(), WorldError> + Send + 'static,
     ) -> Result<Self, WorldError> {
         let (sender, jobs) = mpsc::sync_channel::<SaveJob>(1);
         let (completed, receiver) = mpsc::channel();
@@ -38,7 +43,7 @@ impl SaveWorker {
             .name("bcore-save".into())
             .spawn(move || {
                 for job in jobs {
-                    let result = write(&job.batch);
+                    let result = write(&job);
                     if completed.send(SaveCompletion { job, result }).is_err() {
                         break;
                     }
@@ -125,6 +130,7 @@ mod tests {
         worker
             .start(SaveJob {
                 batch: DirtyBatch::default(),
+                profiles: SaveProfiles::default(),
                 acks: BTreeMap::from([(1, 42)]),
             })
             .unwrap();

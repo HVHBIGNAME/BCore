@@ -3,6 +3,8 @@ use std::collections::BTreeMap;
 use super::food::Vitals;
 use super::{wire, Damage, GameMode, Life, PlayerHandle};
 
+mod persistence;
+
 /// Only effects with a server-side implementation may be granted. The numeric
 /// values are checked against both MOB_EFFECT registries in the fixture tests.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

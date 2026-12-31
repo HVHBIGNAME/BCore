@@ -124,6 +124,7 @@ pub struct PlayerHandle {
     /// Set when the player should be disconnected (`/kick`, `/stop`).
     pub kicked: Arc<AtomicBool>,
     interaction: Arc<Mutex<crate::blocks::PlayerContext>>,
+    pub(crate) first_inventory: Option<Arc<crate::blocks::FirstInventory>>,
 }
 
 impl PlayerHandle {
@@ -193,6 +194,7 @@ pub struct ServerState {
     bans: Mutex<BTreeMap<String, String>>,
     pub scoreboard: Mutex<crate::scoreboard::Scoreboard>,
     pub(crate) blocks: crate::blocks::BlockQueue,
+    pub(crate) profiles: crate::blocks::Reservations,
 }
 
 /// Cheap-to-clone handle to the shared server state.
@@ -294,6 +296,7 @@ impl ServerState {
             bans: Mutex::new(BTreeMap::new()),
             scoreboard: Mutex::new(crate::scoreboard::Scoreboard::default()),
             blocks: crate::blocks::BlockQueue::default(),
+            profiles: crate::blocks::Reservations::default(),
         }
     }
 
@@ -352,27 +355,55 @@ impl ServerState {
         self.broadcast(&encode_set_day_time(clock.game_time, ticks));
     }
 
-    /// Register a player and return its handle (with a fresh outbox).
+    /// Register a transient player for embedding without opening a disk profile.
     pub fn join(&self, name: &str, uuid: [u8; 16]) -> PlayerHandle {
+        self.register(name, uuid, Default::default(), None)
+    }
+
+    pub(crate) fn join_profile(
+        &self,
+        name: &str,
+        uuid: [u8; 16],
+        context: crate::blocks::PlayerContext,
+        first: crate::blocks::FirstInventory,
+        view: &crate::world::PlayerView,
+    ) -> PlayerHandle {
+        self.register(name, uuid, context, Some((first, view)))
+    }
+
+    fn register(
+        &self,
+        name: &str,
+        uuid: [u8; 16],
+        context: crate::blocks::PlayerContext,
+        profile: Option<(crate::blocks::FirstInventory, &crate::world::PlayerView)>,
+    ) -> PlayerHandle {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        let handle = PlayerHandle {
+        let mut handle = PlayerHandle {
             id,
             name: name.to_string(),
             uuid,
             outbox: Arc::new(Outbox::default()),
             kicked: Arc::new(AtomicBool::new(false)),
-            interaction: Arc::new(Mutex::new(crate::blocks::PlayerContext::default())),
+            interaction: Arc::new(Mutex::new(context)),
+            first_inventory: None,
         };
-        if let Ok(mut players) = self.players.write() {
-            players.insert(id, handle.clone());
+        let mut players = self.players.write().expect("player registry lock");
+        if let Some((first, view)) = profile {
+            handle.first_inventory = Some(Arc::new(first));
+            handle.initialize_view(view);
+            self.profiles.activate(&handle);
         }
+        players.insert(id, handle.clone());
         handle
     }
 
     /// Remove a player from the registry.
     pub fn leave(&self, id: PlayerId) {
         if let Ok(mut players) = self.players.write() {
-            players.remove(&id);
+            if let Some(handle) = players.remove(&id) {
+                self.profiles.leave(handle);
+            }
         }
     }
 

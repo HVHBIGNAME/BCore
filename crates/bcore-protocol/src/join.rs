@@ -18,7 +18,7 @@ use sha2::Digest;
 
 use bcore_core::varint::encode_varint;
 
-use crate::blocks::{GameAction, PendingActions};
+use crate::blocks::{GameAction, Login, PendingActions};
 use crate::chat::{
     encode_player_chat, encode_profileless_chat, encode_system_chat, encode_system_message,
     parse_chat_input, parse_gamemode, ChatInput, CHAT_TYPE_SAY_COMMAND, SB_CHANGE_GAMEMODE,
@@ -26,8 +26,8 @@ use crate::chat::{
 use crate::command::{self, CommandContext, Destination, Effect};
 use crate::commands::{bcore_command_tree, CB_DECLARE_COMMANDS};
 use crate::gameplay::{
-    encode_abilities_for, encode_full_health, encode_player_info_add, encode_player_info_remove,
-    GameMode, CB_ABILITIES, CB_UPDATE_HEALTH, CB_UPDATE_TIME,
+    encode_abilities_for, encode_player_info_add, encode_player_info_remove, CB_ABILITIES,
+    CB_GAME_STATE_CHANGE, CB_UPDATE_HEALTH, CB_UPDATE_TIME,
 };
 use crate::nbt::Component;
 use crate::packet::{
@@ -60,6 +60,10 @@ const CONFIG_KNOWN_PACKS_RESPONSE_ID: i32 = 0x07;
 const CONFIG_FINISH_ID: i32 = 0x03;
 const PLAY_POSITION_ID: i32 = 0x48;
 const PLAY_PLAYER_INFO_ID: i32 = 0x46;
+const PLAY_HELD_SLOT_ID: i32 = 0x69;
+const PLAY_EXPERIENCE_ID: i32 = 0x67;
+const PLAY_ENTITY_EVENT_ID: i32 = 0x22;
+const PLAY_DEFAULT_SPAWN_ID: i32 = 0x61;
 const PLAY_KEEP_ALIVE_ID: i32 = 0x2c;
 const PLAY_DIFFICULTY_ID: i32 = 0x0a;
 /// Clientbound `kick_disconnect`: present in the capture, never replayed.
@@ -158,6 +162,28 @@ fn parse_captured(bytes: &[u8]) -> CapturedPackets {
     CapturedPackets { items }
 }
 
+/// Reserve the offline profile before login success on both protocols. A
+/// damaged file stays intact and the server remains available to other players.
+pub(crate) fn reserve_profile<'a>(
+    stream: &mut TcpStream,
+    server: &'a SharedServer,
+    name: &'a str,
+) -> Result<Option<Login<'a>>, PacketError> {
+    match Login::reserve(server, name) {
+        Ok(login) => Ok(Some(login)),
+        Err(error) => {
+            let reason = if error.kind() == std::io::ErrorKind::AlreadyExists {
+                "This player is already connected"
+            } else {
+                eprintln!("[bcore] cannot load player {name:?}: {error}");
+                "Cannot load player data"
+            };
+            stream.write_all(&crate::login::encode_login_disconnect(reason))?;
+            Ok(None)
+        }
+    }
+}
+
 /// Drive a full offline-mode join for an already-connected stream.
 ///
 /// `server` is the shared registry every connection thread uses to see the other
@@ -175,6 +201,9 @@ pub fn run_login_and_join(
     if cursor.position() != cursor.get_ref().len() as u64 {
         return Err(PacketError::Malformed("trailing login-start payload"));
     }
+    let Some(profile) = reserve_profile(stream, server, &name)? else {
+        return Ok(());
+    };
     println!("[BCore] join: {name} (offline)");
 
     stream.write_all(&encode_login_success(&uuid, &name, server.session_id()))?;
@@ -195,11 +224,11 @@ pub fn run_login_and_join(
     eprintln!("[BCore] config replay done");
     // Non-blocking reads for the play phase: teleport confirm may lag the chunks.
     stream.set_read_timeout(Some(Duration::from_millis(50)))?;
-    let mut view = play_replay(stream, &uuid, &name, server)?;
+    let mut view = play_replay(stream, &uuid, &name, server, &profile)?;
 
     // Register only once the player is really in the world, so a failed join
     // never leaves a ghost in `/list`.
-    let handle = server.join(&name, uuid);
+    let handle = profile.register(uuid, &view);
     let result = send_join_state(stream, &view, server, &handle).and_then(|_| {
         announce_join(server, &handle);
         let requests = server.world().payload_stream();
@@ -216,7 +245,7 @@ pub fn run_login_and_join(
 }
 
 /// Send the chat/command/gameplay state a joining player needs: the command
-/// tree, full health, the time of day, the abilities for its gamemode, and the
+/// tree, player state, inventory, the time of day, the abilities for its gamemode, and the
 /// tab list (a `player_info` add-player entry for every online player).
 pub(crate) fn send_join_state<S: GameStream>(
     stream: &mut S,
@@ -232,7 +261,11 @@ pub(crate) fn send_join_state<S: GameStream>(
         if server.is_op(&handle.name) { 4 } else { 0 },
     ));
     out.extend_from_slice(&bcore_command_tree().encode());
-    out.extend_from_slice(&encode_full_health());
+    handle
+        .first_inventory
+        .as_ref()
+        .expect("registered login")
+        .join_frames(&handle.context().life, &mut out);
     // Include the current mode of every player already on the server.
     for player in server.players() {
         let mode = if player.id == handle.id {
@@ -256,7 +289,7 @@ pub(crate) fn announce_join(server: &SharedServer, handle: &PlayerHandle) {
     );
     server.broadcast_except(handle.id, &notice);
     // Add the joiner to everyone's tab list (it already added itself).
-    let add = encode_player_info_add(&handle.uuid, &handle.name, GameMode::Survival, 0);
+    let add = encode_player_info_add(&handle.uuid, &handle.name, handle.context().game_mode, 0);
     server.broadcast_except(handle.id, &add);
     let online = server.player_count();
     server.send_to(
@@ -328,6 +361,15 @@ fn skip_play_capture(id: i32) -> bool {
             | CB_UPDATE_HEALTH
             | CB_UPDATE_TIME
             | CB_ABILITIES
+            | CB_GAME_STATE_CHANGE
+            | crate::blocks::packets::CB_CONTAINER_CONTENT
+            | crate::world::CB_UPDATE_VIEW_POSITION
+            | crate::entity::CB_ENTITY_METADATA
+            | crate::entity::CB_ENTITY_ATTRIBUTES
+            | PLAY_HELD_SLOT_ID
+            | PLAY_EXPERIENCE_ID
+            | PLAY_ENTITY_EVENT_ID
+            | PLAY_DEFAULT_SPAWN_ID
             | PLAY_LOGIN_ID
             | PLAY_DIFFICULTY_ID
             | PLAY_KICK_DISCONNECT_ID
@@ -351,17 +393,23 @@ fn validate_known_packs_response(data: &[u8]) -> Result<(), PacketError> {
     Ok(())
 }
 
-/// Replay the captured play packets, skipping the recorded chunk batch, the
-/// packets BCore now generates itself, and the capture's trailing kick; returns
-/// a view centred on the spawn position.
+/// Use only the old capture's horizontal spawn hint. A single live position
+/// replaces both the old superflat teleport and the surface correction.
 fn play_replay(
     stream: &mut TcpStream,
     uuid: &[u8; 16],
     name: &str,
     server: &SharedServer,
+    profile: &Login<'_>,
 ) -> Result<PlayerView, PacketError> {
     let packets = parse_captured(PLAY_PACKETS);
-    let mut view = PlayerView::new(0.0, 0.0, 0.0).with_view_distance(server.view_distance());
+    let (x, _, z) = packets
+        .items
+        .iter()
+        .find(|(id, _)| *id == PLAY_POSITION_ID)
+        .and_then(|(_, data)| parse_spawn_position(data))
+        .expect("legacy spawn hint");
+    let view = profile.view(x.floor() as i32, z.floor() as i32)?;
     stream.write_all(&encode_play_login(
         &view,
         server.world().seed(),
@@ -373,26 +421,19 @@ fn play_replay(
             continue;
         }
 
-        if *pid == PLAY_PLAYER_INFO_ID && data.len() > 2 {
-            let rebuilt = rebuild_player_info(uuid, name);
-            let mut out = Vec::new();
-            write_packet(&mut out, *pid, &rebuilt);
-            stream.write_all(&out)?;
+        if *pid == PLAY_POSITION_ID {
+            stream.write_all(&crate::world::encode_position(
+                1,
+                [view.x, view.y, view.z],
+                [view.yaw, view.pitch],
+                profile.velocity_y(),
+            ))?;
+        } else if *pid == PLAY_PLAYER_INFO_ID && data.len() > 2 {
+            stream.write_all(&encode_player_info_add(uuid, name, view.game_mode, 0))?;
         } else {
             let mut out = Vec::new();
             write_packet(&mut out, *pid, data);
             stream.write_all(&out)?;
-        }
-
-        if *pid == PLAY_POSITION_ID {
-            if let Some(spawn) = parse_spawn_position(data) {
-                view = PlayerView::new(spawn.0, spawn.1, spawn.2)
-                    .with_view_distance(server.view_distance());
-            }
-            let mut cursor = Cursor::new(data.as_slice());
-            view.expect_teleport(read_varint(&mut cursor)?);
-            // Don't block on the teleport confirm here: the chunks must reach the
-            // client immediately, and the confirm is handled later in play_loop.
         }
     }
     Ok(view)
@@ -407,12 +448,7 @@ fn parse_spawn_position(data: &[u8]) -> Option<(f64, f64, f64)> {
     Some((f(0), f(8), f(16)))
 }
 
-/// Send the first chunk batch so the player lands on solid ground.
-///
-/// The captured `position` packet spawns the player at the superflat surface
-/// (y = -60). Real terrain sits far above that, so the player is teleported to
-/// the generated surface *before* the chunks go out — otherwise they would spawn
-/// buried in stone and suffocate.
+/// Deliver the first chunk batch at the position already announced to the client.
 pub(crate) fn stream_initial_chunks<S: GameStream>(
     stream: &mut S,
     view: &mut PlayerView,
@@ -421,18 +457,6 @@ pub(crate) fn stream_initial_chunks<S: GameStream>(
     requests: &crate::world_state::PayloadStream,
 ) -> Result<usize, PacketError> {
     let world = server.world();
-    // Spawn on the nearest solid land near the live spawn (the captured
-    // `position` packet pins a fixed spawn that may sit in the water).
-    let (x, y, z) = world
-        .try_land_spawn(view.x.floor() as i32, view.z.floor() as i32)
-        .map_err(|error| PacketError::Io(std::io::Error::other(error)))?;
-    if (y - view.y).abs() > 0.5 || (x - view.x).abs() > 0.5 || (z - view.z).abs() > 0.5 {
-        let frame = view.teleport(x, y, z);
-        stream.write_all(&frame)?;
-        view.spawn = (x, y, z);
-    }
-
-    handle.initialize_view(view);
     // Stream the remaining view through subsequent bounded batches.
     requests.update(view.generation_chunks());
     let sent = stream_world_chunks(stream, view, server, handle, 4)?;
@@ -890,22 +914,4 @@ mod tests {
         // Vanilla's non-op tree has 26 nodes; BCore's has its own count.
         assert_eq!(captured_tree[0], 26);
     }
-}
-
-/// Rebuild the `player_info` add-player packet with the given identity.
-///
-/// Template structure (action 0xff, all flags): action(u8) + count(varint) +
-/// uuid(16) + name(string) + properties(varint 0) + trailing fixed fields
-/// (chatSession, gamemode, listed, latency, displayName, listPriority, showHat).
-fn rebuild_player_info(uuid: &[u8; 16], name: &str) -> Vec<u8> {
-    let mut out = Vec::new();
-    out.push(0xff); // action = all flags
-    encode_varint(1, &mut out); // count
-    out.extend_from_slice(uuid);
-    write_string(name, &mut out);
-    encode_varint(0, &mut out); // properties
-                                // chatSession=false, gamemode=0(survival), listed=true, latency=0,
-                                // displayName=none, listPriority=0, showHat=true
-    out.extend_from_slice(&[0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01]);
-    out
 }

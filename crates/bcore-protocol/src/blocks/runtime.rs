@@ -13,6 +13,8 @@ use crate::gameplay::GameMode;
 use crate::shared::{PlayerHandle, PlayerId, ServerState};
 use crate::world_state::{WorldError, WorldMutationOwner, WorldUpdates};
 
+const PLAYER_SAVE_INTERVAL: u32 = 6000;
+
 pub(crate) struct BlockOwner {
     pub(super) owner: WorldMutationOwner,
     pub(super) inventories: BTreeMap<PlayerId, Inventory>,
@@ -24,6 +26,7 @@ pub(crate) struct BlockOwner {
     acks: BTreeMap<PlayerId, i32>,
     light_updates: BTreeSet<bcore_core::ChunkPos>,
     deferred: Option<super::queue::QueuedAction>,
+    since_save: u32,
     saver: SaveWorker,
 }
 
@@ -43,7 +46,8 @@ impl BlockOwner {
             acks: BTreeMap::new(),
             light_updates: BTreeSet::new(),
             deferred: None,
-            saver: SaveWorker::new(server.world().store().cloned())?,
+            since_save: 0,
+            saver: SaveWorker::new(server.world().store().cloned(), server.world().seed())?,
         })
     }
 
@@ -51,16 +55,25 @@ impl BlockOwner {
         if let Some(done) = self.saver.poll()? {
             self.saved(server, done)?;
         }
-        let departed: Vec<_> = self
+        // Identify transient departures first. leave() transfers a persistent
+        // handle before releasing the registry lock, so retire() can always
+        // snapshot its last tick before we remove any private slots.
+        let mut departed: BTreeSet<_> = self
             .inventories
             .keys()
             .copied()
-            .filter(|&id| server.player(id).is_none_or(|player| player.is_kicked()))
+            .filter(|&id| {
+                server
+                    .player(id)
+                    .is_none_or(|p| p.is_kicked() && p.first_inventory.is_none())
+            })
             .collect();
+        departed.extend(server.profiles.retire(&self.inventories));
         for id in departed {
             self.close_chest(server, id, true);
             self.inventories.remove(&id);
         }
+        self.since_save = self.since_save.saturating_add(1);
         self.drain_actions(server)?;
         self.tick_players(server);
         if !self.mining.is_empty() || !self.drops.is_empty() {
@@ -96,6 +109,11 @@ impl BlockOwner {
             } else {
                 // Resolve state in FIFO order. A queued edit sees the preceding
                 // accepted move and never a later mode change or client prediction.
+                if let Some(first) = &player.first_inventory {
+                    self.inventories
+                        .entry(player.id)
+                        .or_insert_with(|| first.adopt());
+                }
                 let mut context = player.context();
                 let outcome = match work.action {
                     GameAction::Block(packet)
@@ -130,15 +148,35 @@ impl BlockOwner {
             self.flush_light(server, batch);
         }
         if !self.saver.active() {
-            if !world.has_dirty_chunks() {
-                self.flush_acks(server);
-            } else {
+            let batch = if world.has_dirty_chunks() {
                 if updates.is_none() {
                     updates = world.try_updates(&self.owner)?;
                 }
                 let Some(batch) = updates else { return Ok(()) };
+                Some(batch.dirty_snapshot()?)
+            } else {
+                None
+            };
+            let profiles = if world.store().is_some() {
+                let all = self.since_save >= PLAYER_SAVE_INTERVAL;
+                if all {
+                    self.since_save = 0;
+                }
+                let changed = self
+                    .inventories
+                    .iter_mut()
+                    .filter_map(|(&id, inv)| inv.take_dirty().then_some(id))
+                    .collect();
+                server.profiles.batch(&self.inventories, &changed, all)
+            } else {
+                Default::default()
+            };
+            if batch.is_none() && profiles.is_empty() {
+                self.flush_acks(server);
+            } else {
                 self.saver.start(SaveJob {
-                    batch: batch.dirty_snapshot()?,
+                    batch: batch.unwrap_or_default(),
+                    profiles,
                     acks: std::mem::take(&mut self.acks),
                 })?;
             }
@@ -150,7 +188,16 @@ impl BlockOwner {
         if let Some(done) = self.saver.finish()? {
             self.saved(server, done)?;
         }
-        server.world().flush_dirty_chunks(&self.owner)?;
+        let world = server.world();
+        let profiles = server
+            .profiles
+            .batch(&self.inventories, &BTreeSet::new(), true);
+        profiles.write_with(world.store(), world.seed(), || {
+            world.flush_dirty_chunks(&self.owner).map(|_| ())
+        })?;
+        if world.store().is_some() {
+            server.profiles.saved(&profiles);
+        }
         self.flush_acks(server);
         Ok(())
     }
@@ -160,6 +207,7 @@ impl BlockOwner {
         server
             .world()
             .complete_dirty_save(&self.owner, &done.job.batch)?;
+        server.profiles.saved(&done.job.profiles);
         for (player, sequence) in done.job.acks {
             server.send_to(player, &packets::encode_ack(sequence));
         }
@@ -278,7 +326,7 @@ impl BlockOwner {
                     {
                         self.cancel_mining(server, player.id);
                     }
-                    self.inventories.entry(player.id).or_default().selected = slot;
+                    self.inventories.entry(player.id).or_default().select(slot);
                 }
             }
             packets::BlockPacket::Creative { slot, stack } => {

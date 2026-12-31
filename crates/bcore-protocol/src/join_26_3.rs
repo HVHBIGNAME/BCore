@@ -15,7 +15,6 @@ use crate::protocol_26_3::{
 };
 use crate::protocol_stream::Stream26_3;
 use crate::shared::SharedServer;
-use crate::world::PlayerView;
 
 const VERSION: ProtocolVersion = ProtocolVersion::V26_3;
 const MAX_PLAYERS: i32 = 20;
@@ -76,6 +75,9 @@ pub fn run_login_and_join(
     if cursor.position() != cursor.get_ref().len() as u64 {
         return Err(PacketError::Malformed("trailing login-start payload"));
     }
+    let Some(profile) = crate::join::reserve_profile(stream, server, &name)? else {
+        return Ok(());
+    };
     println!("[BCore] 26.3 join: {name} (offline)");
     let success = LoginSuccess {
         uuid,
@@ -97,11 +99,7 @@ pub fn run_login_and_join(
     eprintln!("[BCore] 26.3 configuration replay done");
 
     let world = server.world();
-    let (spawn_x, spawn_y, spawn_z) = world
-        .try_land_spawn(0, 0)
-        .map_err(|error| PacketError::Io(std::io::Error::other(error)))?;
-    let mut view =
-        PlayerView::new(spawn_x, spawn_y, spawn_z).with_view_distance(server.view_distance());
+    let mut view = profile.view(0, 0)?;
     let login = PlayLogin {
         entity_id: crate::join::PLAY_LOGIN_ENTITY_ID,
         hardcore: false,
@@ -132,34 +130,22 @@ pub fn run_login_and_join(
     stream.write_all(&encode_play_login(&login))?;
     let position = PlayerPosition {
         teleport_id: 1,
-        x: spawn_x,
-        y: spawn_y,
-        z: spawn_z,
+        x: view.x,
+        y: view.y,
+        z: view.z,
         delta_x: 0.0,
-        delta_y: 0.0,
+        delta_y: profile.velocity_y(),
         delta_z: 0.0,
-        yaw: 0.0,
-        pitch: 0.0,
+        yaw: view.yaw,
+        pitch: view.pitch,
         relatives: 0,
     };
     stream.write_all(&encode_player_position(&position))?;
-    view.expect_teleport(1);
 
     let mut wrapped = Stream26_3::new(stream);
-    let handle = server.join(&name, uuid);
+    let handle = profile.register(uuid, &view);
     let result = (|| -> Result<(), PacketError> {
         crate::join::send_join_state(&mut wrapped, &view, server, &handle)?;
-        // These native join signals precede the first terrain batch. In
-        // particular, the client waits for LEVEL_CHUNKS_LOAD_START (13).
-        let mut held = Vec::new();
-        write_packet(
-            &mut held,
-            Packet::PlaySetHeldSlot.id(ProtocolVersion::V26_2),
-            &[0],
-        );
-        wrapped.write_all(&held)?;
-        wrapped.write_all(&crate::gameplay::encode_game_state_change(13, 0.0))?;
-        wrapped.write_all(&crate::blocks::packets::initial_inventory())?;
         crate::join::announce_join(server, &handle);
         let requests = server.world().payload_stream();
         let sent = crate::join::stream_initial_chunks(

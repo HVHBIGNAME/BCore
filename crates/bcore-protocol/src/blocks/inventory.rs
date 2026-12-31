@@ -35,6 +35,7 @@ pub(super) struct Inventory {
     drag: Option<Drag>,
     chest: Option<ChestView>,
     counter: i32,
+    dirty: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +54,7 @@ impl Default for Inventory {
             drag: None,
             chest: None,
             counter: 0,
+            dirty: false,
         }
     }
 }
@@ -100,6 +102,39 @@ fn distribute(slots: &mut [Slot], stack: &mut Slot, order: impl Iterator<Item = 
 }
 
 impl Inventory {
+    /// Called only when a save can take ownership of this revision.
+    pub(super) fn take_dirty(&mut self) -> bool {
+        std::mem::take(&mut self.dirty)
+    }
+
+    pub(super) fn select(&mut self, slot: u8) {
+        self.dirty |= self.selected != slot;
+        self.selected = slot;
+    }
+
+    pub(super) fn cursor(&self) -> Option<&ItemStack> {
+        self.cursor.as_ref()
+    }
+
+    pub(super) fn restore_cursor(&mut self, cursor: Slot) {
+        self.cursor = cursor;
+    }
+
+    /// A save may occur while dragging or viewing a container. Only privately
+    /// owned items cross the boundary. Merge the cursor as on a normal close.
+    pub(super) fn detached(&self) -> Self {
+        let mut snapshot = Self {
+            selected: self.selected,
+            slots: self.slots.clone(),
+            cursor: self.cursor.clone(),
+            ..Self::default()
+        };
+        snapshot.close();
+        snapshot.state = packets::INITIAL_STATE_ID;
+        snapshot.dirty = false;
+        snapshot
+    }
+
     pub fn chest(&self) -> Option<&ChestView> {
         self.chest.as_ref()
     }
@@ -180,6 +215,7 @@ impl Inventory {
 
     pub fn set(&mut self, index: u8, stack: Slot) {
         if let Some(slot) = menu_slot(index) {
+            self.dirty |= self.slots[slot] != stack;
             self.slots[slot] = stack;
             self.drag = None;
         }
@@ -194,6 +230,7 @@ impl Inventory {
     }
 
     pub fn swap_hands(&mut self) {
+        self.dirty |= self.get(self.selected) != self.get(40);
         self.slots
             .swap(HOTBAR.start + self.selected as usize, OFFHAND);
         self.advance();
@@ -203,6 +240,7 @@ impl Inventory {
         let mut taken = None;
         transfer(&mut self.slots[menu_slot(index)?], &mut taken, count.into());
         if taken.is_some() {
+            self.dirty = true;
             self.drag = None;
         }
         taken
@@ -221,6 +259,7 @@ impl Inventory {
         distribute(&mut self.slots, &mut rest, HOTBAR.chain(MAIN));
         let accepted = count - rest.as_ref().map_or(0, ItemStack::count);
         if accepted != 0 {
+            self.dirty = true;
             self.advance();
         }
         accepted as u8
@@ -241,6 +280,7 @@ impl Inventory {
 
     pub fn take_cursor(&mut self) -> Slot {
         let stack = self.cursor.take()?;
+        self.dirty = true;
         self.advance();
         Some(stack)
     }
@@ -254,6 +294,7 @@ impl Inventory {
             }
         }
         self.selected = 0;
+        self.dirty = true;
         self.advance();
     }
 
@@ -277,6 +318,7 @@ impl Inventory {
             }
         }
         if limit > 0 && removed > 0 {
+            self.dirty = true;
             self.advance();
         }
         removed
@@ -315,6 +357,7 @@ impl Inventory {
             }
             self.slots[MAIN.start..].swap_with_slice(&mut menu.slots[offset..]);
             self.cursor = menu.cursor;
+            self.dirty = true;
             self.advance();
         }
         dropped

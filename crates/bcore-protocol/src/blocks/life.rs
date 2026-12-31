@@ -5,6 +5,7 @@ mod effects;
 mod environment;
 mod experience;
 mod food;
+mod persistence;
 mod wire;
 
 use super::{movement::PlayerMotion, runtime::BlockOwner, PlayerContext};

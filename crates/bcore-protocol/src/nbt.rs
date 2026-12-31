@@ -18,6 +18,7 @@
 //! The typed encoder also accepts full template/update NBT without losing numeric
 //! widths, array types or the physical list representation.
 
+pub(crate) mod file;
 mod typed;
 pub use typed::{encode_typed_nbt, NbtEncodeError};
 
