@@ -4,6 +4,10 @@ The README and project site use versioned JSON evidence from this directory.
 Charts are rendered locally with `python scripts/render_readme.py`; `--check`
 verifies that the committed SVGs still match the data.
 
+- [gameplay-save-recovery-26_3.json](gameplay-save-recovery-26_3.json): 27 abrupt
+  child process exits across both versions, including repeated interruption of
+  recovery. Two players and two chest halves retain 13 items in total. Release
+  workspace: **1,127 passed / 0 failed / 4 ignored**.
 - [java-client-26_3-double-chest.json](java-client-26_3-double-chest.json): normal
   and trapped double chests span two chunks. Includes nine reads of saved chest
   contents, a restart, 416 native combination results, 39 packet examples per

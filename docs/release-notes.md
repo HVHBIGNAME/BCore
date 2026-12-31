@@ -5,6 +5,10 @@ Default runtime is now Minecraft **26.3 / protocol 777 / data 5023**; legacy
 **alpha**, not a complete vanilla-compatible server.
 
 ## Changes
+- A gameplay save now commits all dirty columns and offline player files together.
+  On restart, the server [finishes interrupted saves](metrics/gameplay-save-recovery-26_3.json)
+  before accepting players. Conflicting files block recovery. Stop the server
+  before copying a world and include the hidden journal directories.
 - Double and trapped chest windows share changes across both halves, even
   when the blocks belong to different columns. Each half keeps its own loot
   key and saved items. The [Java client restart check](metrics/java-client-26_3-double-chest.json)
@@ -91,5 +95,5 @@ captured history, wider client coverage, Android release signing/ARM64
 validation and full survival/entities/physics/containers. Do not use a 26.2
 world as a 26.3 world.
 
-Workspace release verification through paired chests: **1,120 passed / 0 failed / 4 ignored**
+Workspace release verification through save recovery: **1,127 passed / 0 failed / 4 ignored**
 across 79 suites (InstaBox `bcore-tests`, 1 January 2027).

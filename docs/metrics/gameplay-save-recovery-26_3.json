@@ -1,0 +1,50 @@
+{
+  "revision": "e282e794f676c0bfd99d521d2230f5f5479b9d3f",
+  "tree": "3130b6c37b1329d01031c3d212efe3bd444c5cf9",
+  "minecraft": ["26.2", "26.3"],
+  "protocols": [776, 777],
+  "data_versions": [4903, 5023],
+  "platform": "InstaBox bcore-tests, Linux x86_64, nightly-2026-08-21, release --locked -j 2, two test threads",
+  "source_files": 595,
+  "migration_scripts": 34,
+  "byte_mismatches": 0,
+  "manifest_sha256": "4dccab3e61c581928016a97ac74c29371fb39c904bf16542ba845143e8d6c32c",
+  "scenario": {
+    "test": "crates/bcore-protocol/src/blocks/profile/tests/recovery.rs",
+    "method": "A child test process exits with status 86 without dropping the gameplay or save worker. The parent reads the intermediate files, reopens the world twice and verifies the saved counts and journal cleanup.",
+    "seed": -42,
+    "positions": [[15, 65, 4], [16, 65, 4]],
+    "item": "minecraft:bread",
+    "order": ["Builder", "Viewer", "left", "right"],
+    "original": [13, 0, 0, 0],
+    "committed": [1, 2, 3, 7],
+    "cuts_per_version": [
+      ["staging", "live", "original"],
+      ["prepared", "stop", "original"],
+      ["committed", "live", "committed"],
+      ["first BCC", "stop", "committed"],
+      ["second BCC", "live", "committed"],
+      ["first profile", "stop", "committed"],
+      ["second profile", "live", "committed"],
+      ["retired", "stop", "committed"]
+    ],
+    "additional_consecutive_exits_during_recovery_per_version": 5,
+    "additional_profile_conflict_exit_26_3": 1,
+    "abrupt_process_exits_per_suite": 27,
+    "store_tests": "crates/bcore-protocol/src/chunk_store/journal/tests.rs",
+    "journal_fault_variants_in_preflight_test": 13
+  },
+  "targeted": {
+    "suites": 1, "passed": 27, "failed": 0, "ignored": 0,
+    "log_sha256": "1d84c82948da163ca874153487b1db214d2ebd4200b740a8583d00ff04775d0d"
+  },
+  "focused": {
+    "suites": 10, "passed": 414, "failed": 0, "ignored": 0,
+    "log_sha256": "ad73f2ad7ae6de17f8f9cbc74264bb98ab6eaae36a733da4dfc1e1b1383b8f78"
+  },
+  "workspace": {
+    "suites": 79, "passed": 1127, "failed": 0, "ignored": 4,
+    "log_sha256": "1b3cf77f695554232ec71ea71f1a07847b4df543c8ceb1616c2daa0fb362f68b"
+  },
+  "limits": "Process termination only. One running server per world, one filesystem. The checks do not establish power-loss durability, live file-copy consistency, Windows directory sync, recovery of unscheduled changes or compatibility with older executables."
+}

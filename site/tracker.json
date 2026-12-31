@@ -53,8 +53,8 @@
   "current_status": {
     "label": "default runtime is 26.3; legacy 26.2 is opt-in",
     "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, 26.3 BCC admission, 26.3 worldgen noise/density/material-rule/biome path and item/entity/biome remaps; legacy --protocol 26.2 opt-in",
-    "latest_code_slice": "Players can open a double chest from either half and share changes across chunk boundaries. Trapped chests track signal strength from 0 to 15. Redstone propagation and chest placement remain open.",
-    "latest_tests": "Workspace: 1,120 passed, 0 failed, 4 ignored in 79 suites. Five new TCP scenarios on each protocol cover concurrent transfers, spectator access, obstruction, death, disconnect and restart.",
+    "latest_code_slice": "Each gameplay snapshot commits changed chunks and offline player profiles together. On restart the server validates the entire set and finishes interrupted replacements before accepting players.",
+    "latest_tests": "Workspace: 1,127 passed, 0 failed, 4 ignored in 79 suites. After interruptions at eight points per protocol and five further interruptions during recovery, two players and two chest halves still held 13 items in total.",
     "java_client": "The official 26.3 client reopened two 54-slot containers across a restart. Both pairs of iron leggings retained Protection III and Unbreaking III after moving between halves. Only two saved chunks changed in each run.",
     "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/java-client-26_3-double-chest.json",
     "full_vanilla_parity": false,
@@ -461,6 +461,10 @@
         },
         {
           "name": "Offline player profiles: gzip NBT, inventory, position and survival state across reconnect and restart",
+          "status": "done"
+        },
+        {
+          "name": "Recovery of related BCC and offline player saves after a process exits (776 and 777)",
           "status": "done"
         },
         {
