@@ -4,6 +4,10 @@ The README and project site use versioned JSON evidence from this directory.
 Charts are rendered locally with `python scripts/render_readme.py`; `--check`
 verifies that the committed SVGs still match the data.
 
+- [java-client-26_3-chest.json](java-client-26_3-chest.json): single chest in an
+  ancient city, inventory transfers, both enchantments and six saved chunk checks
+  per session. Five TCP scenarios per protocol and 166 Java fills over 53 shared
+  tables. Workspace: **1,092 passed / 0 failed / 4 ignored**.
 - [java-client-26_3-environment.json](java-client-26_3-environment.json): air, lava,
   burning, extinguishing, breathing effects and drowning in the official client.
   Includes the earlier run and the repeat after ordering contacts, 96 paired

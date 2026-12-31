@@ -1,0 +1,85 @@
+{
+  "minecraft": "26.3",
+  "protocol": 777,
+  "data_version": 5023,
+  "revision": "db17ff056b21c565b8a1f142ed2cec51387efc94",
+  "tree": "b53d0644af48089e9b6f64f4975fff38cc1577ca",
+  "client_jar_sha256": "4508d006323f24fa02876310c192d739af56516eb259000ac50f0909a68c9a2d",
+  "release_metadata_sha256": "3d134ee4b2fcf6d85eb5703c1c896774cc3d5f8ee8df42f9597911f1d32aeaf4",
+  "driver_sha256": "37eab796744845edf1e5b2373b73f6a43d0b29d1985e0e8517bd3466183c2b0d",
+  "renderer": "Vulkan 1.4.305 Mesa llvmpipe 25.0.7, Xvfb, Linux x86_64",
+  "mode": "Survival, one offline loopback client. Each run starts from its own copy of the same 25 saved columns. Transfers use the client's mouse and Shift key.",
+  "view_distance": 2,
+  "seed": "846692123413862008",
+  "player_position": [9.5, -47, 8.5],
+  "rotation": [0, 30],
+  "chest": {
+    "position": [9, -47, 10], "state_id": 5562,
+    "loot_table": "minecraft:chests/ancient_city", "loot_seed": "-7254086727650229488",
+    "changed_chunks": ["c.0.0.bcc"],
+    "before_sha256": "ace1807a94484101adf68da24fa52e96cff5481c05c93ff5c6ecd571b02c32e1",
+    "saved_reads": [
+      {"stage":"open", "stacks":12, "sha256":"375183b4dbbe0c393842a0247fad3b9f4b6d7a00cbd96dc1802ec609967de181"},
+      {"stage":"taken", "stacks":11, "sha256":"e5473e4082eb64ca2b725e5f3cdc52b76b0a2587cc22a2142154787d4c98787f"},
+      {"stage":"deposited", "stacks":12, "sha256":"7e3745564a2a44f2e5bb396f6eb70b2469041da16c17290747a1fbc8875926c1"},
+      {"stage":"torches", "stacks":11, "sha256":"c76e4822d2814a1b7b45b6e270fe77bdf8b89ecbb3e5c99091eb204a4dedec37"},
+      {"stage":"reopened", "stacks":11, "sha256":"c76e4822d2814a1b7b45b6e270fe77bdf8b89ecbb3e5c99091eb204a4dedec37"},
+      {"stage":"after", "stacks":12, "sha256":"db22d22d391adb589c6c2dacd6814240a038a4c7071886663f287892c27dabd8"}
+    ],
+    "transfers": [
+      {"id":"minecraft:iron_leggings", "count":1, "from":3, "via_hotbar":8, "to":26, "components":{"minecraft:enchantments":{"minecraft:protection":3,"minecraft:unbreaking":3}}},
+      {"id":"minecraft:soul_torch", "count":10, "from":2, "via_hotbar":8, "to":0}
+    ]
+  },
+  "identical_in_both_runs": {
+    "player_snapshots": 6, "saved_reads": 6,
+    "snapshots_jsonl_sha256": "18d27e35eaa0118a41c8ca34af8a4861415fe12b7b62153aaf9134ca89bb954b",
+    "saved_jsonl_sha256": "29f7fd2f723bda8f38b1461adb50368296a609295df98bf38b18a7498cf66f89"
+  },
+  "probe12": {
+    "server_sha256": "0a03f514b4f712ef1d48d8e1f34c1c45bd826e0e565cc2400084c71c4ea62354",
+    "server_log_sha256": "fc9fe58ed9943b7bcdb6f8fe1af38f674b02852f8568041380026c83b097dba0",
+    "client_log_sha256": "1d9fc20059334b09fd5d7fb5936140627311808dc15b5656f05c3b51f990454b",
+    "png_sha256": {
+      "open": "c3c722d41bb0e795c2664ebf2a94ebb081595ee9ab5142917b42c19409cd5b8c",
+      "leggings": "04182ca9e7254c0bc7f553255f10e8e996c3060d6ca8ae5b53ed379373b9dcd0",
+      "taken": "a52a4fe4489e13fbcd26ea615b6f6710999900c1871883eaa854112a495a9b30",
+      "deposited": "590c879f3ba9caa21fe57cee4db3a3f750ab341d2bc068c28ec65bb2979e1a73",
+      "torches": "c65d393a749f8fef0fb361a53ad9e632d6b4361f657199f6317e6874070fbda2",
+      "reopened-leggings": "18997424488beba16fa88e3dabe379bd65259f9c4aa2859ebfb277c08bf42c52",
+      "after": "318ead407b085166d472d1af25305944f1cf81f84972ddcf081416a0f38c4298"
+    },
+    "tps_windows": 11, "reported_ticks": 1108, "reported_tps_min": 20.0,
+    "max_reported_gameplay_ms": 4.50, "server_exit": 0
+  },
+  "probe11_before_offhand_and_close_fixes": {
+    "server_sha256": "653196d64e7d37423e093fd3ad4d8844a469a6e383bd32340a66d918372df6ee",
+    "server_log_sha256": "d6dfec2934f440da1641dc89aa0b1fc79265c893da3fd1508da6f008385898c3",
+    "client_log_sha256": "296593b20377d299437554832a3d0e88d1c8e02442992a7899e685cf8098f294",
+    "reopened_leggings_png_sha256": "e0bd490d4a7c19fdccc42d955fd6f8282b832701c21c43a9c943ff77f76f9623",
+    "tps_windows": 11, "reported_ticks": 1105, "reported_tps_min": 20.0,
+    "max_reported_gameplay_ms": 2.49, "server_exit": 0
+  },
+  "native": {
+    "jvms_per_version_per_probe": 2,
+    "menu_fixture": "crates/bcore-protocol/data/chest_menu_26_3.json",
+    "menu_sha256": "8ebe2c9f715dcb7d4bd21fbc221973a49967741c830376cc0da91ae94c71f990",
+    "clicks": 19, "layout_slots": 63, "windows": 105, "distances": 144,
+    "states_776": 32366, "states_777": 35723, "menu_packets_per_version": 10,
+    "loot_fixture": "crates/bcore-worldgen/tests/data/chest_loot_26_3.json",
+    "loot_sha256": "85de99f756af0248dba79abc2ca3e67c3e3ccaa7f4c4b80f3d21ad67e2c80fca",
+    "tables_776": 56, "tables_777": 58, "supported_tables": 53,
+    "paired_fills_per_version": 166, "slots_per_version": 4482, "occupied_per_version": 1464,
+    "component_packets_per_version": 7, "luck": 0.0
+  },
+  "focused": {
+    "passed": 332, "failed": 0, "ignored": 0, "suites": 5, "new_tcp_scenarios_per_version": 5,
+    "test_log_sha256": "7597ecbb35d8aca4b19d3878c89310f8b10400f8ee33f128247058a879d4dfb6"
+  },
+  "workspace": {
+    "passed": 1092, "failed": 0, "ignored": 4, "suites": 79,
+    "source_files": 577, "migration_scripts": 30, "byte_mismatches": 0,
+    "test_log_sha256": "995f657bdc54f75deac8171358a6c443edd0b09eb4e3de7d95d67453bac3a2bb"
+  },
+  "limits": "Single unlocked chests, nonzero seeds and supported components. The GUI sessions check reopen in one process. The TCP tests separately check chunk restart, multiple viewers, death, pickup and full inventories. These builds did not save player profiles. Screenshots, logs, worlds, game binaries and libraries remain outside Git."
+}

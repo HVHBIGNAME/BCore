@@ -28,7 +28,7 @@ pinned SteelMC, Horizon and Tuff implementation references.
 проверены побайтно 38 и 7 образцов соответственно. Исправлено чтение первого
 слота в `container_set_content`. В метаданных сущностей проверен перевод
 125 общих типов частиц. Сервер обрабатывает действия с инвентарём, курсором
-и второй рукой для 253 поддерживаемых предметов-блоков. В выживании работают
+и второй рукой. Установка поддерживает 253 предмета-блока. В выживании работают
 добыча рукой для 363 состояний, выпадение, выбрасывание и подбор предметов.
 Успешная установка расходует один блок. На [официальном клиенте 26.3](docs/migration-26.3-2026-11-09.md#java-client-263)
 проверены вход, отображение мира, команды, инвентарь и цикл добычи и установки.
@@ -39,6 +39,11 @@ pinned SteelMC, Horizon and Tuff implementation references.
 Сервер учитывает высоту воды и лавы, порядок контактов с огнём и рыхлым снегом,
 удушье, урон от магмы, костров, кактуса и ягодных кустов. В [проверке окружения](docs/metrics/java-client-26_3-environment.json)
 клиент показал горение, тушение, расход воздуха и его восстановление. Доступны 12 эффектов.
+Одиночные сундуки открываются на обоих протоколах. Два игрока видят изменения
+одного сундука, предметы сохраняют компоненты при переносе, а содержимое сундука
+сохраняется в мире. Проверены 53 таблицы добычи и 166 вариантов заполнения.
+В [клиенте 26.3](docs/metrics/java-client-26_3-chest.json) после повторного открытия
+сундука в древнем городе сохранились обе чары на железных поножах.
 
 [BCore Status для Android](android/README.md) собирается для `arm64-v8a` и
 `x86_64`. Все 13 методов JNI проверены на JVM. На эмуляторе Android 13 x86_64
@@ -217,7 +222,7 @@ and timings; they contribute no production speedup.
 | Shared cross-chunk generation; native light storage and updates | Ticket-driven FULL conversion, remaining terrain families and broader seed samples | Worldgen-heightmap retirement, saved-holder hydration, Nether/End |
 | Fossils; villages, ancient cities, trail/trial jigsaws; treasure, huts, jungle, desert pyramids and **desert wells** | Preserve real native behavior across combined request histories | Remaining structure families, persistent generation graph |
 | Shared 26.2 registries; BCC v6 admission; world-local clocks; native-decoded reconnect/restart; matched 26.2 NOISE baseline and fresh CPU profile | FULL boundaries and source-owned runtime effects | Isolated interpolation/noise optimization with exact-output and paired-run gates |
-| Creative full cubes, survival mining, item drops and pickup, player menu, falls, environmental damage, food, effects, XP and respawn | Dynamic collisions, containers and player data | Stateful blocks, neighbour callbacks, combat and mob AI |
+| Creative full cubes, survival mining, drops, pickup, player menu, single chests, environmental damage, food, effects, XP and respawn | Dynamic collisions, double chests, other containers and player data | Stateful blocks, neighbour callbacks, combat and mob AI |
 
 Project updates and evidence are published together in the
 [tracker](https://HVHBIGNAME.github.io/BCore/), [parity report](docs/parity-report.md)

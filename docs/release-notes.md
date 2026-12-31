@@ -5,6 +5,13 @@ Default runtime is now Minecraft **26.3 / protocol 777 / data 5023**; legacy
 **alpha**, not a complete vanilla-compatible server.
 
 ## Changes
+- Single chests now share slot changes between viewers and save the result in
+  the owning BCC chunk. Both releases match 166 seeded fills across 53 tables.
+  The [Java client check](metrics/java-client-26_3-chest.json) covers enchanted
+  leggings, soul torches and reopening an ancient city chest. Spectators can
+  inspect filled chests. Map and camp loot, double chests and locks remain open.
+- `/give` uses the shared item catalog and respects stack limits. `/data get entity`
+  includes supported item components. `/tp` accepts optional absolute yaw and pitch.
 - Player breathing, fire and freezing now follow the delivered terrain and the
   order of accepted movement. Server-side damage includes drowning, lava, fire,
   campfires, magma, cactus, suffocation, freezing and moving through berry bushes.
@@ -72,5 +79,5 @@ captured history, wider client coverage, Android release signing/ARM64
 validation and full survival/entities/physics/containers. Do not use a 26.2
 world as a 26.3 world.
 
-Workspace release verification through environmental damage: **1,076 passed / 0 failed / 4 ignored**
-across 78 suites (InstaBox `bcore-tests`, 31 December 2026).
+Workspace release verification through single chests: **1,092 passed / 0 failed / 4 ignored**
+across 79 suites (InstaBox `bcore-tests`, 31 December 2026).

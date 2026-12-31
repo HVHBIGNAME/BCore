@@ -36,7 +36,9 @@
       "crates/bcore-protocol/data/mining_26_3.json",
       "crates/bcore-protocol/data/collision_26_3.json",
       "crates/bcore-protocol/data/survival_26_3.json",
-      "crates/bcore-protocol/data/environment_26_3.json"
+      "crates/bcore-protocol/data/environment_26_3.json",
+      "crates/bcore-protocol/data/chest_menu_26_3.json",
+      "crates/bcore-worldgen/tests/data/chest_loot_26_3.json"
     ],
     "native_capture_protocol": "handshake/login/configuration/play 26.3 captured from verified vanilla server; 260 packet catalog; native TCP round-trip and 9 native chunks decoded; biome cells match staged 26.3 worldgen",
     "chunk_codec_progress": "26.3 level_chunk_with_light encoder/decoder: 16-bit block/7-bit biome direct palettes, BitSet light masks, extended biome remap (including dappled_forest); 9 native chunks decoded",
@@ -49,10 +51,10 @@
   "current_status": {
     "label": "default runtime is 26.3; legacy 26.2 is opt-in",
     "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, 26.3 BCC admission, 26.3 worldgen noise/density/material-rule/biome path and item/entity/biome remaps; legacy --protocol 26.2 opt-in",
-    "latest_code_slice": "The player tick tracks breathing, burning, freezing and damage in the order of terrain contacts. Twelve status effects are supported. TCP tests cover 776 and 777.",
-    "latest_tests": "Workspace: 1,076 passed, 0 failed, 4 ignored in 78 suites. Java probes checked 96 pairs of contacts, 192 fluid heights and 14 additional packet samples per release.",
-    "java_client": "The Java 26.3 client showed lava damage, burning on land, extinguishing in water and recovery of air. Breath of the Nautilus held air at 205; Water Breathing refilled it to 300. After the effects were removed, drowning reduced health from 10 to 8. All 14 windows showed 20 TPS with one offline player and a two-chunk view distance.",
-    "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/java-client-26_3-environment.json",
+    "latest_code_slice": "Players can open single chests, share changes with other viewers and save the result in the owning chunk. Stack size and seven item components survive transfers. Map loot, camp loot and double chests remain open.",
+    "latest_tests": "Workspace: 1,092 passed, 0 failed, 4 ignored in 79 suites. Five chest scenarios ran over TCP on both protocols. Rust matched all 166 seeded fills across 53 shared Java loot tables.",
+    "java_client": "In an ancient city, the Java 26.3 client moved iron leggings from slot 3 to slot 26 and ten soul torches from slot 2 to slot 0. Protection III and Unbreaking III were still present after reopening. Only the chest's chunk changed.",
+    "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/java-client-26_3-chest.json",
     "full_vanilla_parity": false,
     "android_server": "Read-only local snapshot only. Debug APK built for arm64-v8a and x86_64, launched and refreshed on an API 33 x86_64 emulator. ARM64 execution, release signing and hosting a game server remain open.",
     "admin_ui": "static GitHub Pages tracker only"
@@ -498,7 +500,11 @@
         },
         {
           "name": "Chests & containers",
-          "status": "planned"
+          "status": "partial"
+        },
+        {
+          "name": "Single chest windows, shared viewer updates and saved transfers (53 seeded loot tables)",
+          "status": "done"
         },
         {
           "name": "Furnaces & crafting",

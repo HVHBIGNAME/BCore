@@ -16,6 +16,8 @@ python -B scripts/run_generation_check.py audit-26_3 -- python -B scripts/migrat
 python -B scripts/run_generation_check.py gameplay-26_3 -- python -B scripts/migration-26.3/run_gameplay_reference.py --preparation target/prepare-26_3/results.json --output target/gameplay-26_3
 python -B scripts/run_generation_check.py survival-26_3 -- python -B scripts/migration-26.3/run_survival_reference.py --preparation target/prepare-26_3/results.json --output target/survival_26_3.json
 python -B scripts/run_generation_check.py environment-26_3 -- python -B scripts/migration-26.3/run_environment_reference.py --preparation target/prepare-26_3/results.json --output target/environment_26_3.json
+python -B scripts/run_generation_check.py chest-menu-26_3 -- python -B scripts/migration-26.3/run_chest_reference.py --preparation target/prepare-26_3/results.json --output target/chest_menu_26_3.json
+python -B scripts/run_generation_check.py chest-loot-26_3 -- python -B scripts/migration-26.3/run_chest_loot_reference.py --preparation target/prepare-26_3/results.json --output target/chest_loot_26_3.json
 python -B -m unittest discover -s scripts/migration-26.3 -p 'test_*.py'
 ```
 
@@ -73,6 +75,29 @@ before tick cooldowns, and the sum of damage requests before player immunity.
 The fixture disallows edits to powder snow. The Rust tests check the ordering,
 timers and 14 additional packet payloads per release. The `block_actions` TCP
 tests exercise actual damage, metadata, movement corrections and respawn.
+
+`run_chest_reference.py` checks the single chest window against `ChestMenu` in
+two fresh JVMs for each version. Compare the result with
+`crates/bcore-protocol/data/chest_menu_26_3.json`. Slots 0–26 belong to the
+chest, 27–53 to player storage and 54–62 to the hotbar. The fixture includes
+19 click snapshots, 105 window IDs, 144 distance checks, ten packet samples
+per release and run-length tables for lid obstruction and stack limits.
+
+`run_chest_loot_reference.py` loads both vanilla loot registries. It checks the
+26.2 export, normalizes the 26.3 modifier and condition wrappers and compares
+the inputs used to select items and enchantments. The probe fills each example
+with and without `THIS_ENTITY` at luck +0.0. It also checks two biomes for
+`abandoned_mineshaft` and three chest positions with their actual ancient city
+seeds. Compare the result with `crates/bcore-worldgen/tests/data/chest_loot_26_3.json`.
+The Rust tests compare all 27 slots of 166 fills, typed NBT after reload, and
+seven component encodings. The three map tables, two 26.3 camp tables and
+unseeded draws are outside the live menu's coverage.
+
+```sh
+cargo test --release --locked -p bcore-worldgen --test chest_loot_26_3
+cargo test --release --locked -p bcore-protocol --lib chest
+cargo test --release --locked -p bcore-protocol --test block_actions -- player::chest:: --test-threads=2
+```
 
 ## Build retention
 
