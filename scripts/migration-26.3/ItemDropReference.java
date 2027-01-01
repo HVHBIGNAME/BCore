@@ -306,11 +306,17 @@ public final class ItemDropReference {
     static void bootstrap() throws Exception { bootstrap(null); }
 
     static void bootstrap(Class<?> playerInputs) throws Exception {
+        bootstrap(playerInputs, null);
+    }
+
+    static void bootstrap(Class<?> playerInputs, Class<?> serverInputs) throws Exception {
         SurvivalReference.bootstrap(playerInputs, LevelInputs.class);
         level = SurvivalReference.level;
         Object environment = call(NativeAccess.type("world.attribute.EnvironmentAttributeSystem"), "builder");
         TreeEffectReference.setField(level, "server.level.ServerLevel", "environmentAttributes", call(environment, "build"));
-        server = TreeEffectReference.allocate(NativeAccess.type("server.dedicated.DedicatedServer"));
+        String type = "server.dedicated.DedicatedServer";
+        server = serverInputs == null ? TreeEffectReference.allocate(NativeAccess.type(type))
+            : SurvivalReference.fixture(type, List.of("registryAccess", "getGameRules"), serverInputs);
         TreeEffectReference.setField(server, "server.MinecraftServer", "debugSubscribers",
             NativeAccess.make("util.debug.ServerDebugSubscribers", server));
         border = NativeAccess.make("world.level.border.WorldBorder");

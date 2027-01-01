@@ -23,6 +23,7 @@ public final class SurvivalReference {
     // Targets for the generated fixture overrides. The game classes require Java 25,
     // while the probes compile on JDK 21 without the game on the compiler classpath.
     public static Object getDifficulty() { return difficulty; }
+    static void setDifficulty(String name) throws Exception { difficulty = field("world.Difficulty", name); }
     public static Object getGameRules() { return rules; }
     public static Object enabledFeatures() throws Exception { return field("world.flag.FeatureFlags", "VANILLA_SET"); }
     public static Object registryAccess() { return registries; }
@@ -167,7 +168,7 @@ public final class SurvivalReference {
         if ((float) call(player, "getMaxHealth") != 20f) throw new AssertionError("player health");
     }
 
-    private static Object reset(float hp, int food, float saturation, float exhaustion) throws Exception {
+    static Object reset(float hp, int food, float saturation, float exhaustion) throws Exception {
         health = hp;
         damage = 0f;
         Object data = make("world.food.FoodData");
@@ -178,7 +179,7 @@ public final class SurvivalReference {
         return data;
     }
 
-    private static List<Object> snapshot(Object food) throws Exception {
+    static List<Object> snapshot(Object food) throws Exception {
         return List.of(health, call(food, "getFoodLevel"), call(food, "getSaturationLevel"),
             NativeAccess.field(food, "exhaustionLevel"), NativeAccess.field(food, "tickTimer"), damage);
     }
@@ -340,7 +341,11 @@ public final class SurvivalReference {
     static final Map<String, Object> packets = new TreeMap<>();
     private static final Map<String, Object> ids = new HashMap<>();
     static void packet(String key, String type, Object... args) throws Exception {
-        String direction = type.startsWith("Clientbound") ? "clientbound" : "serverbound";
+        recordPacket(key, make(GAME + type, args));
+    }
+
+    static void recordPacket(String key, Object value) throws Exception {
+        String direction = value.getClass().getName().startsWith("net.minecraft." + GAME + "Clientbound") ? "clientbound" : "serverbound";
         if (!ids.containsKey(direction)) {
             Method load = ProtocolSchema.class.getDeclaredMethod("packetIds", String.class, String.class);
             load.setAccessible(true);
@@ -349,7 +354,6 @@ public final class SurvivalReference {
         Method encode = BlockActionReference.class.getDeclaredMethod("encode", String.class, Object.class,
             Object.class, Map.class, Map.class);
         encode.setAccessible(true);
-        Object value = make(GAME + type, args);
         Map<?, ?> row = (Map<?, ?>) encode.invoke(null, key, value, registries, ids.get(direction), Map.of());
         packets.put(key, List.of(row.get("packet"), row.get("protocol_id"), row.get("payload_hex")));
     }

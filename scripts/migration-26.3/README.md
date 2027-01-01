@@ -18,6 +18,7 @@ python -B scripts/run_generation_check.py gameplay-26_3 -- python -B scripts/mig
 python -B scripts/run_generation_check.py light-catalog-26_3 -- python -B scripts/migration-26.3/run_light_catalog_reference.py --preparation target/prepare-26_3/results.json --output target/lighting_catalog_26_3.json
 python -B scripts/run_generation_check.py poplar-26_3 -- python -B scripts/migration-26.3/run_poplar_reference.py --preparation target/prepare-26_3/results.json --output target/poplar_26_3.json
 python -B scripts/run_generation_check.py survival-26_3 -- python -B scripts/migration-26.3/run_survival_reference.py --preparation target/prepare-26_3/results.json --output target/survival_26_3.json
+python -B scripts/run_generation_check.py game-rules-26_3 -- python -B scripts/migration-26.3/run_game_rule_reference.py --preparation target/prepare-26_3/results.json --output target/game_rules_26_3.json
 python -B scripts/run_generation_check.py environment-26_3 -- python -B scripts/migration-26.3/run_environment_reference.py --preparation target/prepare-26_3/results.json --output target/environment_26_3.json
 python -B scripts/run_generation_check.py chest-menu-26_3 -- python -B scripts/migration-26.3/run_chest_reference.py --preparation target/prepare-26_3/results.json --output target/chest_menu_26_3.json
 python -B scripts/run_generation_check.py chest-loot-26_3 -- python -B scripts/migration-26.3/run_chest_loot_reference.py --preparation target/prepare-26_3/results.json --output target/chest_loot_26_3.json
@@ -80,6 +81,25 @@ six `use_item_on` directions. `CHANGE_DESTROY_DIRECTION` was inserted after
 environmental damage events also have separate wire samples for both releases.
 The food list includes only stackable foods with no remainder, cooldown or extra
 consume effect. This probe does not exercise armour, combat cooldowns or networking.
+
+`run_game_rule_reference.py` compares two fresh JVMs per release. It records
+the 58 rules enabled by `VANILLA_SET`, integer ranges, both forms of each rule
+name, five permission levels and 31 Brigadier commands. The two releases differ
+on attempts to set the current value. The fixture captures the raw success
+component or `commands.gamerule.not_set` before administrator chat formatting.
+It checks two typed NBT maps after codec reload. Compound order varies by JVM;
+the comparison preserves names, values and tag types. Clock entries are encoded
+in End, Overworld order for stable packet comparisons, with game time fixed at
+17,357. `ServerClockManager.tick` advances world clocks independently.
+
+`GameRuleReference` measures player immunity, peaceful regeneration, food timer
+changes, block rewards, container contents and the next level RNG draw. The
+`deaths` rows call `dropEquipment` directly, then `restoreFrom` with both rule
+values. `death_messages` calls `ServerPlayer.die` with an empty combat history,
+mob drops and forgiveness disabled, and level zero. This path skips equipment
+loss for spectators. The fixture records network sends and chat broadcasts
+without live connections, teams or mobs. Compare the output with
+`crates/bcore-protocol/data/game_rules_26_3.json`.
 
 `run_environment_reference.py` invokes `EnvironmentReference` twice per release
 with the same player fixture. `environment_26_3.json` stores native-order runs
