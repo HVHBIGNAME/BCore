@@ -172,7 +172,12 @@ impl BlockOwner {
         }
     }
 
-    pub(super) fn close_chest(&mut self, server: &ServerState, id: PlayerId, forced: bool) {
+    pub(super) fn close_chest(
+        &mut self,
+        server: &ServerState,
+        id: PlayerId,
+        explicit: Option<&mut PlayerContext>,
+    ) {
         let Some(inv) = self.inventories.get_mut(&id) else {
             return;
         };
@@ -181,11 +186,10 @@ impl BlockOwner {
         };
         inv.close();
         if let Some(player) = server.player(id) {
-            if forced {
+            if let Some(ctx) = explicit {
+                self.drops.drop_remainder(inv, &player, ctx, server);
+            } else {
                 player.outbox.push(&wire::close(view.window));
-            }
-            if !forced {
-                self.drops.drop_remainder(inv, &player.context(), server);
             }
             player.outbox.push(&inv.content());
         }
@@ -201,7 +205,7 @@ impl BlockOwner {
         ctx: &PlayerContext,
     ) {
         if self.viewing(player.id).is_some_and(|view| !view.valid(ctx)) {
-            self.close_chest(server, player.id, true);
+            self.close_chest(server, player.id, None);
         }
     }
 
@@ -210,7 +214,7 @@ impl BlockOwner {
         server: &ServerState,
         updates: &mut WorldUpdates<'_>,
         player: &PlayerHandle,
-        ctx: &PlayerContext,
+        ctx: &mut PlayerContext,
         click: Click,
     ) -> Result<(), WorldError> {
         let id = player.id;
@@ -218,7 +222,7 @@ impl BlockOwner {
         let view = before.chest().expect("active chest");
         let layout = view.layout;
         if !view.valid(ctx) || updates.chest_layout(layout.first(), |_| false) != Some(layout) {
-            self.close_chest(server, id, true);
+            self.close_chest(server, id, None);
             return Ok(());
         }
         let mut after = before.clone();
@@ -232,13 +236,13 @@ impl BlockOwner {
         if !Arc::ptr_eq(slots, &view.slots) {
             // Nothing escapes the draft until the Level has accepted the transfer.
             if !updates.replace_chest_slots(layout, &view.slots, slots)? {
-                self.close_chest(server, id, true);
+                self.close_chest(server, id, None);
                 return Ok(());
             }
             self.sync_chest(server, layout, id, slots);
         }
         if let Some(stack) = dropped {
-            self.drops.throw(ctx, stack);
+            self.drops.throw(player, ctx, stack);
         }
         if offhand_changed || click.button == 40 {
             player

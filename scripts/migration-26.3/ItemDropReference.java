@@ -11,12 +11,14 @@ public final class ItemDropReference {
     static List<Object> nearby = List.of();
     static final Map<Integer, Object> strip = new HashMap<>(); // x → state at y=65
     static final List<List<Object>> sounds = new ArrayList<>();
+    static final List<Object> spawned = new ArrayList<>();
     private static List<Double> searchBox;
     static int searches;
 
     public static final class LevelInputs {
         private static int nextId = 400;
         public static int getNextEntityId() { return nextId++; }
+        public static boolean addFreshEntity(Object entity) { return spawned.add(entity); }
         public static Object getServer() { return server; }
         public static void gameEvent(Object event, Object position, Object context) {}
         public static void playSound(Object source, double x, double y, double z,
@@ -296,8 +298,10 @@ public final class ItemDropReference {
         return results;
     }
 
-    static void bootstrap() throws Exception {
-        SurvivalReference.bootstrap(null, LevelInputs.class);
+    static void bootstrap() throws Exception { bootstrap(null); }
+
+    static void bootstrap(Class<?> playerInputs) throws Exception {
+        SurvivalReference.bootstrap(playerInputs, LevelInputs.class);
         level = SurvivalReference.level;
         Object environment = call(NativeAccess.type("world.attribute.EnvironmentAttributeSystem"), "builder");
         TreeEffectReference.setField(level, "server.level.ServerLevel", "environmentAttributes", call(environment, "build"));

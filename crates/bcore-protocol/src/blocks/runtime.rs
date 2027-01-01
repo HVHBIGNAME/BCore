@@ -77,7 +77,7 @@ impl BlockOwner {
             .collect();
         departed.extend(server.profiles.retire(&self.inventories));
         for id in departed {
-            self.close_chest(server, id, true);
+            self.close_chest(server, id, None);
             self.inventories.remove(&id);
         }
         self.since_save = self.since_save.saturating_add(1);
@@ -297,7 +297,7 @@ impl BlockOwner {
                 }
                 packets::BlockPacket::Close { window } => {
                     if self.inventories[&player.id].window() == window {
-                        self.close_chest(server, player.id, false);
+                        self.close_chest(server, player.id, Some(context));
                     } else {
                         player.outbox.push(&self.inventories[&player.id].content());
                     }
@@ -380,7 +380,7 @@ impl BlockOwner {
                         context.game_mode,
                         self.drops.can_throw(context, &server.world().blocks()),
                     ) {
-                        self.drops.throw(context, stack);
+                        self.drops.throw(player, context, stack);
                     }
                 }
                 server.send_to(player.id, &inventory.content());
@@ -389,7 +389,8 @@ impl BlockOwner {
                 if window == 0 && context.ready() {
                     let inventory = self.inventories.entry(player.id).or_default();
                     inventory.close();
-                    self.drops.drop_remainder(inventory, context, server);
+                    self.drops
+                        .drop_remainder(inventory, player, context, server);
                     server.send_to(player.id, &inventory.content());
                 }
             }
@@ -402,7 +403,7 @@ impl BlockOwner {
                         if let Some(stack) =
                             inventory.take(inventory.selected, if action == 3 { 64 } else { 1 })
                         {
-                            self.drops.throw(context, stack);
+                            self.drops.throw(player, context, stack);
                         }
                     }
                     server.send_to(

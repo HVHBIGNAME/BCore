@@ -70,7 +70,7 @@ pub(super) fn mine(store: ChunkStore, live: bool) {
                 &server,
                 &mut batch,
                 &viewer,
-                &ctx,
+                &mut ctx,
                 Click {
                     window: 1,
                     state: 1,

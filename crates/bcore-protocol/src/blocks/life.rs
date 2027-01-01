@@ -206,10 +206,12 @@ impl BlockOwner {
             context.life.stop_eating(player);
             context.interaction_epoch = context.interaction_epoch.wrapping_add(1);
             context.pending_teleport = None;
-            context.motion = PlayerMotion::default();
             context.life.environment.clear_on_death(player);
             let inventory = self.inventories.entry(player.id).or_default();
-            inventory.drop_on_death(|stack| self.drops.on_death(context.position, stack));
+            if context.game_mode != GameMode::Spectator {
+                inventory.drop_on_death(|stack| self.drops.on_death(player, &mut context, stack));
+            }
+            context.motion = PlayerMotion::default();
             player.outbox.push(&inventory.content());
             let message = kind.message(&player.name);
             player.outbox.push(&wire::entity_event(3));

@@ -99,6 +99,69 @@ fn assert_loaded(c: &mut Client, uuid: [u8; 16], count: u8) -> Spawn {
 }
 
 #[test]
+fn restarting_between_throws_continues_the_same_sequence_with_a_new_login_uuid() {
+    for v in ProtocolVersion::ALL {
+        let run = |restart| {
+            let fixture = Fixture::with_layout(v, |_, _| {});
+            let mut live = fixture.live();
+            let mut c = Client::join_version(live.address, "Builder", 1, true, v);
+            c.move_to(5.5, 65., z(v));
+            c.command("give @s bread 13");
+            let mut look = 0f32.to_be_bytes().to_vec();
+            look.extend(21f32.to_be_bytes());
+            look.push(1);
+            c.send(bcore_protocol::world::SB_LOOK, &look);
+            assert_eq!(snapshot(&mut c, "@s")["Rotation"], json!([0., 21.]));
+            c.clear();
+            c.action(4, BlockPos::ZERO, 0);
+            wait(&mut c, Wire::PlayAddEntity, |_| true);
+            let first = only_spawn(&c);
+            expect_bread(&mut c, first.id, 1);
+            landed(&mut c, first.id);
+            if restart {
+                live.stop();
+                drop(c);
+                live = fixture.live();
+                c = Client::join_version(live.address, "Builder", 17, true, v);
+                let restored = assert_loaded(&mut c, first.uuid, 1);
+                assert_ne!(first.id, restored.id);
+            }
+            assert_eq!(snapshot(&mut c, "@s")["Inventory"][0]["count"], 12);
+            c.clear();
+            c.action(3, BlockPos::ZERO, 0);
+            wait(&mut c, Wire::PlayAddEntity, |_| true);
+            let second = only_spawn(&c);
+            expect_bread(&mut c, second.id, 12);
+            assert_ne!(first.uuid, second.uuid);
+            assert_ne!(first.pos, second.pos);
+            assert_eq!(snapshot(&mut c, "@s")["Inventory"], json!([]));
+            live.stop();
+            [first.pos, second.pos]
+        };
+        assert_eq!(run(false), run(true));
+    }
+}
+
+#[test]
+fn spectator_death_keeps_personal_items_without_spawning_entities() {
+    for v in ProtocolVersion::ALL {
+        let fixture = Fixture::with_layout(v, |_, _| {});
+        let live = fixture.live();
+        let mut c = Client::join_version(live.address, "Builder", 1, true, v);
+        c.command("give @s bread 13");
+        c.mode(3);
+        c.command("kill");
+        wait(&mut c, Wire::PlayPlayerCombatKill, |_| true);
+        let dead = snapshot(&mut c, "@s");
+        assert_eq!(dead["Health"], 0.);
+        assert_eq!(dead["Inventory"][0]["count"], 13);
+        assert_eq!(frames(&c.seen, Wire::PlayAddEntity.id(v)).count(), 0);
+        live.stop();
+        assert!(!fixture.root.join("bcore-items.dat").exists());
+    }
+}
+
+#[test]
 fn late_merge_then_two_pickups_across_three_restarts_preserve_one_stack() {
     for v in ProtocolVersion::ALL {
         let fixture = Fixture::with_layout(v, |_, _| {});

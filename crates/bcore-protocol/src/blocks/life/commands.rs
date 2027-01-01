@@ -218,7 +218,7 @@ impl BlockOwner {
         to: [f64; 3],
     ) -> Reply {
         self.cancel_mining(server, player.id);
-        self.close_chest(server, player.id, true);
+        self.close_chest(server, player.id, None);
         player.outbox.push(&context.teleport(to));
         let [x, y, z] = to;
         Ok(format!("{}: телепортация в {x}, {y}, {z}", player.name))

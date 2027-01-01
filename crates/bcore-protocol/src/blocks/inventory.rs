@@ -286,13 +286,23 @@ impl Inventory {
         Some(stack)
     }
 
-    /// Walk the cursor and every slot exactly once. A stack that cannot be
-    /// published at the entity cap stays with the player through respawn.
+    /// Inventory.dropAll visits hotbar, main storage, then equipment. An
+    /// unplaced cursor remainder is also owned by this player. Capacity
+    /// failures leave the unpublished stack with the player through respawn.
     pub fn drop_on_death(&mut self, mut spawn: impl FnMut(ItemStack) -> bool) {
-        for slot in self.slots.iter_mut().chain([&mut self.cursor]) {
-            if slot.clone().is_some_and(&mut spawn) {
+        for index in HOTBAR.chain(MAIN).chain([OFFHAND]) {
+            let slot = &mut self.slots[index];
+            let Some(stack) = slot.as_ref() else { continue };
+            // Stored book enchantments have no effect until applied.
+            let vanishes = stack
+                .component("minecraft:enchantments")
+                .is_some_and(|value| value.get("minecraft:vanishing_curse").is_some());
+            if vanishes || spawn(stack.clone()) {
                 *slot = None;
             }
+        }
+        if self.cursor.clone().is_some_and(spawn) {
+            self.cursor = None;
         }
         self.selected = 0;
         self.dirty = true;

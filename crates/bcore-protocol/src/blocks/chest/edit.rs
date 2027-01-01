@@ -103,7 +103,7 @@ impl BlockOwner {
             })
             .collect();
         for id in viewers {
-            self.close_chest(server, id, true);
+            self.close_chest(server, id, None);
         }
     }
 }

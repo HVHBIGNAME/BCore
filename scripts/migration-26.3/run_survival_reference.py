@@ -27,7 +27,7 @@ def capture(preparation: Path, version: str, probe: str = "SurvivalReference") -
         sources.append(SCRIPTS / "migration-26.3" / f"{probe}.java")
     if probe == "DoubleChestReference":
         sources.append(SCRIPTS / "migration-26.3" / "ChestReference.java")
-    if probe == "ItemDamageReference":
+    if probe in ("ItemDamageReference", "PlayerDropReference"):
         sources.append(SCRIPTS / "migration-26.3" / "ItemDropReference.java")
     if probe in ("ItemCatalogReference", "CreativePatchReference"):
         sources.append(SCRIPTS / "migration-26.3" / "ChestLootReference.java")

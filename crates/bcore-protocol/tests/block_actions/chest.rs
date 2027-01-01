@@ -231,8 +231,7 @@ fn death_with_a_chest_cursor_then_pickup_and_menu_throw_retain_both_enchantments
         let live = fixture.live();
         let mut player = Client::join_version(live.address, "Builder", 1, true, v);
         let mut peer = Client::join_version(live.address, "Viewer", 2, true, v);
-        // Leave enough clear floor for scatter in any direction. The entity ID
-        // depends on other tests running concurrently in this process.
+        // Leave enough clear floor for scatter in any direction.
         for client in [&mut player, &mut peer] {
             at_chest(client, pos);
             client.move_to(10., 65., z(v));

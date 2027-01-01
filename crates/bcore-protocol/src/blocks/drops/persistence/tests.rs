@@ -96,6 +96,28 @@ fn damaged_entities_round_trip_the_java_tags_and_resume_after_loading() {
 }
 
 #[test]
+fn player_drop_nbt_preserves_offline_thrower_without_restricting_pickup() {
+    let data: serde_json::Value =
+        serde_json::from_slice(include_bytes!("../../../../data/player_drop_26_3.json")).unwrap();
+    let tags: Vec<Nbt> = serde_json::from_value(data["rules"]["saves"].clone()).unwrap();
+    assert_eq!(tags.len(), 6);
+    for v in VERSIONS {
+        let mut drops = Drops::default();
+        for (i, tag) in tags.iter().enumerate() {
+            let item = SavedItem::read(v, tag).unwrap().spawn();
+            assert_eq!(item.thrower.is_some(), i % 3 == 0);
+            assert!(item.entity.owner.is_none());
+            drops.add(item);
+        }
+        let raw = drops.snapshot(true).unwrap().encode(v, SEED).unwrap();
+        let decoded = DropSnapshot::decode(&raw, v, SEED).unwrap();
+        for (item, tag) in decoded.0.iter().zip(&tags) {
+            assert_eq!(&item.tag(v).unwrap(), tag);
+        }
+    }
+}
+
+#[test]
 fn admission_rejects_timer_overflow_wrong_types_invalid_stacks_and_duplicate_uuids() {
     let [old, new] = VERSIONS;
     let mut drops = Drops::default();
@@ -131,6 +153,10 @@ fn admission_rejects_timer_overflow_wrong_types_invalid_stacks_and_duplicate_uui
         ("Pos", doubles([-30_000_001., 0., 0.])),
         ("UUID", Nbt::IntArray(vec![0; 3])),
         ("UUID", Nbt::IntArray(vec![0; 4])),
+        ("Thrower", Nbt::String("Builder".into())),
+        ("Thrower", Nbt::IntArray(vec![0; 3])),
+        ("Thrower", Nbt::IntArray(vec![0; 4])),
+        ("Thrower", sample.get("UUID").unwrap().clone()),
         ("OnGround", Nbt::Byte(2)),
         ("fall_distance", Nbt::Double(-1.)),
         ("Item", Nbt::Compound(Fields::default())),

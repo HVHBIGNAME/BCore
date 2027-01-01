@@ -45,6 +45,8 @@ pub(crate) struct PlayerContext {
     pub next_teleport: i32,
     pub player_loaded: bool,
     pub life: life::Life,
+    /// Advances only on committed player drops. Old profiles have no checkpoint.
+    drop_random: Option<bcore_worldgen::loot::LegacyRandom>,
     motion: movement::PlayerMotion,
 }
 
@@ -63,6 +65,7 @@ impl Default for PlayerContext {
             next_teleport: 2,
             player_loaded: false,
             life: life::Life::default(),
+            drop_random: None,
             motion: movement::PlayerMotion::default(),
         }
     }

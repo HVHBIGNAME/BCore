@@ -121,9 +121,11 @@ fn transfer(store: ChunkStore, live: bool, thrown: u8) {
         inv.set(7, Some(item.with_count(AFTER[n])));
         owner.inventories.insert(player.id, inv);
         if n == 0 && thrown > 0 {
+            let mut ctx = player.context();
             owner
                 .drops
-                .throw(&player.context(), item.with_count(thrown.into()));
+                .throw(&player, &mut ctx, item.with_count(thrown.into()));
+            player.publish_context(ctx);
         }
     }
     {
@@ -293,6 +295,10 @@ fn all_counts(store: &ChunkStore, id: u32) -> [i32; 5] {
         let items = compound_list(raw.get("Entities").unwrap()).unwrap();
         assert!(items.len() <= 1);
         for item in items {
+            assert_eq!(
+                item.get("Thrower"),
+                Some(&uuid_tag(Key::offline(NAMES[0]).0))
+            );
             let stack =
                 crate::blocks::stack::read_stack(store.version(), item.get("Item").unwrap())
                     .unwrap();
@@ -369,6 +375,24 @@ fn check_interrupted_transfer(v: ChunkStoreVersion, id: u32) {
             }
             for _ in 0..2 {
                 World::open(SEED, store.clone()).unwrap();
+                let saved = storage::read(&store, SEED, Key::offline(NAMES[0]))
+                    .unwrap()
+                    .unwrap();
+                // The throw advances four native floats in the same revision as the
+                // ground item. Collecting it must never consume another draw.
+                let expected = (take || n >= 2).then(|| {
+                    use bcore_worldgen::loot::{LegacyRandom, LootRng};
+                    let mut rng = LegacyRandom::new(-1391867440735952669);
+                    for _ in 0..4 {
+                        rng.next_float();
+                    }
+                    rng.state()
+                });
+                assert_eq!(
+                    saved.context.drop_random.map(|rng| rng.state()),
+                    expected,
+                    "{v:?} {take} {point}"
+                );
                 assert_eq!(
                     all_counts(&store),
                     if n < 2 { before } else { after },

@@ -38,6 +38,11 @@ impl LegacyRandom {
         self.state
     }
 
+    /// Restore an internal 48-bit checkpoint without applying the constructor's seed mix.
+    pub fn from_state(state: u64) -> Option<Self> {
+        (state <= Self::MASK).then_some(Self { state })
+    }
+
     fn next(&mut self, bits: u32) -> i32 {
         self.state = self.state.wrapping_mul(Self::MULTIPLIER).wrapping_add(11) & Self::MASK;
         (self.state >> (48 - bits)) as i32

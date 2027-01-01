@@ -32,6 +32,16 @@ impl Key {
     }
 }
 
+impl PlayerHandle {
+    /// Never bind a persisted item to the session UUID supplied in Login Start.
+    pub(in crate::blocks) fn offline_uuid(&self) -> [u8; 16] {
+        self.first_inventory
+            .as_ref()
+            .map_or_else(|| Key::offline(&self.name), |first| first.key)
+            .0
+    }
+}
+
 impl std::fmt::Display for Key {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         for (i, byte) in self.0.iter().enumerate() {
@@ -67,6 +77,7 @@ impl Snapshot {
             grounded: ctx.grounded,
             game_mode: ctx.game_mode,
             life: ctx.life.detached(),
+            drop_random: ctx.drop_random,
             ..PlayerContext::default()
         };
         context.motion.velocity_y = ctx.motion.velocity_y;

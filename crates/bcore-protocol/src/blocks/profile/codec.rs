@@ -271,6 +271,9 @@ impl Snapshot {
         ]);
         let mut extra = identity(version, seed);
         extra.insert("rise".into(), Nbt::Double(ctx.motion.rise));
+        if let Some(rng) = &ctx.drop_random {
+            extra.insert("drop_random".into(), Nbt::Long(rng.state() as i64));
+        }
         ctx.life.save(&mut fields, &mut extra, version);
         self.inventory.save(&mut fields, &mut extra, version)?;
         fields.insert("bcore".into(), Nbt::Compound(extra));
@@ -309,6 +312,13 @@ impl Snapshot {
         context.motion.velocity_y = vector(fields.required("Motion")?)?[1];
         context.motion.fall = fields.double("fall_distance")?;
         context.motion.rise = extra.double("rise")?;
+        if extra.contains_key("drop_random") {
+            let state = extra.long("drop_random")?;
+            context.drop_random = Some(
+                bcore_worldgen::loot::LegacyRandom::from_state(state as u64)
+                    .ok_or_else(|| invalid("invalid player drop RNG state"))?,
+            );
+        }
         if !crate::world::valid_position(context.position)
             || !(-3.92..=0.42).contains(&context.motion.velocity_y)
             || !(0.0..=40_000_001.).contains(&context.motion.fall)

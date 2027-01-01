@@ -26,6 +26,7 @@ pub(crate) struct DropSnapshot(Vec<SavedItem>);
 
 struct SavedItem {
     uuid: [u8; 16],
+    thrower: Option<[u8; 16]>,
     position: Position,
     motion: [f64; 3],
     age: i16,
@@ -40,6 +41,7 @@ impl SavedItem {
     fn capture(item: &Drop) -> Self {
         Self {
             uuid: item.uuid,
+            thrower: item.thrower,
             position: item.entity.position,
             motion: item.motion,
             age: item.entity.age,
@@ -60,6 +62,7 @@ impl SavedItem {
             self.delay,
         );
         item.entity.age = self.age;
+        item.thrower = self.thrower;
         item.grounded = self.grounded;
         item.fall = self.fall;
         item.condition = self.condition;
@@ -92,6 +95,9 @@ impl SavedItem {
                 },
             ),
         ]);
+        if let Some(uuid) = self.thrower {
+            fields.insert("Thrower".into(), uuid_tag(uuid));
+        }
         if self.condition.frozen != 0 {
             fields.insert("TicksFrozen".into(), Nbt::Int(self.condition.frozen.into()));
         }
@@ -102,16 +108,11 @@ impl SavedItem {
         let fields = tag
             .compound()
             .map_err(|_| invalid("expected item entity compound"))?;
-        let Nbt::IntArray(words) = fields.required("UUID")? else {
-            return Err(invalid("expected item UUID"));
-        };
-        let mut uuid = [0; 16];
-        if words.len() != 4 {
-            return Err(invalid("invalid item UUID length"));
-        }
-        for (dst, word) in uuid.chunks_exact_mut(4).zip(words) {
-            dst.copy_from_slice(&word.to_be_bytes());
-        }
+        let uuid = read_uuid(fields.required("UUID")?, 4)?;
+        let thrower = fields
+            .get("Thrower")
+            .map(|tag| read_uuid(tag, 3))
+            .transpose()?;
         let [x, y, z] = vector(fields.required("Pos")?)?;
         let motion = vector(fields.required("Motion")?)?;
         let age = fields.short("Age")? as i16;
@@ -130,9 +131,7 @@ impl SavedItem {
             return Err(invalid("invalid dropped item health, fire or frost"));
         }
         let fall = fields.double("fall_distance")?;
-        if uuid[6] >> 4 != 4
-            || uuid[8] >> 6 != 2
-            || !crate::world::valid_position([x, y, z])
+        if !crate::world::valid_position([x, y, z])
             || y < super::VOID_Y
             || motion.iter().any(|v| !v.is_finite() || v.abs() > 4.)
             || !(0..ITEM_LIFETIME).contains(&age)
@@ -145,6 +144,7 @@ impl SavedItem {
         }
         let saved = Self {
             uuid,
+            thrower,
             position: Position { x, y, z },
             motion,
             age,
@@ -163,6 +163,23 @@ impl SavedItem {
         }
         Ok(saved)
     }
+}
+
+fn read_uuid(tag: &Nbt, version: u8) -> io::Result<[u8; 16]> {
+    let Nbt::IntArray(words) = tag else {
+        return Err(invalid("expected UUID int array"));
+    };
+    if words.len() != 4 {
+        return Err(invalid("invalid UUID length"));
+    }
+    let mut uuid = [0; 16];
+    for (dst, word) in uuid.chunks_exact_mut(4).zip(words) {
+        dst.copy_from_slice(&word.to_be_bytes());
+    }
+    if uuid[6] >> 4 != version || uuid[8] >> 6 != 2 {
+        return Err(invalid("invalid dropped item UUID or offline thrower"));
+    }
+    Ok(uuid)
 }
 
 impl DropSnapshot {
@@ -221,6 +238,7 @@ impl Drops {
         Ok(Self {
             items: snapshot.0.into_iter().map(SavedItem::spawn).collect(),
             scatter: super::scatter::Scatter::new(world.seed(), world.version()),
+            world_seed: world.seed(),
             ..Self::default()
         })
     }

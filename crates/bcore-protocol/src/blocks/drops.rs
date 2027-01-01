@@ -5,6 +5,7 @@ mod motion;
 #[cfg(test)]
 mod native;
 mod persistence;
+mod player;
 mod scatter;
 pub(super) use motion::ItemSurface;
 pub(crate) use persistence::DropSnapshot;
@@ -31,6 +32,7 @@ const VOID_Y: f64 = (crate::chunk::MIN_Y - 64) as f64;
 pub(super) struct Drops {
     items: Vec<Drop>,
     scatter: scatter::Scatter,
+    world_seed: i64,
     // Ownership changes must be saved with the related inventory or column.
     changed: bool,
     elapsed: u16,
@@ -39,6 +41,8 @@ pub(super) struct Drops {
 struct Drop {
     entity: ItemEntity,
     uuid: [u8; 16],
+    /// The player who threw the item, independent of any pickup restriction.
+    thrower: Option<[u8; 16]>,
     stack: ItemStack,
     motion: [f64; 3],
     delay: u8,
@@ -80,6 +84,7 @@ impl Drop {
         Self {
             entity: ItemEntity::new(entity::next_runtime_id(), position),
             uuid,
+            thrower: None,
             stack,
             motion,
             delay,
@@ -298,81 +303,6 @@ impl Drops {
         self.changed = true;
     }
 
-    pub fn can_throw(&self, context: &PlayerContext, updates: &PublishedBlocks<'_>) -> bool {
-        let [x, y, z] = context.position;
-        let pos = BlockPos::new(
-            x.floor() as i32,
-            (y + context.eye_height() - 0.3).floor() as i32,
-            z.floor() as i32,
-        );
-        context.ready()
-            && context.game_mode != GameMode::Spectator
-            && self.has_room()
-            && super::in_world(pos)
-            && context.has_chunk(pos)
-            && updates.loaded_block(pos).is_some()
-    }
-
-    /// On an explicit close, return as much as fits before throwing the excess.
-    /// A missing column or a full drop queue leaves the remainder on the cursor.
-    pub fn drop_remainder(
-        &mut self,
-        inv: &mut Inventory,
-        context: &PlayerContext,
-        server: &ServerState,
-    ) {
-        if self.can_throw(context, &server.world().blocks()) {
-            if let Some(stack) = inv.take_cursor() {
-                self.throw(context, stack);
-            }
-        }
-    }
-
-    pub fn throw(&mut self, context: &PlayerContext, stack: ItemStack) {
-        let [x, y, z] = context.position;
-        let [yaw, pitch] = context.rotation.map(|angle| f64::from(angle).to_radians());
-        let motion = [
-            -yaw.sin() * pitch.cos() * 0.3,
-            -pitch.sin() * 0.3 + 0.1,
-            yaw.cos() * pitch.cos() * 0.3,
-        ];
-        self.add(Drop::new(
-            Position {
-                x,
-                y: y + context.eye_height() - 0.3,
-                z,
-            },
-            motion,
-            stack,
-            40,
-        ));
-    }
-
-    pub fn on_death(&mut self, [x, y, z]: [f64; 3], stack: ItemStack) -> bool {
-        if y + 1.3 < VOID_Y {
-            return true;
-        }
-        if !self.has_room() {
-            return false;
-        }
-        let mut item = Drop::new(
-            Position {
-                x,
-                y: (y + 1.3).min(20_000_000.),
-                z,
-            },
-            [0., 0.2, 0.],
-            stack,
-            40,
-        );
-        // Local scatter uses the runtime entity ID. No generation RNG is consumed.
-        let direction = f64::from(item.entity.id) * 2.399963229728653;
-        item.motion[0] = 0.18 * direction.cos();
-        item.motion[2] = 0.18 * direction.sin();
-        self.add(item);
-        true
-    }
-
     pub fn tick(
         &mut self,
         server: &ServerState,
@@ -506,7 +436,10 @@ mod tests {
             false,
         );
         assert_eq!(inv.get(0), None);
-        inv.drop_on_death(|stack| drops.on_death([1., 65., 1.], stack));
+        let player = ServerState::default().join("Builder", [0; 16]);
+        let mut ctx = player.context();
+        ctx.position = [1., 65., 1.];
+        inv.drop_on_death(|stack| drops.on_death(&player, &mut ctx, stack));
         assert_eq!(drops.items.len(), DROP_LIMIT);
         assert_eq!(drops.items.last().unwrap().stack.count(), 7);
         assert_eq!(inv.clear(None, 0), 12);

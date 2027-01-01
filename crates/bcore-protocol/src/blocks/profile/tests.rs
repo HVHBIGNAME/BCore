@@ -191,6 +191,36 @@ fn every_supported_persistent_patch_and_environment_timer_round_trips() {
 }
 
 #[test]
+fn throw_rng_is_optional_on_old_profiles_and_must_fit_the_native_checkpoint() {
+    let key = Key::offline("Builder");
+    for version in [OLD, NEW] {
+        let mut tag = Snapshot::default().encode(version, SEED, key).unwrap();
+        let read = |tag: &Nbt| Snapshot::decode(tag, version, SEED, key);
+        assert!(read(&tag).unwrap().context.drop_random.is_none());
+        for (value, valid) in [
+            (Nbt::Int(0), false),
+            (Nbt::Long(0), true),
+            (Nbt::Long((1 << 48) - 1), true),
+            (Nbt::Long(-1), false),
+            (Nbt::Long(1 << 48), false),
+        ] {
+            tag.compound_mut()
+                .unwrap()
+                .get_mut("bcore")
+                .unwrap()
+                .compound_mut()
+                .unwrap()
+                .insert("drop_random".into(), value);
+            let result = read(&tag);
+            assert_eq!(result.is_ok(), valid);
+            if let Ok(loaded) = result {
+                assert_eq!(loaded.encode(version, SEED, key).unwrap(), tag);
+            }
+        }
+    }
+}
+
+#[test]
 fn new_items_use_world_defaults_in_player_slots_offhand_and_saved_cursor() {
     let key = Key::offline("Builder");
     let engine = LootEngine::vanilla_for(NEW.worldgen()).unwrap();
