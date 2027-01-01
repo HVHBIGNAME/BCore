@@ -31,6 +31,8 @@ def capture(preparation: Path, version: str, probe: str = "SurvivalReference") -
         sources.append(SCRIPTS / "migration-26.3" / "ItemDropReference.java")
     if probe in ("ItemCatalogReference", "CreativePatchReference"):
         sources.append(SCRIPTS / "migration-26.3" / "ChestLootReference.java")
+    if probe == "LightCatalogReference":
+        sources.extend([SCRIPTS / "BaseFeatureReference.java", SCRIPTS / "lighting-reference/LightingReference.java"])
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="survival-") as temporary:
         build = Path(temporary)
         subprocess.run([os.environ.get("JAVAC", "javac"), "--release", "21", "-d", build, *sources],

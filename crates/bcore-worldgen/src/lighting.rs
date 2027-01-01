@@ -23,18 +23,21 @@ pub struct StateLight {
     pub emission: u8,
     pub dampening: u8,
     pub snow_support: bool,
+    update_flags: u8,
     faces: [usize; 6],
 }
 
 #[derive(Deserialize)]
 struct Climate {
     has_precipitation: bool,
+    temperature_bits: String,
+    temperature_modifier: String,
 }
 
 struct LightCatalog {
     states: Vec<StateLight>,
     occludes: Vec<Vec<bool>>,
-    climates: BTreeMap<u32, Climate>,
+    climates: BTreeMap<u32, (f32, bool, bool)>,
 }
 
 fn light_catalog() -> &'static LightCatalog {
@@ -42,15 +45,23 @@ fn light_catalog() -> &'static LightCatalog {
     DATA.get_or_init(|| {
         #[derive(Deserialize)]
         struct Capture {
+            minecraft: String,
+            protocol: i32,
+            jar_sha256: String,
             state_count: usize,
             state_ranges: Vec<[usize; 11]>,
+            update_state_ranges: Vec<[usize; 3]>,
             occludes: Vec<Vec<usize>>,
             climates: BTreeMap<String, Climate>,
         }
-        let capture: Capture = crate::block_predicate::parse_catalog(include_str!(
-            "../data/lighting_catalog_26_2.json"
-        ))
-        .expect("authenticated light catalog");
+        let capture: Capture =
+            serde_json::from_str(include_str!("../data/lighting_catalog_26_3.json"))
+                .expect("authenticated light catalog");
+        assert_eq!(capture.minecraft, bcore_registry::MC_VERSION_26_3);
+        assert_eq!(capture.protocol, bcore_registry::PROTOCOL_VERSION_26_3);
+        assert_eq!(capture.jar_sha256, bcore_registry::SERVER_JAR_SHA256_26_3);
+        assert_eq!(capture.state_count, bcore_registry::WORLDGEN_STATE_COUNT);
+        assert_eq!(capture.climates.len(), bcore_registry::WORLDGEN_BIOME_COUNT);
         let mut states = Vec::with_capacity(capture.state_count);
         for row in capture.state_ranges {
             assert_eq!(row[0], states.len());
@@ -64,11 +75,30 @@ fn light_catalog() -> &'static LightCatalog {
                     emission: row[2] as u8,
                     dampening: row[3] as u8,
                     snow_support: row[4] != 0,
+                    update_flags: 0,
                     faces,
                 },
             );
         }
         assert_eq!(states.len(), capture.state_count);
+        let mut next = 0;
+        for [start, end, flags] in capture.update_state_ranges {
+            assert_eq!(start, next);
+            assert!(start < end && end <= states.len() && flags <= 3);
+            for state in &mut states[start..end] {
+                state.update_flags = flags as u8;
+            }
+            next = end;
+        }
+        assert_eq!(next, states.len());
+        // The paired capture checks shared states by face geometry, not shape index.
+        let states = (0..capture.state_count as u32)
+            .map(|id| {
+                let native =
+                    bcore_registry::remap_worldgen_state_to_26_3(id).expect("mapped light state");
+                states[native as usize]
+            })
+            .collect();
         let mut occludes = vec![vec![false; capture.occludes.len()]; capture.occludes.len()];
         for (i, row) in capture.occludes.into_iter().enumerate() {
             for j in row {
@@ -79,9 +109,21 @@ fn light_catalog() -> &'static LightCatalog {
             .climates
             .into_iter()
             .map(|(name, climate)| {
+                let temperature = f32::from_bits(
+                    u32::from_str_radix(&climate.temperature_bits, 16).expect("temperature bits"),
+                );
+                assert!(temperature.is_finite());
+                assert!(matches!(
+                    climate.temperature_modifier.as_str(),
+                    "none" | "frozen"
+                ));
                 (
                     crate::biome::id(&name).expect("native biome resource identity"),
-                    climate,
+                    (
+                        temperature,
+                        climate.temperature_modifier == "frozen",
+                        climate.has_precipitation,
+                    ),
                 )
             })
             .collect();
@@ -91,6 +133,11 @@ fn light_catalog() -> &'static LightCatalog {
             climates,
         }
     })
+}
+
+pub(crate) fn base_temperature(biome: u32) -> (f32, bool) {
+    let (temperature, frozen, _) = light_catalog().climates[&biome];
+    (temperature, frozen)
 }
 
 pub fn state_light(state: u32) -> FeatureResult<StateLight> {
@@ -190,7 +237,7 @@ pub fn should_snow(
     block_light: u8,
 ) -> FeatureResult<bool> {
     let temperature = biome_temperature(biome, pos, SEA_LEVEL)?;
-    if !light_catalog().climates[&biome].has_precipitation
+    if !light_catalog().climates[&biome].2
         || temperature >= 0.15_f32
         || !(MIN_Y..=MAX_Y).contains(&pos.1)
         || block_light >= 10

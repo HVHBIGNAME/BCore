@@ -7,6 +7,60 @@ use bcore_worldgen::lighting::{self, GenerationLight};
 use bcore_worldgen::{block, MAX_Y, MIN_Y, WORLD_HEIGHT};
 use serde_json::Value;
 
+#[test]
+fn extended_states_and_dappled_forest_use_the_native_light_catalog() {
+    let data: Value =
+        serde_json::from_str(include_str!("../data/lighting_catalog_26_3.json")).unwrap();
+    assert_eq!(data["repeat_matches"], true);
+    let mut count = 0;
+    for row in data["state_ranges"].as_array().unwrap() {
+        for id in int(&row[0])..int(&row[1]) {
+            let internal = bcore_registry::remap_26_3_state_to_worldgen(id as u32).unwrap();
+            let light = lighting::state_light(internal).unwrap();
+            assert_eq!(light.emission, int(&row[2]) as u8);
+            assert_eq!(light.dampening, int(&row[3]) as u8);
+            assert_eq!(light.snow_support, int(&row[4]) != 0);
+            count += 1;
+        }
+    }
+    assert_eq!(count, 35723);
+    assert!(lighting::state_light(count).is_err());
+    let biome = bcore_worldgen::biome::DAPPLED_FOREST;
+    assert_eq!(
+        lighting::biome_temperature(biome, (0, 64, 0), 63)
+            .unwrap()
+            .to_bits(),
+        0x3f19999a
+    );
+}
+
+#[test]
+fn extended_opaque_block_extinguishes_and_restores_light_across_chunk_border() {
+    let opaque = (bcore_registry::BLOCK_STATE_COUNT as u32
+        ..bcore_registry::WORLDGEN_STATE_COUNT as u32)
+        .find(|&id| lighting::state_light(id).unwrap().dampening == 15)
+        .unwrap();
+    let mut engine = GenerationLight::new(MIN_Y, WORLD_HEIGHT, true).unwrap();
+    let empty = vec![0; WORLD_HEIGHT as usize * 256];
+    for x in 0..=1 {
+        let chunk = ChunkPos::new(x, 0);
+        engine.initialize_chunk(chunk, &empty).unwrap();
+        engine.propagate_chunk(chunk).unwrap();
+    }
+    let source = (15, 64, 8);
+    let target = (16, 64, 8);
+    engine
+        .apply_block_updates(&[(source, bcore_registry::block_state::GLOWSTONE)])
+        .unwrap();
+    assert_eq!(engine.block_brightness(target), 14);
+    engine.apply_block_updates(&[(target, opaque)]).unwrap();
+    assert_eq!(engine.block_brightness(target), 0);
+    assert_eq!(engine.sky_brightness(target), 0);
+    engine.apply_block_updates(&[(target, 0)]).unwrap();
+    assert_eq!(engine.block_brightness(target), 14);
+    assert_eq!(engine.sky_brightness(target), 15);
+}
+
 fn reference() -> &'static Value {
     static REFERENCE: OnceLock<Value> = OnceLock::new();
     REFERENCE.get_or_init(|| {

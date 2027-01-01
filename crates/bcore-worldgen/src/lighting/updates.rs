@@ -1,41 +1,13 @@
 //! ProtoChunk light-property changes, native decrease/pull/increase queues.
 use super::*;
 
-fn update_flags(state: u32) -> FeatureResult<u8> {
-    static FLAGS: OnceLock<Vec<u8>> = OnceLock::new();
-    FLAGS
-        .get_or_init(|| {
-            #[derive(Deserialize)]
-            struct Capture {
-                state_count: usize,
-                update_state_ranges: Vec<[usize; 3]>,
-            }
-            let data: Capture = crate::block_predicate::parse_catalog(include_str!(
-                "../../data/lighting_updates_26_2.json"
-            ))
-            .expect("native light update flags");
-            let mut flags = Vec::with_capacity(data.state_count);
-            for [start, end, value] in data.update_state_ranges {
-                assert_eq!(start, flags.len());
-                assert!(end > start && end <= data.state_count && value <= 3);
-                flags.resize(end, value as u8);
-            }
-            assert_eq!(flags.len(), data.state_count);
-            flags
-        })
-        .get(state as usize)
-        .copied()
-        .ok_or_else(|| FeatureError::MissingData(format!("native light update flags for {state}")))
-}
-
 pub fn has_different_light_properties(before: u32, after: u32) -> FeatureResult<bool> {
     let a = state_light(before)?;
     let b = state_light(after)?;
     Ok(before != after
         && (a.dampening != b.dampening
             || a.emission != b.emission
-            || update_flags(before)? & 1 != 0
-            || update_flags(after)? & 1 != 0))
+            || (a.update_flags | b.update_flags) & 1 != 0))
 }
 
 #[derive(Clone, Copy)]
@@ -52,7 +24,6 @@ impl GenerationLight {
     pub fn apply_block_updates(&mut self, writes: &[(Pos, u32)]) -> FeatureResult<()> {
         for &(pos, state) in writes {
             state_light(state)?;
-            update_flags(state)?;
             if !self.columns.contains_key(&(pos.0 >> 4, pos.2 >> 4)) {
                 return Err(FeatureError::MissingData(format!(
                     "light update column at {pos:?}"
@@ -215,7 +186,7 @@ impl GenerationLight {
             pos,
             level,
             directions: 63,
-            from_empty: update_flags(self.state(pos))? & 2 != 0,
+            from_empty: state_light(self.state(pos))?.update_flags & 2 != 0,
             from_emission: true,
         })
     }

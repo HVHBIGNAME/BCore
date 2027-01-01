@@ -542,41 +542,7 @@ fn simplex_2d(p: &[u8; 256], x: f64, z: f64) -> f64 {
 impl SurfaceContext<'_> {
     /// Native biome temperature, including frozen patches and the height adjustment.
     pub fn temperature(&self) -> f32 {
-        static CLIMATES: OnceLock<std::collections::BTreeMap<String, (f32, bool)>> =
-            OnceLock::new();
-        let climates = CLIMATES.get_or_init(|| {
-            let climates: Value =
-                serde_json::from_str(include_str!("../data/surface_climates_26_2.json"))
-                    .expect("native surface climates");
-            let rows = climates.as_object().expect("native climate map");
-            assert_eq!(rows.len(), bcore_registry::BIOME_COUNT);
-            rows.iter()
-                .map(|(name, row)| {
-                    assert!(
-                        crate::biome::id(name).is_some(),
-                        "unknown native climate {name}"
-                    );
-                    let bits =
-                        u32::from_str_radix(row[0].as_str().expect("native temperature bits"), 16)
-                            .expect("hex temperature");
-                    assert!(
-                        f32::from_bits(bits).is_finite(),
-                        "non-finite native temperature"
-                    );
-                    (
-                        name.strip_prefix("minecraft:").unwrap().to_owned(),
-                        (
-                            f32::from_bits(bits),
-                            row[1].as_bool().expect("native temperature modifier"),
-                        ),
-                    )
-                })
-                .collect()
-        });
-        let name = crate::biome::name(self.biome);
-        let (mut temperature, frozen) = *climates
-            .get(name)
-            .unwrap_or_else(|| panic!("missing native climate: {name}"));
+        let (mut temperature, frozen) = crate::lighting::base_temperature(self.biome);
         let noise = temperature_noise();
         if frozen {
             let mut value = 0.0;
