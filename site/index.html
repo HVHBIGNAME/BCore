@@ -1,361 +1,109 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>BCore — Implementation Tracker</title>
-<style>
-  :root {
-    --bg: #0b0e14;
-    --card: #131824;
-    --border: #232a3b;
-    --fg: #e6edf3;
-    --muted: #8b96a5;
-    --accent: #58a6ff;
-    --done: #2ea043;
-    --partial: #d29922;
-    --planned: #6e7681;
-    --cyan: #50e3c2;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--fg);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    line-height: 1.5;
-  }
-  .wrap { max-width: 900px; margin: 0 auto; padding: 40px 20px 80px; }
-  header { margin-bottom: 28px; display: flex; align-items: flex-start; gap: 14px; }
-  .mark { flex: 0 0 42px; height: 42px; display: grid; place-items: center; border: 1px solid var(--cyan); color: var(--cyan); font-weight: 800; letter-spacing: 0; }
-  h1 { font-size: 2rem; margin: 0 0 6px; letter-spacing: 0; }
-  .sub { color: var(--muted); font-size: 0.95rem; }
-  .sub a { color: var(--accent); text-decoration: none; }
-  .sub a:hover { text-decoration: underline; }
-  .summary {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 18px 22px;
-    margin-bottom: 28px;
-  }
-  .summary-row { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-  .summary .pct { font-size: 1.6rem; font-weight: 700; color: var(--accent); }
-  .bar {
-    height: 10px;
-    background: var(--border);
-    border-radius: 6px;
-    overflow: hidden;
-    margin-top: 12px;
-  }
-  .bar > span { display: block; height: 100%; background: var(--accent); border-radius: 6px; transition: width .4s ease; }
-  .category {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 18px 22px;
-    margin-bottom: 18px;
-  }
-  .category h2 { font-size: 1.1rem; margin: 0 0 4px; }
-  .cat-meta { color: var(--muted); font-size: 0.82rem; margin-bottom: 12px; }
-  ul { list-style: none; margin: 0; padding: 0; }
-  li {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 7px 0;
-    border-top: 1px solid var(--border);
-  }
-  li:first-child { border-top: 0; }
-  .name { flex: 1; }
-  .parity p { margin: 8px 0; }
-  .parity .accuracy { color: var(--accent); font-size: 1.12rem; font-weight: 700; }
-  .parity .caveat, .parity .components { color: var(--muted); font-size: 0.9rem; }
-  .checkpoint-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 16px 0; }
-  .checkpoint-stat { padding: 14px; border: 1px solid var(--border); border-radius: 8px; }
-  .checkpoint-stat strong { display: block; color: #50e3c2; font-size: 1.8rem; }
-  .checkpoint-stat span { color: var(--muted); font-size: 0.82rem; }
-  .chart { display: block; width: 100%; height: auto; margin: 18px 0; }
-  .chart-link { display: block; }
-  .current-status { border-left: 3px solid var(--cyan); }
-  .status-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
-  .status-item { border-top: 1px solid var(--border); padding-top: 9px; }
-  .status-item strong { display: block; color: var(--cyan); font-size: 0.8rem; }
-  .status-item span { color: var(--muted); font-size: 0.82rem; }
-  @media (max-width: 640px) { .checkpoint-grid, .status-grid { grid-template-columns: 1fr; } .wrap { padding: 24px 14px 56px; } }
-  a { color: var(--accent); }
-  .badge {
-    font-size: 0.72rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-    padding: 2px 9px;
-    border-radius: 999px;
-    white-space: nowrap;
-  }
-  .badge.done { color: #0b0e14; background: var(--done); }
-  .badge.partial { color: #0b0e14; background: var(--partial); }
-  .badge.planned { color: #0b0e14; background: var(--planned); }
-  footer { color: var(--muted); font-size: 0.8rem; margin-top: 32px; text-align: center; }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c0912">
+  <meta name="description" content="A native Minecraft Java Edition server written in Rust.">
+  <link rel="icon" href="./mark.svg">
+  <title>BCore — Minecraft Java server in Rust</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
 </head>
 <body>
-<div class="wrap">
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+    <symbol id="github" viewBox="0 0 24 24">
+      <path fill="currentColor" d="M12 .7A11.6 11.6 0 0 0 8.33 23.3c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.37-3.91-1.37-.52-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.78 1.2 1.78 1.2 1.03 1.77 2.71 1.26 3.37.97.1-.75.4-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.2-3.13-.12-.29-.52-1.47.11-3.08 0 0 .98-.31 3.2 1.19a11 11 0 0 1 5.82 0c2.22-1.5 3.19-1.19 3.19-1.19.64 1.61.24 2.79.12 3.08.75.82 1.2 1.86 1.2 3.13 0 4.46-2.72 5.44-5.31 5.73.42.36.79 1.07.79 2.16v3.17c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+    </symbol>
+    <symbol id="down" viewBox="0 0 16 16">
+      <path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    </symbol>
+  </svg>
+
   <header>
-    <div class="mark" aria-hidden="true">BC</div>
-    <div><h1>BCore</h1>
-    <div class="sub" id="subtitle">Implementation tracker · loading…</div>
-    </div>
+    <a class="brand" href="./">
+      <img width="36" height="36" src="./mark.svg" alt="">
+      BCore
+    </a>
+    <nav>
+      <a href="./admin.html" data-i18n="dashboard">Dashboard</a>
+      <a class="repo" href="https://github.com/HVHBIGNAME/BCore" aria-label="GitHub">
+        <svg width="21" height="21" aria-hidden="true"><use href="#github"/></svg>
+      </a>
+      <div class="locale">
+        <select id="language" aria-label="Language"></select>
+        <svg width="14" height="14" aria-hidden="true"><use href="#down"/></svg>
+      </div>
+    </nav>
   </header>
 
-  <div class="summary">
-    <div class="summary-row">
-      <span class="pct" id="overall-pct">–</span>
-      <span class="sub" id="overall-count">–</span>
-    </div>
-    <div class="bar"><span id="overall-bar" style="width:0%"></span></div>
-  </div>
+  <main>
+    <section class="hero">
+      <div>
+        <p class="status">Minecraft Java <span id="version">26.3</span> · Alpha</p>
+        <h1>BCore</h1>
+        <p class="description" data-i18n="description">An open-source Minecraft Java server written in Rust.</p>
+        <div class="actions">
+          <a class="button primary" href="#start">
+            <span data-i18n="start">Get started</span>
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+              <path d="M2 9h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/>
+            </svg>
+          </a>
+          <a class="button" href="https://github.com/HVHBIGNAME/BCore">
+            <svg width="19" height="19" aria-hidden="true"><use href="#github"/></svg>
+            GitHub
+          </a>
+        </div>
+      </div>
+      <div class="scene">
+        <canvas id="island" width="600" height="500" aria-hidden="true"></canvas>
+        <button id="motion" type="button" aria-label="Pause animation" aria-pressed="false">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path class="pause" d="M3 2h3v12H3zm7 0h3v12h-3z"/>
+            <path class="play" d="M4 2v12l10-6z"/>
+          </svg>
+        </button>
+      </div>
+    </section>
 
-  <div id="categories"></div>
+    <section class="tracker">
+      <div class="heading">
+        <h2 data-i18n="progress">Development progress</h2>
+        <strong id="percent">—</strong>
+      </div>
+      <div id="bar" aria-hidden="true"><span></span><span></span><span></span></div>
+      <p id="unavailable" role="status" hidden data-i18n="error"></p>
+      <ul class="legend">
+        <li><span data-i18n="done">Complete</span> <b id="completed">—</b></li>
+        <li><span data-i18n="partial">Partial</span> <b id="partial">—</b></li>
+        <li><span data-i18n="planned">Planned</span> <b id="planned">—</b></li>
+      </ul>
+      <details>
+        <summary>
+          <span data-i18n="details">Details</span>
+          <svg width="16" height="16" aria-hidden="true"><use href="#down"/></svg>
+        </summary>
+        <div id="categories"></div>
+      </details>
+    </section>
 
-  <footer>
-    BCore — a native Rust server for Minecraft Java 26.3 (777) and 26.2 (776). Alpha. MIT licensed.
-    This tracker updates automatically from <code>tracker.json</code> in the repository.
-  </footer>
-</div>
-
-<script>
-  const STATUS_WEIGHT = { done: 2, partial: 1, planned: 0 };
-
-  async function main() {
-    let data;
-    try {
-      const res = await fetch('tracker.json', { cache: 'no-store' });
-      data = await res.json();
-    } catch (e) {
-      document.getElementById('subtitle').textContent = 'Failed to load tracker.json';
-      return;
-    }
-
-    document.getElementById('subtitle').innerHTML =
-      `Implementation tracker · <strong>${data.project}</strong> v${data.version} · updated ${data.updated} · ` +
-      `<a href="https://github.com/HVHBIGNAME/BCore">source</a>`;
-
-    const all = data.categories.flatMap(c => c.items);
-    const totalWeight = all.length * STATUS_WEIGHT.done;
-    const weight = all.reduce((s, i) => s + STATUS_WEIGHT[i.status], 0);
-    const pct = Math.round((weight / totalWeight) * 100);
-    const doneCount = all.filter(i => i.status === 'done').length;
-
-    document.getElementById('overall-pct').textContent = pct + '%';
-    document.getElementById('overall-count').textContent =
-      `${doneCount} / ${all.length} items complete`;
-    document.getElementById('overall-count').textContent += ' · weighted implementation checklist';
-    document.getElementById('overall-bar').style.width = pct + '%';
-
-    if (data.current_status) {
-      const s = data.current_status;
-      const section = document.createElement('section');
-      section.className = 'summary current-status';
-      section.innerHTML = `<strong>Current status / Текущий статус</strong><div class="status-grid">` +
-        `<div class="status-item"><strong>Runtime</strong><span>${escapeHtml(s.label)}</span></div>` +
-        `<div class="status-item"><strong>Gameplay</strong><span>${escapeHtml(s.latest_code_slice)}</span></div>` +
-        `<div class="status-item"><strong>Mobile</strong><span>${escapeHtml(s.android_server)}</span></div></div>` +
-        `<p class="sub"><a href="admin.html">Server dashboard</a> · ${escapeHtml(s.admin_ui)} <a href="${escapeHtml(s.dashboard_evidence)}">Browser results</a></p>`;
-      document.querySelector('.summary').after(section);
-    }
-
-    const container = document.getElementById('categories');
-    container.innerHTML = '';
-    if (data.next_migration && data.current_status) {
-      const v = data.next_migration, s = data.current_status;
-      const section = document.createElement('section');
-      section.className = 'category parity';
-      section.innerHTML = `<h2>Java ${escapeHtml(v.minecraft)} · protocol ${v.protocol} · data ${v.data_version}</h2>` +
-        `<p>${escapeHtml(s.java_client)}</p><p>${escapeHtml(s.latest_tests)}</p>` +
-        `<p class="caveat">${escapeHtml(v.scope)}</p>` +
-        `<p><a href="${escapeHtml(v.report)}">Migration report</a> · <a href="${escapeHtml(v.chunk_graph_data)}">Chunk graph results</a> · <a href="${escapeHtml(s.client_evidence)}">Java client results</a> · <a href="${escapeHtml(v.audit_data)}">Registry audit</a></p>`;
-      container.appendChild(section);
-    }
-    if (data.flight) {
-      const f = data.flight;
-      const section = document.createElement('section');
-      section.className = 'category parity';
-      section.innerHTML = `<h2>Creative-flight chunk delivery</h2>` +
-        `<div class="checkpoint-grid">` +
-        `<div class="checkpoint-stat"><strong>${f.tests_passed}</strong><span>release tests · ${f.tests_failed} failed · ${f.tests_ignored} ignored</span></div>` +
-        `<div class="checkpoint-stat"><strong>${f.min_lead_blocks} blocks</strong><span>minimum sampled forward margin across ${f.accepted_runs} flight sessions</span></div>` +
-        `<div class="checkpoint-stat"><strong>${f.accepted_samples}</strong><span>samples · ${f.current_missing} missing-current chunks · nearest ${f.nearby_min}/9 always loaded</span></div></div>` +
-        `<p>Fresh-flight median margin: ${f.fresh_before_median_blocks.join(' / ')} → ${f.fresh_after_median_blocks.join(' / ')} blocks. ` +
-        `The ${f.long_seconds}-second flight keeps at least ${f.long_min_lead_blocks} blocks ahead; new session windows report ${f.observed_tps} TPS.</p>` +
-        `<p>${f.sustained_actions} actual edits with ${f.sustained_chunks} chunks delivered; ordered updates and final saved AIR verified. ` +
-        `${f.suite_count} workspace suites, ${f.source_files} source inputs and ${f.protected_files} protected files unchanged during validation.</p>` +
-        `<p class="caveat">${escapeHtml(f.scope)}</p>` +
-        `<p><a href="${escapeHtml(f.report)}">Flight workload and results</a> · <a href="${escapeHtml(f.data)}">Coverage and frozen identities</a> · <a href="${escapeHtml(f.issue)}">Flight acceptance</a></p>`;
-      container.appendChild(section);
-    }
-    if (data.runtime) {
-      const r = data.runtime;
-      const section = document.createElement('section');
-      section.className = 'category parity';
-      section.innerHTML = `<h2>Runtime responsiveness</h2>` +
-        `<div class="checkpoint-grid">` +
-        `<div class="checkpoint-stat"><strong>${r.tests_passed}</strong><span>release tests · ${r.tests_failed} failed · ${r.tests_ignored} ignored</span></div>` +
-        `<div class="checkpoint-stat"><strong>${r.burst_median_after_ms.toFixed(1)} ms</strong><span>32-break median · previously ${r.burst_median_before_ms.toFixed(1)} ms</span></div>` +
-        `<div class="checkpoint-stat"><strong>${r.observed_tps} TPS</strong><span>reported in the new generation/edit probe windows</span></div></div>` +
-        `<p>Correction p95: ${r.streaming_p95_before_ms.join(' / ')} → ${r.streaming_p95_after_ms.join(' / ')} ms. ` +
-        `${r.sustained_actions} actual edits with ${r.sustained_chunks} chunks delivered; ordered updates and final saved state verified.</p>` +
-        `<p>${r.paired_payloads} paired terrain payloads / ${r.payload_mismatches} differences. ` +
-        `${r.suite_count} workspace suites, ${r.source_files} source inputs and ${r.protected_files} protected files unchanged during validation.</p>` +
-        `<p class="caveat">${escapeHtml(r.scope)}</p>` +
-        `<p><a href="${escapeHtml(r.report)}">Runtime workload and tradeoffs</a> · <a href="${escapeHtml(r.data)}">Timings and source identities</a> · <a href="${escapeHtml(r.issue)}">Runtime acceptance</a></p>`;
-      container.appendChild(section);
-    }
-    if (data.migration) {
-      const m = data.migration;
-      const section = document.createElement('section');
-      section.className = 'category parity';
-      section.innerHTML = `<h2>Minecraft ${escapeHtml(m.minecraft)} migration checkpoint</h2>` +
-        `<div class="checkpoint-grid">` +
-        `<div class="checkpoint-stat"><strong>${m.tests_passed}</strong><span>release tests · ${m.tests_failed} failed · ${m.tests_ignored} ignored</span></div>` +
-        `<div class="checkpoint-stat"><strong>${m.native_frames}</strong><span>native-decoded frames across ${m.session_count} sessions</span></div>` +
-        `<div class="checkpoint-stat"><strong>${m.terrain_packets}</strong><span>native-decoded terrain packets</span></div></div>` +
-        `<p>Protocol ${m.protocol} · data version ${m.data_version}. ${escapeHtml(m.persistence)}</p>` +
-        `<p class="caveat">Alpha: full generation, gameplay, menus and online authentication remain incomplete. Current clocks and versioned save admission are integrated.</p>` +
-        `<p><a href="${escapeHtml(m.report)}">Migration and connection instructions</a> · <a href="${escapeHtml(m.tests_data)}">Workspace results</a> · <a href="${escapeHtml(m.data)}">Bootstrap evidence</a> · <a href="${escapeHtml(m.profile_report)}">Current CPU profile</a></p>`;
-      section.innerHTML += `<a class="chart-link" href="${escapeHtml(m.benchmark_data)}"><img class="chart" src="assets/performance-26_2.svg" alt="Current 26.2 NOISE baseline: BCore 47.79 / 83.98 / 156.81 chunks per second; Vanilla 49.77 / 74.03 / 215.35 at one, two and four workers. Kernel scope only." width="1000" height="598" loading="lazy" /></a>`;
-      if (m.latest_experiment_report) {
-        section.innerHTML += `<p class="caveat">${escapeHtml(m.latest_experiment_note)}</p>` +
-          `<p><a href="${escapeHtml(m.latest_experiment_report)}">Latest NOISE experiments</a> · <a href="${escapeHtml(m.latest_experiment_data)}">Frozen comparisons and source identities</a></p>`;
-      }
-      container.appendChild(section);
-    }
-    if (data.admission) {
-      const a = data.admission;
-      const section = document.createElement('section');
-      section.className = 'category parity';
-      section.innerHTML = `<h2>Canonical saved chunk admission</h2>` +
-        `<div class="checkpoint-grid">` +
-        `<div class="checkpoint-stat"><strong>${a.tests_passed}</strong><span>release tests · ${a.tests_failed} failed · ${a.tests_ignored} ignored</span></div>` +
-        `<div class="checkpoint-stat"><strong>${a.integration_tests}</strong><span>saved admission integration tests</span></div>` +
-        `<div class="checkpoint-stat"><strong>${a.suite_count}</strong><span>workspace suites · source inputs unchanged</span></div></div>` +
-        `<p class="caveat">${escapeHtml(a.scope)}</p>` +
-        `<p><a href="${escapeHtml(a.report)}">Admission and review regressions</a> · <a href="${escapeHtml(a.data)}">Source-bound validation</a></p>`;
-      container.appendChild(section);
-    }
-    if (data.gameplay) {
-      const g = data.gameplay;
-      const section = document.createElement('section');
-      section.className = 'category parity';
-      section.innerHTML = `<h2>Authoritative creative block gameplay</h2>` +
-        `<div class="checkpoint-grid">` +
-        `<div class="checkpoint-stat"><strong>${g.tests_passed}</strong><span>release tests · ${g.tests_failed} failed · ${g.tests_ignored} ignored</span></div>` +
-        `<div class="checkpoint-stat"><strong>${g.socket_tests}</strong><span>actual TCP gameplay scenarios · ${g.focused_tests} focused tests</span></div>` +
-        `<div class="checkpoint-stat"><strong>${g.native_codec_cases}</strong><span>native codec cases · ${g.stateless_block_item_bindings} stateless bindings</span></div></div>` +
-        `<p class="caveat">${escapeHtml(g.scope)}</p>` +
-        `<p><a href="${escapeHtml(g.report)}">Gameplay and remaining boundaries</a> · <a href="${escapeHtml(g.data)}">Source-bound tests and native identities</a></p>`;
-      container.appendChild(section);
-    }
-    if (data.pillars) {
-      const p = data.pillars;
-      const section = document.createElement('section');
-      section.className = 'category parity';
-      section.innerHTML = `<h2>Axis-only creative block gameplay</h2>` +
-        `<div class="checkpoint-grid">` +
-        `<div class="checkpoint-stat"><strong>${p.tests_passed}</strong><span>release tests · ${p.tests_failed} failed · ${p.tests_ignored} ignored</span></div>` +
-        `<div class="checkpoint-stat"><strong>${p.socket_tests}</strong><span>new TCP scenarios · ${p.focused_tests} focused tests</span></div>` +
-        `<div class="checkpoint-stat"><strong>${p.native_codec_cases}</strong><span>native cases · ${p.item_bindings} items · ${p.states} axis states</span></div></div>` +
-        `<p>${p.total_full_cube_items} full-cube items supported with the earlier stateless slice. ${p.suite_count} workspace suites / ${p.source_files} source inputs unchanged.</p>` +
-        `<p class="caveat">${escapeHtml(p.scope)}</p>` +
-        `<p><a href="${escapeHtml(p.report)}">Pillar gameplay and boundaries</a> · <a href="${escapeHtml(p.data)}">Native and runtime evidence</a> · <a href="${escapeHtml(p.issue)}">Pillar acceptance</a></p>`;
-      container.appendChild(section);
-    }
-    if (data.maintenance) {
-      const m = data.maintenance;
-      const section = document.createElement('section');
-      section.className = 'category parity';
-      section.innerHTML = `<h2>Completed work and open requirements</h2>` +
-        `<div class="checkpoint-grid">` +
-        `<div class="checkpoint-stat"><strong>${(m.removed_bytes / 2 ** 30).toFixed(2)} GiB</strong><span>expendable build/snapshot files removed</span></div>` +
-        `<div class="checkpoint-stat"><strong>${m.verified_source_archives}</strong><span>expanded copies verified before removal; source.zip retained</span></div>` +
-        `<div class="checkpoint-stat"><strong>${m.replay_tests_passed}</strong><span>replay evidence tests passed</span></div></div>` +
-        `<p>Native fixture bytes survive Git checkout unchanged. Frozen binaries, raw measurements and user world data are retained.</p>` +
-        `<p><a href="${escapeHtml(m.status_report)}">Latest work log</a> · <a href="${escapeHtml(m.cleanup_data)}">Cleanup evidence</a> · <a href="${escapeHtml(m.roadmap)}">Complete roadmap and requirements</a></p>` +
-        `<p><a href="${escapeHtml(m.requirements_issue)}">Requirements progress</a> · <a href="${escapeHtml(m.saved_admission_issue)}">Saved chunk admission</a> · <a href="${escapeHtml(m.gameplay_issue)}">Creative break/place</a> · <a href="${escapeHtml(m.performance_issue)}">26.2 performance</a></p>`;
-      if (m.pillar_issue) {
-        section.innerHTML += `<p><a href="${escapeHtml(m.pillar_issue)}">Axis-only placement/break acceptance</a></p>`;
-      }
-      if (m.runtime_issue) {
-        section.innerHTML += `<p><a href="${escapeHtml(m.runtime_issue)}">Runtime responsiveness acceptance</a></p>`;
-      }
-      if (m.flight_issue) {
-        section.innerHTML += `<p><a href="${escapeHtml(m.flight_issue)}">Creative-flight chunk delivery acceptance</a></p>`;
-      }
-      container.appendChild(section);
-    }
-    if (data.checkpoint) {
-      const c = data.checkpoint;
-      const latest = document.createElement('section');
-      latest.className = 'category parity';
-      latest.innerHTML = `<h2>Historical 26.1 broader-corpus checkpoint</h2>` +
-        `<div class="checkpoint-grid">` +
-        `<div class="checkpoint-stat"><strong>${c.tests_passed}</strong><span>tests passed · ${c.tests_failed} failed · ${c.tests_ignored} ignored</span></div>` +
-        `<div class="checkpoint-stat"><strong>${c.requests} / ${c.histories}</strong><span>native requests / matched histories</span></div>` +
-        `<div class="checkpoint-stat"><strong>${c.light_scored_requests - c.light_mismatching_requests}</strong><span>matching scored light snapshots</span></div></div>` +
-        `<p>Differences in these histories: ${c.state_differences} block states, ${c.biome_differences} biomes and ${c.source_order_differences} source-order entries.</p>` +
-        `<p class="caveat">This historical scope retains ${c.remaining_nbt_field_differences} NBT field differences and ${c.remaining_wg_presence_differences} WG-presence differences across repeated snapshots. FULL conversion, ticking and remaining terrain families are incomplete.</p>` +
-        `<p><a href="${escapeHtml(c.report)}">Detailed report</a> · <a href="${escapeHtml(c.data)}">Published evidence</a></p>`;
-      if (c.tests_note) {
-        const note = document.createElement('p');
-        note.className = 'caveat';
-        note.textContent = c.tests_note;
-        latest.appendChild(note);
-      }
-      container.appendChild(latest);
-      const plots = document.createElement('section');
-      plots.innerHTML = `<a class="chart-link" href="${escapeHtml(c.report)}"><img class="chart" src="assets/generation-accuracy.svg" alt="Matched-history accuracy and the separately preserved historical region sample" width="1000" height="614" loading="lazy" /></a>` +
-        `<a class="chart-link" href="https://github.com/HVHBIGNAME/BCore/blob/main/docs/performance.md"><img class="chart" src="assets/performance.svg" alt="Historical 26.1 BCore versus Vanilla NOISE-kernel throughput at one, two and four workers; this is not a complete-server benchmark" width="1000" height="598" loading="lazy" /></a>`;
-      container.appendChild(plots);
-    }
-    if (data.parity) {
-      const p = data.parity;
-      const measured = document.createElement('section');
-      measured.className = 'category parity';
-      measured.innerHTML = `<h2>Historical three-region snapshot</h2>` +
-        `<p class="sub">${escapeHtml(p.scope)}</p>` +
-        `<p>Seed: <code>${escapeHtml(p.seed)}</code> · historical protocol ${p.protocol}</p>` +
-        `<p>Terrain: ${escapeHtml(p.terrain)}<br>Biomes: ${escapeHtml(p.biomes)}</p>` +
-        `<p class="accuracy">Exact block-state matches: ${escapeHtml(p.states)}</p>` +
-        `<p class="caveat">This is a three-region sample match, including air—not a percentage of generator features implemented.</p>` +
-        `<p class="components">Component evidence: ${escapeHtml(p.components)}<br>Coverage gaps: ${escapeHtml(p.coverage)}</p>` +
-        `<a href="${escapeHtml(p.report)}">Method, regressions and remaining work</a>`;
-      container.appendChild(measured);
-    }
-    for (const cat of data.categories) {
-      const done = cat.items.filter(i => i.status === 'done').length;
-      const catPct = Math.round((done / cat.items.length) * 100);
-      const el = document.createElement('section');
-      el.className = 'category';
-      const itemsHtml = cat.items.map(i =>
-        `<li><span class="name">${escapeHtml(i.name)}</span>` +
-        `<span class="badge ${i.status}">${i.status}</span></li>`
-      ).join('');
-      el.innerHTML =
-        `<h2>${escapeHtml(cat.name)}</h2>` +
-        `<div class="cat-meta">${done} / ${cat.items.length} · ${catPct}%</div>` +
-        `<div class="bar"><span style="width:${catPct}%"></span></div>` +
-        `<ul>${itemsHtml}</ul>`;
-      container.appendChild(el);
-    }
-  }
-
-  function escapeHtml(s) {
-    return s.replace(/[&<>"']/g, c => (
-      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-    ));
-  }
-
-  main();
-</script>
+    <section id="start">
+      <div class="heading">
+        <h2 data-i18n="setup">Quick start</h2>
+        <a href="https://github.com/HVHBIGNAME/BCore#building">
+          <span data-i18n="guide">Build guide</span>
+          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+            <path d="M3 11 11 3M3 3h8v8" fill="none" stroke="currentColor" stroke-width="1.6"/>
+          </svg>
+        </a>
+      </div>
+      <div class="terminal">
+        <code id="command"></code>
+        <button id="copy" type="button" data-i18n="copy" aria-live="polite">Copy</button>
+      </div>
+      <p id="manual" hidden role="status" data-i18n="manual"></p>
+    </section>
+  </main>
 </body>
 </html>

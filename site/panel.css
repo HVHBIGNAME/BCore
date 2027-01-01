@@ -1,0 +1,69 @@
+:root {
+  color-scheme: dark;
+  font: 16px/1.55 system-ui, sans-serif;
+  background: #0c0912;
+  color: #faf8ff;
+  --accent: #c29aff;
+  --line: #ffffff1a;
+}
+
+* { box-sizing: border-box; }
+body { width: min(1120px, 90%); margin: auto; padding-bottom: 3rem; overflow-wrap: anywhere; }
+main { max-width: 864px; margin: auto; }
+header, .links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+}
+header { min-height: 78px; border-bottom: 1px solid var(--line); }
+.back { display: flex; align-items: center; gap: 10px; font-size: 1.3rem; color: inherit; }
+select {
+  font: inherit;
+  font-size: .875rem;
+  field-sizing: content;
+  cursor: pointer;
+  padding: .4rem .6rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: #19151f;
+  color: inherit;
+}
+a { color: var(--accent); text-underline-offset: .22em; }
+a:hover { color: white; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.back, .open { font-weight: 700; text-decoration: none; }
+h1, h2 { margin: 0; line-height: 1.2; letter-spacing: -.035em; }
+h1 { margin-top: 2rem; font-size: clamp(1.9rem, 5vw, 2.8rem); }
+h2 { font-size: 1.3rem; }
+p { margin: .7rem 0; color: #beb7ce; }
+code { color: var(--accent); }
+.open {
+  display: inline-flex;
+  gap: 1rem;
+  padding: .7rem 1rem;
+  border-radius: .6rem;
+  color: #180e27;
+  background: var(--accent);
+  font-family: ui-monospace, monospace;
+}
+.open:hover { color: #180e27; background: #dfcfff; }
+aside {
+  margin: 1.2rem 0 .7rem;
+  border-left: 3px solid var(--accent);
+  background: #1a1523;
+  padding: .75rem 1rem;
+}
+details { margin-top: 1.6rem; padding-top: 1.4rem; border-top: 1px solid var(--line); }
+summary { font-weight: 650; cursor: pointer; }
+.links { margin-top: 1rem; justify-content: flex-start; }
+details p, .links { font-size: .92rem; }
+picture img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: .8rem; }
+@media (max-width: 500px) { picture img { max-width: 390px; margin: auto; } }
+@media (prefers-reduced-motion: no-preference) {
+  main { animation: enter .32s ease-out; }
+  .open { transition: background .16s, transform .16s; }
+  .open:hover { transform: translateY(-2px); }
+  @keyframes enter { from { opacity: 0; transform: translateY(6px); } }
+}

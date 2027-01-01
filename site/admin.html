@@ -4,34 +4,35 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>BCore · Как открыть панель сервера</title>
-  <style>
-    :root { color-scheme: dark; font: 16px/1.6 system-ui, sans-serif; background: #0c1217; color: #eaf2f2; }
-    main { margin: 6vh auto; padding: 0 22px; max-width: 830px; }
-    h1 { letter-spacing: -.03em; line-height: 1.22; font-size: clamp(1.6rem, 5vw, 2.25rem); }
-    p { color: #b8c6ce; }
-    a { color: #65e6be; text-underline-offset: 4px; }
-    code { overflow-wrap: anywhere; }
-    .open { display: inline-block; padding: 12px 16px; font-weight: 600; border-radius: 8px; color: #0c2922; background: #65e6be; text-decoration: none; }
-    .open:hover { background: #b3f8df; }
-    img { display: block; border: 1px solid #35424e; width: 100%; height: auto; border-radius: 10px; }
-    @media (max-width: 500px) { img { max-width: 360px; margin: auto; } }
-  </style>
+  <title>BCore · Панель сервера</title>
+  <link rel="icon" href="./mark.svg">
+  <link rel="stylesheet" href="./panel.css">
+  <script type="module" src="./panel.js"></script>
 </head>
 <body>
+  <header>
+    <a class="back" href="./"><img src="./mark.svg" width="36" height="36" alt=""> BCore</a>
+    <select id="language" aria-label="Язык" hidden></select>
+  </header>
   <main>
-    <a href="./">BCore · Ход разработки</a>
-    <h1>Панель вашего сервера</h1>
-    <p>Панель запускается вместе с BCore. Откройте адрес из строки <code>read-only dashboard</code> в консоли сервера. Если BCore работает на этом компьютере с настройками по умолчанию, используйте кнопку ниже.</p>
-    <a class="open" href="http://127.0.0.1:25575/" rel="noreferrer">Открыть 127.0.0.1:25575</a>
-    <p>Здесь, на GitHub Pages, нет доступа к списку игроков и статистике вашего мира. Порт панели не защищён паролем и TLS. Оставьте его доступным только на своём компьютере или в доверенной сети.</p>
-    <h2>Пример из проверки 26.3</h2>
-    <picture>
-      <source media="(max-width: 500px)" srcset="assets/dashboard-mobile.png" width="390" height="1310">
-      <img src="assets/dashboard-desktop.png" width="1366" height="900" alt="Снимок проверки: 20 TPS, девять пакетов чанков в кеше, два игрока онлайн.">
-    </picture>
-    <p><a href="assets/dashboard-desktop.png">Снимок на компьютере</a> · <a href="assets/dashboard-mobile.png">Снимок в мобильном режиме</a></p>
-    <a href="https://github.com/HVHBIGNAME/BCore/blob/main/docs/control-api.md">Настройка адреса и описание API</a>
+    <h1 data-i18n="dashboard">Панель сервера</h1>
+    <p><span data-text="intro">Запустите BCore. Адрес панели указан в консоли сервера в строке</span> <code>read-only dashboard</code></p>
+    <p data-text="local">Если сервер работает на этом компьютере с настройками по умолчанию, откройте:</p>
+    <a class="open" href="http://127.0.0.1:25575/" rel="noreferrer">127.0.0.1:25575 <span aria-hidden="true">↗</span></a>
+    <aside data-text="warning">У панели нет пароля и TLS. Разрешайте доступ только с этого компьютера или из доверенной сети.</aside>
+    <a href="https://github.com/HVHBIGNAME/BCore/blob/main/docs/control-api.md" data-text="api">Настройка адреса и описание API</a>
+    <details>
+      <summary data-text="example">Снимки панели</summary>
+      <div class="links">
+        <a href="assets/dashboard-desktop.png" data-text="desktop">Компьютер</a>
+        <a href="assets/dashboard-mobile.png" data-text="mobile">Телефон</a>
+      </div>
+      <p data-text="privacy">Эта страница не запрашивает список игроков или статистику вашего мира.</p>
+      <picture>
+        <source media="(max-width: 500px)" srcset="assets/dashboard-mobile.png" width="390" height="1310">
+        <img src="assets/dashboard-desktop.png" width="1366" height="900" alt="Панель: 20 TPS, два игрока онлайн.">
+      </picture>
+    </details>
   </main>
 </body>
 </html>
