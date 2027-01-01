@@ -4,6 +4,11 @@ The README and project site use versioned JSON evidence from this directory.
 Charts are rendered locally with `python scripts/render_readme.py`; `--check`
 verifies that the committed SVGs still match the data.
 
+- [java-client-26_3-item-damage.json](java-client-26_3-item-damage.json): seven
+  throws, a restart and two pickups in the 26.3 client. Includes the saved fire
+  and health values, 903 motion steps and 14 packet bodies per release, four TCP
+  scenarios on each protocol and 182 abrupt exits in the full recovery suite.
+  Release workspace: **1,186 passed / 0 failed / 4 ignored**.
 - [chunk-graph-26_3.json](chunk-graph-26_3.json): the 10-stage 26.3 and 12-stage
   26.2 graphs, 44 generation/loading steps and 512 ticket levels. Direct and
   worker requests each matched all 884,736 states in the same nine 26.3 chunks

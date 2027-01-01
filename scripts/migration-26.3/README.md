@@ -22,6 +22,7 @@ python -B scripts/run_generation_check.py chest-loot-26_3 -- python -B scripts/m
 python -B scripts/run_generation_check.py player-data-26_3 -- python -B scripts/migration-26.3/run_player_data_reference.py --preparation target/prepare-26_3/results.json --output target/player_data_26_3.json
 python -B scripts/run_generation_check.py double-chest-26_3 -- python -B scripts/migration-26.3/run_double_chest_reference.py --preparation target/prepare-26_3/results.json --output target/double_chest_26_3.json
 python -B scripts/run_generation_check.py item-drop-26_3 -- python -B scripts/migration-26.3/run_item_drop_reference.py --preparation target/prepare-26_3/results.json --output target/item_drop_26_3.json
+python -B scripts/run_generation_check.py item-damage-26_3 -- python -B scripts/migration-26.3/run_item_damage_reference.py --preparation target/prepare-26_3/results.json --output target/item_damage_26_3.json
 python -B scripts/run_generation_check.py chest-edit-26_3 -- python -B scripts/migration-26.3/run_chest_edit_reference.py --preparation target/prepare-26_3/results.json --output target/chest_edit_26_3.json
 python -B -m unittest discover -s scripts/migration-26.3 -p 'test_*.py'
 ```
@@ -168,6 +169,46 @@ use the server console to run `tp <player> 6.5 65 4.5 0 21` and
 13 in `bcore-items.dat`, stop the server, restart it on the saved world and
 walk forward. The expected final state is 13 bread in slot 0 and an empty
 `Entities` list. Keep this file with the other world files when backing up.
+
+## Damage to dropped items
+
+`run_item_damage_reference.py` compares two fresh JVMs per release. Compare the
+output with `crates/bcore-protocol/data/item_damage_26_3.json`. `defaults` lists
+the exceptions to fire and explosion damage among nonempty stacks. `rules`
+includes direct hits, pairs of contacts, fire timers, full paths, merges and
+typed NBT. Each `paths[].ticks` row records `[state, sounds, searches, pose]`.
+The state fields are health, remaining fire ticks, shared flags, alive, age,
+pickup delay, count, velocity sync and frozen ticks. The pose contains XYZ,
+velocity XYZ, ground contact and fall distance. The fixture uses still fluids
+and keeps the powder snow in place. Each release has its own 14 packet bodies.
+
+```sh
+cargo test --release --locked -p bcore-protocol --lib -- blocks::drops:: blocks::life::environment:: blocks::profile::tests::recovery:: chunk_store::journal:: --test-threads=2
+cargo test --release --locked -p bcore-protocol --test block_actions -- --test-threads=2
+cargo run --release --locked -p bcore-protocol --example chest_fixture -- damage --item-damage
+```
+
+To reproduce the [26.3 client check](../../docs/metrics/java-client-26_3-item-damage.json),
+start the server on the new `target/chest-fixture-damage` world with the
+printed seed and view distance. Use an empty survival inventory. For each row
+run `tp <player> <x> 65 4.5 0 <pitch>` and `give <player> <item> 3` from the
+console, then press Ctrl+Q in the client. Leave the player at the launch point
+until the stack clears the pickup radius.
+
+| X | Pitch | Item | Expected result |
+|---:|---:|---|---|
+| 4.5 | 21 | bread | Fire destroys the stack. |
+| 12.5 | 21 | nether_star | Soul fire destroys the stack. |
+| 6.5 | 21 | bread | Lava destroys the stack. |
+| 8.5 | 21 | netherite_ingot | Cactus destroys the stack. |
+| 6.5 | 21 | netherite_ingot | The ingots cross lava with 5 health. |
+| 10.5 | −15 | bread | Bread catches fire and water puts it out. |
+| 4.5 | −15 | bread | The stack keeps burning beyond the fire block. |
+
+Stop the server while the last stack is burning. On restart, compare the three
+UUIDs in `bcore-items.dat`. The dry bread burns up as the column ticks. Give the
+player `fire_resistance` and move to each surviving stack. Expect three ingots
+and three bread in the inventory, no remaining entities and unchanged BCC files.
 
 ## Placing and breaking chests
 

@@ -40,6 +40,7 @@
       "crates/bcore-protocol/data/chest_menu_26_3.json",
       "crates/bcore-protocol/data/player_data_26_3.json",
       "crates/bcore-protocol/data/item_drop_26_3.json",
+      "crates/bcore-protocol/data/item_damage_26_3.json",
       "crates/bcore-worldgen/tests/data/chest_loot_26_3.json",
       "crates/bcore-worldgen/tests/data/double_chest_26_3.json",
       "crates/bcore-worldgen/tests/data/chest_edit_26_3.json",
@@ -57,10 +58,10 @@
   "current_status": {
     "label": "26.3 uses 10 generation stages, including TERRAIN for noise, surface and carving. The optional 26.2 path keeps 12 stages.",
     "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, 26.3 BCC admission, 26.3 worldgen noise/density/material-rule/biome path and item/entity/biome remaps; legacy --protocol 26.2 opt-in",
-    "latest_code_slice": "Place and break normal and trapped chests with shared inventories across chunk borders. Breaking a half releases its contents and closes affected windows. The server cancels the edit if the drops would exceed the item limit.",
-    "latest_tests": "Workspace: 1,173 passed, 0 failed, 4 ignored in 79 suites. Matched 44 generation and loading steps, 266 layer radii, 28 neighbor samples and 512 ticket levels across both Java releases.",
-    "java_client": "In Java 26.3 survival, mining half of a double chest released 9 bread and one chest. The other half kept 4 eggs through a restart. The player rebuilt the pair and recovered the eggs. Both sessions reported 20 TPS at view distance 2.",
-    "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/java-client-26_3-chest-edit.json",
+    "latest_code_slice": "Dropped items take damage from fire, soul fire, lava and cactus. Water and powder snow put out burning stacks. Health, fire and freezing persist across restarts.",
+    "latest_tests": "Workspace: 1,186 passed, 0 failed, 4 ignored in 79 suites. Compared 903 movement steps and 14 packet bodies per release. Recovery tests interrupted 182 processes, including 54 new cases for dropped items.",
+    "java_client": "After a restart in Java 26.3 survival, the dry bread burned up. The player collected 3 bread saved by water and 3 netherite ingots that crossed lava. Both sessions reported 20 TPS at view distance 2.",
+    "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/java-client-26_3-item-damage.json",
     "full_vanilla_parity": false,
     "android_server": "Read-only local snapshot only. Debug APK built for arm64-v8a and x86_64, launched and refreshed on an API 33 x86_64 emulator. ARM64 execution, release signing and hosting a game server remain open.",
     "admin_ui": "static GitHub Pages tracker only"
@@ -562,7 +563,11 @@
           "status": "done"
         },
         {
-          "name": "Item damage, flowing fluids, random scatter and chunk ticket activation",
+          "name": "Dropped item health, fire and cactus damage, extinguishing and recovery on 776 and 777",
+          "status": "done"
+        },
+        {
+          "name": "Item behavior in flowing fluids and explosions, random scatter and chunk ticket activation",
           "status": "partial"
         },
         {

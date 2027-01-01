@@ -5,6 +5,12 @@ Default runtime is now Minecraft **26.3 / protocol 777 / data 5023**; legacy
 **alpha**, not a complete vanilla-compatible server.
 
 ## Changes
+- Fire, soul fire, lava and cactus can destroy dropped items. Water and powder
+  snow put them out. The server saves health, burning and freezing with each
+  stack. A lethal hit prevents pickup on the same tick. The [26.3 client check](metrics/java-client-26_3-item-damage.json)
+  follows burning bread, extinguished bread and fire-resistant netherite through
+  a restart. Back up the whole world before upgrading: earlier builds can reject
+  item files that contain damaged, burning or frozen stacks.
 - Chunk requests now follow the [10-stage 26.3 graph](feature-scheduling.md).
   TERRAIN runs noise, surface construction and carving in one stage. The 26.2
   graph retains 12 stages. Both releases reject unsupported stages and mixed
@@ -21,7 +27,7 @@ Default runtime is now Minecraft **26.3 / protocol 777 / data 5023**; legacy
   pickup delay across restarts. Compatible stacks merge when the combined count
   fits. The [Java 26.3 client check](metrics/java-client-26_3-item-drops.json)
   follows 13 bread through two throws, a merge, a restart and a pickup. The
-  world-wide limit is 1,024 item entities. Flow and fire damage remain open.
+  world-wide limit is 1,024 item entities. Fluid currents remain open.
 - A gameplay save commits dirty columns, `bcore-items.dat` and offline player files together.
   On restart, the server [finishes interrupted saves](metrics/gameplay-save-recovery-26_3.json)
   before accepting players. Conflicting files block recovery. Stop the server
@@ -112,5 +118,5 @@ captured history, wider client coverage, Android release signing/ARM64
 validation and full survival/entities/physics/containers. Do not use a 26.2
 world as a 26.3 world.
 
-Workspace release verification through chest placement and removal: **1,164 passed / 0 failed / 4 ignored**
+Workspace release verification through dropped item damage: **1,186 passed / 0 failed / 4 ignored**
 across 79 suites (InstaBox `bcore-tests`, 1 January 2027).

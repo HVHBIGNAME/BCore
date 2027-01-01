@@ -1,0 +1,127 @@
+{
+  "minecraft": "26.3",
+  "protocol": 777,
+  "data_version": 5023,
+  "revision": "c0f82de9018a9de54e274c12230f68106804e388",
+  "tree": "252a8c0986856c85363e26cf44762d3942685476",
+  "client_jar_sha256": "4508d006323f24fa02876310c192d739af56516eb259000ac50f0909a68c9a2d",
+  "server_sha256": "1c7ccaffc1192d2b01a4aa5ad2b33295dce7ed33fd5af47d46f3f404902d1f94",
+  "driver_sha256": "20cdcb478da47d295ffcef4a6f1456cb3d9352442d2748b598efa28717836a56",
+  "renderer": "Vulkan 1.4.305 Mesa llvmpipe 25.0.7, Xvfb, Linux x86_64",
+  "mode": "One offline survival player on loopback. Console give and tp, Ctrl+Q in the official client. Fresh server and client processes in each run. The second run used a copy of the first saved world. The server received stop while the player was connected.",
+  "view_distance": 2,
+  "seed": "846692123413862008",
+  "world": {
+    "fixture_source": "crates/bcore-protocol/examples/chest_fixture.rs",
+    "fixture_sha256": "e068e317b0ea1202aa301c461fc57c5f70baa5d4e9c2ba15cecf7739cc38e545",
+    "arguments": ["damage1", "--item-damage"],
+    "log_sha256": "1c42e8b17e7d70235d3ff5f3eb8d5f7bf58055e28ff2043a7b25074fe68a416a",
+    "columns_compared_per_run": 25, "changed_columns_in_each_run": [],
+    "center_sha256": "dd7deec6dfc961e9243305358608f33fa401a85eedb04ba39e06e450846d6129",
+    "cells": [[4,65,6,"fire"], [6,65,6,"lava"], [8,65,6,"cactus"], [10,65,6,"fire"], [10,65,8,"water"], [12,65,6,"soul_fire"]],
+    "launch_y_z_yaw": [65, 4.5, 0], "count_per_throw": 3,
+    "throw_fields": ["item", "x", "pitch", "distinct saved states observed during the throw"],
+    "state_fields": ["age", "health", "fire", "pickup delay"],
+    "entity_fields": ["item", "count", "UUID words", "age", "health", "fire", "pickup delay", "position"],
+    "readback_method": "Named observations and inotify IN_MOVED_TO events for bcore-items.dat. Each read decodes the gzip NBT. Saved states can skip intermediate ticks."
+  },
+  "probe21": {
+    "throws": {
+      "fire": ["bread", 4.5, 21, [[0,5,0,40], [6,4,160,34], [7,2,160,33]]],
+      "soul": ["nether_star", 12.5, 21, [[0,5,0,40], [6,3,160,34]]],
+      "lava": ["bread", 6.5, 21, [[0,5,0,40], [6,1,300,34]]],
+      "cactus": ["netherite_ingot", 8.5, 21, [[0,5,0,40], [6,4,0,34], [7,3,0,33], [8,2,0,32], [9,1,0,31]]],
+      "netherite": ["netherite_ingot", 6.5, 21, [[0,5,0,40]]],
+      "wet": ["bread", 10.5, -15, [[0,5,0,40], [10,4,160,30], [11,3,159,29], [14,3,0,26]]],
+      "dry": ["bread", 4.5, -15, [[0,5,0,40], [10,4,160,30], [11,3,159,29], [31,2,139,9]]]
+    },
+    "destroyed_before_next_throw": ["fire", "soul", "lava", "cactus"],
+    "after_motion_save": [[369,5,0,0], [214,3,0,0]],
+    "final_entities": [
+      ["minecraft:netherite_ingot",3,[-661312382,-123387740,-1390292502,171033629],562,5,0,0,[6.5,65,7.387822227123743]],
+      ["minecraft:bread",3,[-1117508135,1578191150,-1702724736,1234342346],407,3,0,0,[10.5,65,9.440186711056228]],
+      ["minecraft:bread",3,[-434060724,1841712894,-1698647386,-1444727453],42,2,128,0,[4.5,65,8.386953233658893]]
+    ],
+    "final_inventory": [], "player_readbacks": 22, "readbacks": 42, "install_readbacks": 27,
+    "tps_windows": 19, "reported_ticks": 1916, "reported_tps_min": 20.0,
+    "max_reported_gameplay_ms": 3.40, "server_exit": 0,
+    "files_sha256": {
+      "6620bac4-75a5-3eaa-8f10-878da7a941f7.dat": "f4dfc4cfe4eccb2346ddcba2eca6216a3f4065bf771704b5168426bc7503758b",
+      "bcore-items.dat": "584854ff2dd977359fb219a1ba81d31829e3e5e18473a96b9c9bb99d2c5880e3",
+      "client.log": "eebcf5fe6875fd94e401f8d3a5e3d0eb0da07990ced7ba1da7db610dd3656458",
+      "server.log": "0f0d9e383605235dd0b9979b5d9b0b4185cccb672760e86dc01f7ba5b24ebfad",
+      "paths.jsonl": "fdef901177083fa698366e429d9916ac805cfe33f1683ad1ca120d925e5e575a",
+      "drops.jsonl": "719ccaf4c8a8ed7415bca06f0ecb4b5d45160f5795f5dcab79bbb11a8e5622fe",
+      "results.jsonl": "ca0b19ee1664d6fa64969fedfde30a21273b37e9eed82ecfe22b2c9793d6ffc6",
+      "burning.png": "6a7455d61da77bf41db89c426007ca3b90145b725e2c3a7d7e54e12235c64e85",
+      "after-netherite.png": "783bd1c1fcb33e3e0a2dcf6849f4b02acf65e8e72e1842d303c0c7e9fa71aeaa",
+      "extinguished.png": "3505a80ad34fe1de5d3afd9fda7dc6607a4f7d0e4cb63e7f72e8b145a34a1570"
+    }
+  },
+  "probe22": {
+    "action": "Restore all three UUIDs. Watch the dry bread burn up. Give the player Fire Resistance, teleport to the surviving ingots and bread and open the inventory.",
+    "first_save": [[571,5,0,0], [416,3,0,0], [51,1,119,0]],
+    "installed_entity_counts": [3,2,2,2,1,0],
+    "restored_entities": [
+      ["minecraft:netherite_ingot",3,[-661312382,-123387740,-1390292502,171033629],991,5,0,0,[6.5,65,7.387822227123743]],
+      ["minecraft:bread",3,[-1117508135,1578191150,-1702724736,1234342346],836,3,0,0,[10.5,65,9.440186711056228]]
+    ],
+    "final_entities": [],
+    "final_inventory": [{"Slot":0,"count":3,"id":"minecraft:netherite_ingot"}, {"Slot":1,"count":3,"id":"minecraft:bread"}],
+    "player_readbacks": 4, "readbacks": 14, "install_readbacks": 6,
+    "tps_windows": 10, "reported_ticks": 1009, "reported_tps_min": 20.0,
+    "max_reported_gameplay_ms": 3.06, "server_exit": 0,
+    "files_sha256": {
+      "6620bac4-75a5-3eaa-8f10-878da7a941f7.dat": "5ebf1092989744875d487eff62536d7fdcbe085fe85be925e773d3995a8e6bbc",
+      "bcore-items.dat": "6ec7e5f9c50a0ca6714cc238a24efc59fdfc318abb4e174a119bf590435119df",
+      "client.log": "716047f1c77952c6ade0c01fae07e6a66ff03121c253811efcd5c097185fc3e8",
+      "server.log": "7194b941b6485421945f8375043498956be4f4d652296c5c61f1d345f178873e",
+      "drops.jsonl": "225c35e50e75b25388e01ce857a52556a177c891c84c1e821a5ae0c7b4349098",
+      "results.jsonl": "3678dcd5cd9cd4f1084cfa370f3967c37e91ae50582a8b3e9c57069053b2bd20",
+      "inventory.png": "834ca0b6aa04d2f6d9222b386394d640a38dc54df1ca3fa312c47e666124a4fa"
+    }
+  },
+  "native": {
+    "versions": ["26.2", "26.3"], "items": [1536,1657], "jvms_per_version": 2, "repeat_matches": true,
+    "fixture": "crates/bcore-protocol/data/item_damage_26_3.json", "fixture_bytes": 134538,
+    "fixture_sha256": "1044ddfe92c317156982ca167b53100891a0d4042ba9d44076d60f2fb2a1e4cf",
+    "prior_fixture_sha256": "e4c8aa7ccfc14b6ff634fe08b59c9afc9581aef516e34afa44b4fa20480c1fce",
+    "sources_sha256": {
+      "ItemDamageReference.java": "8072da288242448ac8661b9f2dbd1815ee70240deebb1c53deca9f8f92ff0ac5",
+      "ItemDropReference.java": "cad8b58479812961bd79b66f12d1237feaeb94a3b47215c59d47612e8ec4c87e",
+      "run_item_damage_reference.py": "de2c1050fff9d4fd2c0ae9220860981051109fc5b008efcca45f91e179bb03d9",
+      "run_survival_reference.py": "68dbf85d70b28f074d7eb67020001f5336e04e131c854865f67cb17491666754"
+    },
+    "log_sha256": "f1cddf2354f6747f3a145f5774803485ed809b60c56a8411b8e485c899ab7c8f",
+    "per_version": {
+      "fire_resistant": 16, "damage": 105, "crossings": 288, "timers": 252,
+      "paths": 60, "path_ticks": 903, "absolute_tolerance": 1e-12,
+      "merging": 72, "successful_merges": 33, "saves": 6, "packets": 14
+    }
+  },
+  "recovery": {
+    "test": "crates/bcore-protocol/src/blocks/profile/tests/recovery/item_damage.rs",
+    "previous_exit_cases": 128, "operations": ["ignition", "lethal contact at pickup", "extinguish and collect"],
+    "write_exits_per_operation_per_version": 6, "replay_exits_per_operation_per_version": 3,
+    "abrupt_process_exits_per_suite": 182,
+    "ground_bread_before": 3, "player_bread_before": 10, "player_bread_after_destruction": 10, "player_bread_after_rescue": 13
+  },
+  "platform": "InstaBox bcore-tests, Linux x86_64, nightly-2026-08-21, release --locked -j 2, two test threads",
+  "build_log_sha256": "c669fc17cdf73a4af342dc90c67410d68752c57661ea7718f7bb8e6d6aa74bbb",
+  "focused": {
+    "passed": 50, "failed": 0, "ignored": 0, "suites": 1,
+    "test_log_sha256": "b8aec1b58960093c61e2d1d61a6fc6306f9a548c3257c8284bfade429fd72866"
+  },
+  "block_actions": {
+    "test": "crates/bcore-protocol/tests/block_actions/item_damage.rs", "protocols": [776,777], "new_scenarios_per_version": 4,
+    "passed": 52, "failed": 0, "ignored": 0, "suites": 1,
+    "test_log_sha256": "018dd11836061994af4a53694762f36a37e63d05873ad1f3e74f45d82b890cfd"
+  },
+  "workspace": {
+    "passed": 1186, "failed": 0, "ignored": 4, "suites": 79,
+    "source_files": 621, "migration_scripts": 42, "byte_mismatches": 0,
+    "manifest_sha256": "d8c9c37937e38793b2779668a89b75d2baa7c058c6ecd3920b5d76601991f746",
+    "test_log_sha256": "e50ae54e133beac2bb86a41c62c49d504d37997621c07a43dee6cdc3ead61e28"
+  },
+  "limits": "The GUI covers 777 on software Vulkan after OpenGL initialization failed. No online profile, Realms, narrator or 776 GUI. Still fluids, static terrain, controlled level callbacks. The Java probe reads every default; this revision of Rust constructs shared stacks only. Explosion resistance is a component check; there is no explosion simulation or powder snow destruction. Linux process interruption does not test power loss."
+}
