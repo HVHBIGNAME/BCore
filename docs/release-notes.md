@@ -5,6 +5,14 @@ Default runtime is now Minecraft **26.3 / protocol 777 / data 5023**; legacy
 **alpha**, not a complete vanilla-compatible server.
 
 ## Changes
+- `/ban`, `/banlist`, `/pardon` and `/unban` now use the world's name bans on
+  both protocols. A failed save leaves the previous list in effect. Offline
+  names provide no account authentication.
+- `/msg`, `/tell` and `/w` now reach the named player. The command log records
+  the command name and omits the arguments.
+- Java 26.3 players can place and mine poplar planks, logs, wood and both
+  stripped variants. The clicked face sets the axis. Lighting now covers
+  all 35,723 block states and uses climate data for all 67 biomes.
 - Creative slots accept the seven persistent component formats used by chest
   loot, including damage, enchantments and base potions. BCore rejects unknown
   components, removals and duplicate keys. The legacy item filter still applies.

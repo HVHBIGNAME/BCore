@@ -15,6 +15,8 @@ python -B scripts/run_generation_check.py project-26_3 -- python -B scripts/migr
 python -B scripts/run_generation_check.py audit-26_3 -- python -B scripts/migration-26.3/audit.py --preparation target/prepare-26_3/results.json --before target/core-26_2 --after target/core-26_3 --projection target/project-26_3 --output target/audit-26_3.json
 python -B scripts/run_generation_check.py chunk-graph-26_3 -- python -B scripts/migration-26.3/run_chunk_graph_reference.py --preparation target/prepare-26_3/results.json --output target/chunk_graph_26_3.json
 python -B scripts/run_generation_check.py gameplay-26_3 -- python -B scripts/migration-26.3/run_gameplay_reference.py --preparation target/prepare-26_3/results.json --output target/gameplay-26_3
+python -B scripts/run_generation_check.py light-catalog-26_3 -- python -B scripts/migration-26.3/run_light_catalog_reference.py --preparation target/prepare-26_3/results.json --output target/lighting_catalog_26_3.json
+python -B scripts/run_generation_check.py poplar-26_3 -- python -B scripts/migration-26.3/run_poplar_reference.py --preparation target/prepare-26_3/results.json --output target/poplar_26_3.json
 python -B scripts/run_generation_check.py survival-26_3 -- python -B scripts/migration-26.3/run_survival_reference.py --preparation target/prepare-26_3/results.json --output target/survival_26_3.json
 python -B scripts/run_generation_check.py environment-26_3 -- python -B scripts/migration-26.3/run_environment_reference.py --preparation target/prepare-26_3/results.json --output target/environment_26_3.json
 python -B scripts/run_generation_check.py chest-menu-26_3 -- python -B scripts/migration-26.3/run_chest_reference.py --preparation target/prepare-26_3/results.json --output target/chest_menu_26_3.json

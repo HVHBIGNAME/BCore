@@ -34,6 +34,8 @@
       "crates/bcore-protocol/data/gameplay_packets_26_3.json",
       "crates/bcore-protocol/data/particles_26_3.json",
       "crates/bcore-protocol/data/mining_26_3.json",
+      "crates/bcore-protocol/data/poplar_26_3.json",
+      "crates/bcore-worldgen/data/lighting_catalog_26_3.json",
       "crates/bcore-protocol/data/collision_26_3.json",
       "crates/bcore-protocol/data/survival_26_3.json",
       "crates/bcore-protocol/data/environment_26_3.json",
@@ -42,6 +44,7 @@
       "crates/bcore-protocol/data/item_drop_26_3.json",
       "crates/bcore-protocol/data/item_damage_26_3.json",
       "crates/bcore-protocol/data/nested_item_26_3.json",
+      "crates/bcore-protocol/data/creative_patch_26_3.json",
       "crates/bcore-worldgen/tests/data/item_catalog_26_3.json",
       "crates/bcore-worldgen/tests/data/chest_loot_26_3.json",
       "crates/bcore-worldgen/tests/data/double_chest_26_3.json",
@@ -60,10 +63,10 @@
   "current_status": {
     "label": "26.3 uses 10 generation stages, including TERRAIN for noise, surface and carving. The optional 26.2 path keeps 12 stages.",
     "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, 26.3 BCC admission, 26.3 worldgen noise/density/material-rule/biome path and item/entity/biome remaps; legacy --protocol 26.2 opt-in",
-    "latest_code_slice": "The 26.3 catalog adds 121 item types. Inventories, drops and chests use each version’s stack limits. Creative accepts 118 new types without component patches.",
-    "latest_tests": "Workspace: 1,204 passed, 0 failed, 4 ignored in 80 suites. Checked 19,159 catalog packets and 106 nested stack packets across both versions. Recovery tests interrupted 206 processes.",
-    "java_client": "After restarting Java 26.3 survival, the player picked up 13 blue cushions and retrieved a poplar boat from a double chest. All 64 poplar planks stayed in the inventory.",
-    "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/java-client-26_3-item-catalog.json",
+    "latest_code_slice": "Players can place and mine five solid poplar blocks in 26.3. Lighting covers 35,723 states and 67 biomes. Creative accepts seven component formats used by chest loot.",
+    "latest_tests": "Poplar build: 1,211 passed, 0 failed, 4 ignored in 80 suites. Six subsequent server launches verified bans and pardons across restarts. TCP tests covered login rejection and private messages on both protocols.",
+    "java_client": "A Java 26.3 player placed a vertical poplar log, restarted, mined it by hand and picked it up. The profile contained one log and the ground was empty.",
+    "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/java-client-26_3-poplar.json",
     "full_vanilla_parity": false,
     "android_server": "Read-only local snapshot only. Debug APK built for arm64-v8a and x86_64, launched and refreshed on an API 33 x86_64 emulator. ARM64 execution, release signing and hosting a game server remain open.",
     "admin_ui": "static GitHub Pages tracker only"
@@ -504,7 +507,7 @@
           "status": "done"
         },
         {
-          "name": "Axis-only full-cube placement/break (56 native items; all six faces)",
+          "name": "Full-cube pillars on all six faces (56 shared items and four new poplar variants in 26.3)",
           "status": "done"
         },
         {
@@ -623,7 +626,7 @@
       "name": "Chat & Commands",
       "items": [
         {
-          "name": "Player chat (broadcast)",
+          "name": "Player chat (broadcast and single-recipient /msg, /tell, /w)",
           "status": "done"
         },
         {
@@ -639,8 +642,8 @@
           "status": "done"
         },
         {
-          "name": "Ban storage, commands and login enforcement",
-          "status": "partial"
+          "name": "Offline name bans: storage, /ban, /banlist, /pardon, /unban and login enforcement",
+          "status": "done"
         },
         {
           "name": "Target selectors (@a @p @r @s + flags)",

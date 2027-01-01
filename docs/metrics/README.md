@@ -4,6 +4,9 @@ The README and project site use versioned JSON evidence from this directory.
 Charts are rendered locally with `python scripts/render_readme.py`; `--check`
 verifies that the committed SVGs still match the data.
 
+- [java-client-26_3-poplar.json](java-client-26_3-poplar.json): a Java 26.3
+  player placed a vertical poplar log, restarted, mined it and picked it up.
+  Includes checksums for the lighting catalog and the 30-packet placement fixture.
 - [java-client-26_3-item-catalog.json](java-client-26_3-item-catalog.json):
   19,159 catalog packets and 106 nested stack packets across both releases.
   The 26.3 client recovered 13 blue cushions, one poplar boat and 64 poplar

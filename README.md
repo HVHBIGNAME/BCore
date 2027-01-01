@@ -71,6 +71,9 @@ FEATURES синхронная генерация и фоновый поток [�
 В [каталоге 26.3](docs/migration-26.3-2026-11-09.md#item-catalog) появился
 121 новый предмет. Команда `/give`, сундуки и профили учитывают лимиты
 стеков этой версии. В creative доступны 118 новых типов без патчей компонентов.
+В 26.3 можно ставить и добывать [пять блоков тополя](docs/migration-26.3-2026-11-09.md#poplar).
+У бревна и древесины ось зависит от выбранной грани. Освещение учитывает
+все 35 723 состояния блоков, включая новые породы деревьев.
 Сервер сохраняет изменения чанков, предметов и профилей одного снимка вместе. После прерывания
 процесса сервер [восстанавливает запись при открытии мира](docs/migration-26.3-2026-11-09.md#save-recovery).
 Для резервной копии остановите сервер и сохраните весь каталог мира, включая
@@ -301,6 +304,13 @@ explicit world identity. Legacy 26.2 requires `--protocol 26.2 --world world-26.
 with a Java 26.2 client. Operators and bans are stored inside that world root.
 `--view-distance` sets the radius in chunks (1–32, default 32). The GUI smoke
 test uses `--view-distance 2` and an isolated world on loopback.
+
+Operators and the console can use `/ban <name> [reason]`, `/banlist [page]`
+and `/pardon <name>` (alias `/unban`). A name ban disconnects active sessions
+and blocks logins regardless of ASCII case. The world stores the names and
+reasons in `banned-players.json`. Offline players can choose another name,
+so keep the server on a trusted network. `/msg`, `/tell` and `/w` deliver
+plain system messages to one online player and echo them to the sender.
 
 Player saves use case-sensitive offline names and gzip-compressed NBT. Use a
 trusted network: anyone who connects with the same name can use that offline

@@ -1,0 +1,75 @@
+{
+  "date": "2027-01-01",
+  "commit": "11e69b1b92e9524efa27ce61895ffc3c7469f5c5",
+  "minecraft": "26.3",
+  "protocol": 777,
+  "data_version": 5023,
+  "server_sha256": "dd730647936292ce7210aa86016630255dc143e7e61df2e76db94be0e0b802bc",
+  "client_sha256": "4508d006323f24fa02876310c192d739af56516eb259000ac50f0909a68c9a2d",
+  "driver_sha256": "6da9d48f59287fe4f6b68d6bb0bebffbaea04ef05d0b406b3a3fca0e7165d2c9",
+  "source_manifest_sha256": "67c749d0527a0ca15b5ff979952f4468a3df84da8482a7095dc9af6c515bd1ef",
+  "workspace": {
+    "suites": 80,
+    "passed": 1211,
+    "failed": 0,
+    "ignored": 4,
+    "log_sha256": "77e5688749158e31dae37e0225eb388a9d278a211e7f237ac038deb2db7cd3e5"
+  },
+  "native": {
+    "light_catalog_sha256": "f4894289e60b71587ce69bdecfe9fe9fed94e6511fd3cc133d1897dfdb24bfbb",
+    "light_states": 35723,
+    "shared_light_states_compared": 32366,
+    "face_shapes": 55,
+    "climates": 67,
+    "poplar_sha256": "94ac9065e9945bf41f46b8daf540a3a260b6d7b63439a570a681980dfeba12e4",
+    "items": 5,
+    "placement_packets": 30,
+    "distinct_states": 13,
+    "focused_test_log_sha256": "8257170905841f34c7ab552a77ed8a27a19e2619204a1ca50f7b88e624a6ca65"
+  },
+  "setup": {
+    "mode": "Offline survival, Java GUI under Xvfb, isolated copy of 25 saved columns",
+    "view_distance": 2,
+    "player": "BCoreProbe",
+    "teleport": [6.5, 65, 4.5, 0, 39],
+    "target": [6, 65, 6],
+    "item": "minecraft:poplar_log"
+  },
+  "runs": [
+    {
+      "id": "probe25",
+      "action": "Give one log and right-click the stone floor",
+      "changed_columns": ["c.0.0.bcc"],
+      "saved_state": 167,
+      "saved_inventory_count": 0,
+      "saved_drops": 0,
+      "ticks": 805,
+      "tps_windows": 8,
+      "minimum_tps": 20,
+      "max_gameplay_ms": 6.55,
+      "exit": 0,
+      "placed_png_sha256": "e87e07c64d8b3a7e92ee1aa660e35cfeec79b8b0dd6ffc745aabe141fbf08f04",
+      "server_log_sha256": "883347b820004184b4216f8d03d0b874d4df75f1ff7934f5f9e306d7a343c60e"
+    },
+    {
+      "id": "probe26",
+      "action": "Restart from probe25, hold attack with an empty hand, teleport to the drop",
+      "changed_columns": ["c.0.0.bcc"],
+      "saved_state": 0,
+      "observed_drop_count": 1,
+      "pickup_delay": 10,
+      "saved_inventory_count": 1,
+      "saved_drops": 0,
+      "ticks": 905,
+      "tps_windows": 9,
+      "minimum_tps": 20,
+      "max_gameplay_ms": 21.59,
+      "exit": 0,
+      "restored_png_sha256": "d58125f68a8ee0a95aa353b7f1474433999ff67e4bded0a72b601375d84ed2b7",
+      "mining_png_sha256": "2d401a3e539a58e7ed66e53f74c007561e324db683bfa04e6b073c6c6d115084",
+      "picked_png_sha256": "a145a71a6dafa9df45553ab10c55c7927c6a75c506f8c6a18c27a0b94e4a02fa",
+      "server_log_sha256": "2d03e9aea9d19fc9b6cdf5ab5f5aa18d994bb488f6d5df65e2c350f9c815efb1"
+    }
+  ],
+  "limits": "GUI covers one vertical log. TCP covers an X-axis log. The native packet comparison covers all five items on six faces. Tick timings describe this fixture only."
+}
