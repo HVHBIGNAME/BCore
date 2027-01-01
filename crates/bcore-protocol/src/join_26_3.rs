@@ -17,7 +17,6 @@ use crate::protocol_stream::Stream26_3;
 use crate::shared::SharedServer;
 
 const VERSION: ProtocolVersion = ProtocolVersion::V26_3;
-const MAX_PLAYERS: i32 = 20;
 const SEA_LEVEL: i32 = 63;
 
 /// A client may send its settings and brand as soon as it enters configuration.
@@ -108,7 +107,7 @@ pub fn run_login_and_join(
             "minecraft:the_end".to_owned(),
             "minecraft:the_nether".to_owned(),
         ],
-        max_players: MAX_PLAYERS,
+        max_players: crate::join::MAX_PLAYERS as i32,
         chunk_radius: server.view_distance(),
         simulation_distance: server.view_distance(),
         reduced_debug_info: false,

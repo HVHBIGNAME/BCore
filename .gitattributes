@@ -6,6 +6,7 @@
 *.rs text eol=lf
 *.lock text eol=lf
 *.json text eol=lf
+crates/bcore/dashboard/* text eol=lf
 *.zip binary
 
 # Native reference bytes and their SHA-256 receipts must survive checkout intact.

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>BCore · Состояние сервера</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/admin.css">
+  <script defer src="/admin.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <strong class="brand">BCore</strong>
+      <code id="host"></code>
+      <span class="readonly">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+        Только чтение
+      </span>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <div>
+        <div class="heading">
+          <h1>Состояние сервера</h1>
+          <span id="status" role="status" data-state="loading">Подключение</span>
+        </div>
+        <p id="version">Minecraft Java Edition</p>
+      </div>
+      <div class="controls">
+        <button id="auto" type="button" aria-pressed="true" aria-label="Автообновление каждые 5 секунд">
+          <span class="switch" aria-hidden="true"></span>Авто · 5 с
+        </button>
+        <button id="refresh" type="button">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 4v6h-6M4 20v-6h6M20 10a8.3 8.3 0 0 0-15-3M4 14a8.3 8.3 0 0 0 15 3"/></svg>
+          Обновить
+        </button>
+      </div>
+    </div>
+    <noscript>Включите JavaScript для просмотра панели или откройте <a href="/runtime">данные сервера</a>.</noscript>
+    <p id="notice" role="alert" hidden></p>
+    <div class="layout">
+      <section class="performance" aria-labelledby="performance-title">
+        <div class="row">
+          <h2 id="performance-title">Игровой цикл</h2>
+          <div class="range" role="group" aria-label="Период графика">
+            <button type="button" data-minutes="1" aria-pressed="true">1 мин</button>
+            <button type="button" data-minutes="5" aria-pressed="false">5 мин</button>
+          </div>
+        </div>
+        <div class="stats">
+          <div><strong id="tps">—</strong><span>TPS</span></div>
+          <div><span>В среднем</span><b id="average">—</b></div>
+          <div><span>Максимум</span><b id="peak">—</b></div>
+        </div>
+        <figure>
+          <div id="chart" role="img" aria-label="График TPS">
+            <div class="axis" aria-hidden="true"><span>20</span><span>15</span><span>10</span><span>5</span><span>0</span></div>
+            <svg viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true">
+              <defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".27"/><stop offset="1" stop-color="currentColor" stop-opacity=".02"/></linearGradient></defs>
+              <path class="grid" d="M0 0h600M0 40h600M0 80h600M0 120h600M0 160h600"/>
+              <path id="area" fill="url(#fade)"/>
+              <path id="line" stroke="currentColor" stroke-width="2.5" fill="none" vector-effect="non-scaling-stroke"/>
+              <circle id="point" cx="600" cy="0" r="4" fill="currentColor" visibility="hidden"/>
+            </svg>
+            <span id="waiting">Сбор данных…</span>
+            <div class="times" aria-hidden="true"><span id="start"></span><span id="middle"></span><span id="end"></span></div>
+          </div>
+          <figcaption id="caption">Время игровой логики за один тик. Цель — 20 тиков в секунду.</figcaption>
+        </figure>
+        <dl class="totals">
+          <div><dt>Время работы</dt><dd id="uptime">—</dd></div>
+          <div><dt>Всего тиков</dt><dd id="total">—</dd></div>
+        </dl>
+      </section>
+      <section class="world" aria-labelledby="world-title">
+        <div class="landscape" id="sky">
+          <h2 id="world-title">Верхний мир</h2>
+          <span id="clock" aria-label="Время в мире">—</span>
+          <svg viewBox="0 0 360 144" preserveAspectRatio="xMidYMax slice" aria-hidden="true" shape-rendering="crispEdges">
+            <defs>
+              <path id="fir" d="M-2 0v-6h-9v-4h4v-4h-2v-4h4v-4h-2v-4h4v-6h2v-5h2v5h2v6h4v4h-2v4h4v4h-2v4h4v4H2v6Z"/>
+              <g id="grove"><use href="#fir" transform="translate(0 1) scale(.9)"/><use href="#fir" transform="translate(13 2) scale(1.3)"/><use href="#fir" transform="translate(24 0) scale(.75)"/></g>
+            </defs>
+            <g id="orb"><rect x="250" y="44" width="48" height="48" opacity=".09"/><rect x="258" y="52" width="32" height="32" opacity=".2"/><rect x="264" y="58" width="20" height="20"/></g>
+            <path opacity=".22" fill="#d2efe5" d="M159 48h50v-5h-14v-4h-21v5h-15ZM221 66h29v-4h-17v-3h-9v4h-3ZM302 26h38v-4h-8v-5h-14v5h-16Z"/>
+            <path class="ridge" d="M0 113h60v-8h40v-4h14v-7h13v-9h12v-7h13v-6h12v7h10v6h14v10h19v7h12v-5h14v-5h20v-5h31v4h24v-8h14v-7h12v-6h26v74H0Z"/>
+            <g class="woods">
+              <path d="M0 119h108v-5h19v-4h31v-5h39v-6h28v9h18v3h36v-9h27v-5h54v47H0Z"/>
+              <use href="#grove" transform="translate(132 116) scale(.64)"/><use href="#grove" transform="translate(166 111) scale(.65)"/><use href="#grove" transform="translate(201 105) scale(.5)"/><use href="#grove" transform="translate(290 108) scale(.7)"/>
+            </g>
+            <path class="water" d="M111 116h200v28H111Z"/>
+            <path d="M184 120h32m24 1h15m-51 6h40m-71 6h26m-7 5h10" stroke="#bbf8ec" opacity=".45" stroke-width="2"/>
+            <g class="front">
+              <path d="M0 106h57v5h24v5h34v8h21v6h23v7h18v7H0ZM233 144v-6h18v-7h22v-9h31v-5h11v-12h45v39Z"/>
+              <use href="#grove" transform="translate(9 114) scale(.76)"/><use href="#grove" transform="translate(42 116) scale(.66)"/><use href="#grove" transform="translate(82 120) scale(.7)"/><use href="#fir" x="117" y="131"/>
+              <use href="#grove" transform="translate(283 129) scale(.68)"/><use href="#grove" transform="translate(319 118) scale(1.55)"/>
+            </g>
+          </svg>
+        </div>
+        <dl class="details">
+          <div><dt>Сложность</dt><dd id="difficulty">—</dd></div>
+          <div><dt>Радиус обзора</dt><dd id="distance">—</dd></div>
+          <div><dt>Пакеты чанков в кеше</dt><dd id="cached">—</dd></div>
+          <div><dt>Чанков в обработке</dt><dd id="pending">—</dd></div>
+        </dl>
+      </section>
+      <section class="players" aria-labelledby="players-title">
+        <div class="row">
+          <h2 id="players-title">Игроки онлайн <span id="count">—</span></h2>
+          <span id="updated"></span>
+        </div>
+        <p id="empty">Ожидание списка игроков…</p>
+        <ul id="roster"></ul>
+      </section>
+    </div>
+  </main>
+  <footer class="wrap">
+    <span>BCore · Данные JSON</span>
+    <nav aria-label="Ответы сервера"><a href="/runtime">/runtime</a><a href="/health">/health</a><a href="/metrics">/metrics</a><a href="/players">/players</a></nav>
+  </footer>
+</body>
+</html>

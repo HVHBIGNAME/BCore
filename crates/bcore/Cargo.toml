@@ -8,3 +8,4 @@ description = "BCore — native Rust Minecraft Java Edition server (26.3 / 777 a
 [dependencies]
 bcore-core = { path = "../bcore-core" }
 bcore-protocol = { path = "../bcore-protocol" }
+httparse = "1.10.1"

@@ -66,11 +66,10 @@ fn main() {
         };
 
     println!(
-        "[{IMPLEMENTATION_NAME}] Minecraft {} (protocol {}) listening on {}:{}",
+        "[{IMPLEMENTATION_NAME}] Minecraft {} (protocol {}) listening on {}",
         options.protocol.minecraft(),
         options.protocol.protocol_id(),
-        options.host,
-        options.port
+        listener.local_addr().expect("bound Minecraft address")
     );
     println!(
         "[{IMPLEMENTATION_NAME}] world={} seed={}",
@@ -78,18 +77,23 @@ fn main() {
         options.seed
     );
     println!(
-        "[{IMPLEMENTATION_NAME}] read-only control API on {}:{} (/health, /metrics, /players)",
-        options.control_host, options.control_port
+        "[{IMPLEMENTATION_NAME}] read-only dashboard: http://{}/ (/health, /metrics, /players, /runtime)",
+        control_listener.local_addr().expect("bound control address")
     );
     println!(
         "[{IMPLEMENTATION_NAME}] реалистичный террейн + чат + команды + сохранение мира; блоки/инвентарь/сущности — в работе."
     );
 
     bcore_protocol::console::start(state.clone());
-    control::start(control_listener, state.clone());
+    let control_workers = control::start(control_listener, state.clone());
     match options.protocol {
         ProtocolVersion::V26_2 => server::run_with_state(listener, state),
         ProtocolVersion::V26_3 => server::run_with_state_26_3(listener, state),
+    }
+    for worker in control_workers {
+        if worker.join().is_err() {
+            eprintln!("[{IMPLEMENTATION_NAME}] control worker panicked during shutdown");
+        }
     }
 }
 

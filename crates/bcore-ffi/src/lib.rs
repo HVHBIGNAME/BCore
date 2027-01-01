@@ -185,10 +185,6 @@ pub fn server_version(handle: u64) -> Option<ChunkStoreVersion> {
     Some(reg.servers.get(&handle)?.world().version())
 }
 
-// ---------------------------------------------------------------------------
-// C ABI
-// ---------------------------------------------------------------------------
-
 #[unsafe(no_mangle)]
 pub extern "C" fn bcore_ffi_abi_version() -> u32 {
     ABI_VERSION
@@ -328,6 +324,7 @@ mod tests {
         assert_eq!(bcore_ffi_server_protocol(custom), -1);
         assert!(bcore_ffi_server_health_json(custom).is_null());
         assert!(server_response_json(handle, "/unknown").is_none());
+        assert!(server_response_json(handle, "/runtime").is_none());
 
         assert_eq!(bcore_ffi_server_destroy(handle), 1);
     }

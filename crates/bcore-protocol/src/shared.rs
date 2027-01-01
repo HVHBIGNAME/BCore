@@ -183,6 +183,7 @@ impl PlayerHandle {
 pub struct ServerState {
     world: World,
     session_id: [u8; 16],
+    pub(crate) ticks: Arc<crate::tick::TickState>,
     clock: Mutex<WorldClock>,
     difficulty: Mutex<Difficulty>,
     view_distance: i32,
@@ -282,6 +283,7 @@ impl ServerState {
         Self {
             world,
             session_id: new_uuid(),
+            ticks: Arc::default(),
             clock: Mutex::new(WorldClock::default()),
             difficulty: Mutex::new(Difficulty::default()),
             view_distance: crate::world::default_view_distance(),
