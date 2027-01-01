@@ -123,7 +123,7 @@ impl BlockOwner {
                 }
                 let mut context = player.context();
                 let outcome = match work.action {
-                    GameAction::Block(packet)
+                    GameAction::Block(ref packet)
                         if matches!(
                             packet,
                             packets::BlockPacket::Place { .. }
@@ -138,7 +138,7 @@ impl BlockOwner {
                             self.deferred = Some(work);
                             break;
                         };
-                        self.edit(server, batch, player, &mut context, packet)
+                        self.edit(server, batch, player, &mut context, packet.clone())
                     }
                     action => {
                         self.apply(server, player, &mut context, action);
@@ -354,10 +354,13 @@ impl BlockOwner {
                 if context.ready() && context.game_mode == GameMode::Creative {
                     match stack {
                         None => inventory.set(slot, None),
-                        Some(s) => {
-                            if let Some(stack) =
-                                super::stack::plain_for(server.world().version(), s.item, s.count)
-                                    .filter(bindings::creative_stack)
+                        Some(stack) => {
+                            if super::stack::admitted(&stack)
+                                && bindings::creative_stack(&stack)
+                                && bcore_worldgen::loot::LootEngine::vanilla_for(
+                                    server.world().version().worldgen(),
+                                )
+                                .is_ok_and(|engine| engine.owns(&stack))
                             {
                                 inventory.set(slot, Some(stack));
                             }

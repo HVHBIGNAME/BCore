@@ -13,7 +13,7 @@ use crate::world_state::WorldError;
 pub(super) const MAX_PENDING_ACTIONS: usize = 512;
 const PER_CONNECTION: usize = 128;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(crate) enum GameAction {
     Block(BlockPacket),
     Move(Movement),

@@ -29,7 +29,7 @@ def capture(preparation: Path, version: str, probe: str = "SurvivalReference") -
         sources.append(SCRIPTS / "migration-26.3" / "ChestReference.java")
     if probe == "ItemDamageReference":
         sources.append(SCRIPTS / "migration-26.3" / "ItemDropReference.java")
-    if probe == "ItemCatalogReference":
+    if probe in ("ItemCatalogReference", "CreativePatchReference"):
         sources.append(SCRIPTS / "migration-26.3" / "ChestLootReference.java")
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="survival-") as temporary:
         build = Path(temporary)

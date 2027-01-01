@@ -119,6 +119,52 @@ fn creative(c: &mut Client, name: &str, count: u8, expected: &Value) {
 }
 
 #[test]
+fn creative_patches_require_creative_mode_and_survive_restart() {
+    let fixture = Fixture::with_layout(NEW, |_, _| {});
+    let input: Value =
+        serde_json::from_str(include_str!("../../data/creative_patch_26_3.json")).unwrap();
+    let chest: Value = serde_json::from_str(include_str!(
+        "../../../bcore-worldgen/tests/data/chest_loot_26_3.json"
+    ))
+    .unwrap();
+    let live = fixture.live();
+    let mut c = Client::join_version(live.address, "Builder", 1, true, NEW);
+    let decode = |row: &Value| {
+        let text = row[2].as_str().unwrap();
+        (0..text.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let packets = &input["26.3"]["packets"];
+    c.clear();
+    c.send(SB_SET_CREATIVE_SLOT, &decode(&packets["minecraft:damage"]));
+    wait(&mut c, Wire::PlaySetPlayerInventory, |p| p == [0, 0]);
+    c.mode(1);
+    let mut expected = Vec::new();
+    for (i, (key, sample)) in chest["samples"].as_object().unwrap().iter().enumerate() {
+        let mut data = decode(&packets[key]);
+        data[1] += i as u8;
+        let mut reply = decode(&chest["26.3"]["packets"][key]);
+        reply[0] = i as u8;
+        c.clear();
+        c.send(SB_SET_CREATIVE_SLOT, &data);
+        wait(&mut c, Wire::PlaySetPlayerInventory, |p| p == reply);
+        let mut item = sample.clone();
+        item["Slot"] = json!(i);
+        expected.push(item);
+    }
+    assert_eq!(snapshot(&mut c, "@s")["Inventory"], json!(expected));
+    live.stop();
+    drop(c);
+    let next = fixture.live();
+    let mut c = Client::join_version(next.address, "Builder", 2, true, NEW);
+    assert_eq!(snapshot(&mut c, "@s")["Inventory"], json!(expected));
+    drop(c);
+    next.stop();
+}
+
+#[test]
 fn creative_limits_and_exclusive_hashes_preserve_the_actual_slot_and_cursor() {
     let f = Fixture::with_layout(NEW, |_, _| {});
     let before = f.bytes();

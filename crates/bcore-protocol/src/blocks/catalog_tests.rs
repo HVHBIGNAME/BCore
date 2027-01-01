@@ -65,10 +65,15 @@ fn check_inbound(version: ProtocolVersion, row: &Value, gameplay: u32, count: u8
     });
     let creative = BlockPacket::Creative {
         slot: 0,
-        stack: Some(SimpleStack {
-            item: gameplay,
+        stack: stack::plain_for(
+            if version == NEW {
+                ChunkStoreVersion::V26_3
+            } else {
+                ChunkStoreVersion::V26_2
+            },
+            gameplay,
             count,
-        }),
+        ),
     };
     for (index, expected) in [(1, creative), (5, prediction)] {
         let packet = COLUMNS[index];
@@ -181,6 +186,83 @@ fn native_predictions_accept_exclusive_component_hashes_without_creating_stacks(
     let mut trailing = data;
     trailing.push(0);
     assert!(decode_input(NEW, packet.id(NEW), trailing).is_err());
+}
+
+#[test]
+fn creative_components_match_native_inventory_and_survive_nbt() {
+    let bytes = include_bytes!("../../data/creative_patch_26_3.json");
+    assert_eq!(
+        format!("{:x}", Sha256::digest(bytes)),
+        "11a0fb3ceac79f9705487d26db88faad3b0123776f3b6fbd56cd5e6facb929d4"
+    );
+    let creative: Value = serde_json::from_slice(bytes).unwrap();
+    let chest: Value = serde_json::from_str(include_str!(
+        "../../../bcore-worldgen/tests/data/chest_loot_26_3.json"
+    ))
+    .unwrap();
+    for (version, store) in [
+        (OLD, ChunkStoreVersion::V26_2),
+        (NEW, ChunkStoreVersion::V26_3),
+    ] {
+        let native = &creative[version.minecraft()];
+        assert_eq!(native["jar_sha256"], version.jar_sha256());
+        let packet = Packet::PlaySetCreativeModeSlot;
+        for (key, expected) in chest["samples"].as_object().unwrap() {
+            let row = &native["packets"][key];
+            assert_eq!(row[1], packet.id(version));
+            let data = hex(&row[2]);
+            for end in 0..data.len() {
+                assert!(decode_input(version, packet.id(version), data[..end].to_vec()).is_err());
+            }
+            let BlockPacket::Creative {
+                slot: 0,
+                stack: Some(item),
+            } = action(version, packet, data)
+            else {
+                panic!("{key}")
+            };
+            assert_eq!(&item.to_json(), expected);
+            let tag = stack::stack_tag(store, &item).unwrap();
+            assert_eq!(stack::read_stack(store, &tag).unwrap(), item);
+            let (id, body) = read_frame(&mut inventory_slot(8, Some(&item)).as_slice()).unwrap();
+            let actual = if version == NEW {
+                modern(id, &body).unwrap()
+            } else {
+                (id, body)
+            };
+            assert_eq!(
+                actual.1,
+                hex(&chest[version.minecraft()]["packets"][key][2])
+            );
+        }
+    }
+}
+
+#[test]
+fn creative_rejects_duplicate_entries_invalid_values_and_component_length_errors() {
+    let packet = Packet::PlaySetCreativeModeSlot;
+    for patch in [
+        &[0, 1, 3][..],
+        &[2, 0, 3, 1, 1, 3, 1, 2],
+        &[1, 0, 3, 2, 1, 2],
+        &[1, 0, 3, 0, 1],
+        &[1, 0, 65, 1, 5],
+        &[1, 0, 63, 1, 0],
+        &[1, 0, 63, 1, 9],
+        &[1, 0, 121, 1, 1],
+        &[1, 0, 13, 5, 2, 0, 1, 0, 2],
+        &[1, 0, 13, 3, 1, 43, 1],
+        &[1, 0, 13, 3, 1, 0, 0],
+        &[1, 0, 53, 5, 1, 46, 0, 0, 0],
+        &[1, 0, 53, 5, 1, 1, 0, 0, 1],
+        &[1, 0, 55, 1, 33],
+    ] {
+        let data = [&[0, 36, 1, 1][..], patch].concat();
+        assert!(
+            decode_input(NEW, packet.id(NEW), data).is_err(),
+            "{patch:?}"
+        );
+    }
 }
 
 #[test]

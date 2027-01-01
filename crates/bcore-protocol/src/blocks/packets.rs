@@ -9,6 +9,7 @@ use crate::protocol::ProtocolVersion;
 
 pub(super) mod chest;
 mod click;
+mod creative;
 pub(crate) use click::remap_click_26_3;
 pub use click::{Click, ClickKind};
 
@@ -46,7 +47,7 @@ pub struct BlockHit {
     pub world_border: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum BlockPacket {
     /// New in protocol 777. Only changes the face used for mining effects.
     ChangeDestroyDirection {
@@ -82,7 +83,7 @@ pub enum BlockPacket {
     Creative {
         /// Inventory index, not the corresponding player menu index.
         slot: u8,
-        stack: Option<SimpleStack>,
+        stack: Option<ItemStack>,
     },
     Click(Click),
     Close {
@@ -144,20 +145,7 @@ fn creative(
         None
     } else {
         let native = bounded(input, i32::MAX, "invalid creative item ID")? as u32;
-        let item = match version {
-            ProtocolVersion::V26_2 => bcore_registry::registry_key("ITEM", native).map(|_| native),
-            ProtocolVersion::V26_3 => bcore_registry::remap_26_3_item_to_gameplay(native),
-        }
-        .filter(|&id| id != 0)
-        .ok_or(PacketError::Malformed("invalid creative item ID"))?;
-        let added = read_varint(input)?;
-        let removed = read_varint(input)?;
-        if added != 0 || removed != 0 {
-            return Err(PacketError::Malformed(
-                "patched creative stacks are not supported",
-            ));
-        }
-        Some(SimpleStack { item, count })
+        Some(creative::decode(input, version, native, count)?)
     };
     Ok(BlockPacket::Creative { slot, stack })
 }

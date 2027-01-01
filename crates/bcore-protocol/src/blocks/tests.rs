@@ -103,7 +103,7 @@ fn all_25_native_action_hotbar_and_reply_payloads_match_the_wire_boundary() {
             }),
             SB_SET_CREATIVE_SLOT => Some(BlockPacket::Creative {
                 slot: input["slot"].as_u64().unwrap() as u8 - 36,
-                stack: stack(input),
+                stack: stack(input).map(|s| super::stack::plain(s.item, s.count).unwrap()),
             }),
             _ => None,
         };

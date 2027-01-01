@@ -8,6 +8,7 @@ public final class ChestLootReference {
     private static final String BUILTINS = "core.registries.BuiltInRegistries";
     private static Object server, holder, ops, biome;
     private static final Map<String, Object> samples = new TreeMap<>();
+    private static final Map<String, Object> sampleStacks = new TreeMap<>();
 
     public static final class LevelInputs {
         public static Object getServer() { return server; }
@@ -102,6 +103,16 @@ public final class ChestLootReference {
         if (key.endsWith("enchantments") && (int)call(call(patch,"getAsJsonObject",key),"size") != 1) return;
         SurvivalReference.packet(key,"ClientboundSetPlayerInventoryPacket",8,stack);
         samples.put(key, encoded);
+        sampleStacks.put(key, call(stack, "copy"));
+    }
+
+    static Map<String,Object> creativeSamples(boolean modern) throws Exception {
+        capture(modern);
+        SurvivalReference.packets.clear();
+        for (var entry : sampleStacks.entrySet()) {
+            SurvivalReference.packet(entry.getKey(), "ServerboundSetCreativeModeSlotPacket", 36, entry.getValue());
+        }
+        return Map.of("samples", samples, "packets", SurvivalReference.packets);
     }
 
     private static void observe(Object table, String name, Map<String,Object> observations) throws Exception {

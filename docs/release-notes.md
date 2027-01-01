@@ -5,6 +5,9 @@ Default runtime is now Minecraft **26.3 / protocol 777 / data 5023**; legacy
 **alpha**, not a complete vanilla-compatible server.
 
 ## Changes
+- Creative slots accept the seven persistent component formats used by chest
+  loot, including damage, enchantments and base potions. BCore rejects unknown
+  components, removals and duplicate keys. The legacy item filter still applies.
 - The 26.3 inventory now uses native stack limits, defaults and tags for all
   121 new items. `/give`, chest transfers, drops and player saves use the
   world's [item catalog](migration-26.3-2026-11-09.md#item-catalog).

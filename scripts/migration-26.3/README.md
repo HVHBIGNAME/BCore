@@ -25,6 +25,7 @@ python -B scripts/run_generation_check.py item-drop-26_3 -- python -B scripts/mi
 python -B scripts/run_generation_check.py item-damage-26_3 -- python -B scripts/migration-26.3/run_item_damage_reference.py --preparation target/prepare-26_3/results.json --output target/item_damage_26_3.json
 python -B scripts/run_generation_check.py item-catalog-26_3 -- python -B scripts/migration-26.3/run_item_catalog_reference.py --preparation target/prepare-26_3/results.json --output target/item_catalog_26_3.json
 python -B scripts/run_generation_check.py nested-item-26_3 -- python -B scripts/migration-26.3/run_nested_item_reference.py --preparation target/prepare-26_3/results.json --output target/nested_item_26_3.json
+python -B scripts/run_generation_check.py creative-patch-26_3 -- python -B scripts/migration-26.3/run_creative_patch_reference.py --preparation target/prepare-26_3/results.json --output target/creative_patch_26_3.json
 python -B scripts/run_generation_check.py chest-edit-26_3 -- python -B scripts/migration-26.3/run_chest_edit_reference.py --preparation target/prepare-26_3/results.json --output target/chest_edit_26_3.json
 python -B -m unittest discover -s scripts/migration-26.3 -p 'test_*.py'
 ```
@@ -185,7 +186,12 @@ Compare `target/nested_item_26_3.json` with `crates/bcore-protocol/data/nested_i
 The creative packet prefixes the length of each added component on the outer
 stack. Cursor packets and nested templates encode components inline. Run
 `cargo test --release --locked -p bcore-protocol --lib blocks::tests::catalog`
-to check both fixtures.
+to check the fixtures. `run_creative_patch_reference.py` uses copies of actual
+chest loot and checks their JSON against the seven persistent samples before
+exporting creative packets. Compare the output with
+`crates/bcore-protocol/data/creative_patch_26_3.json`. The TCP test
+`creative_patches_require_creative_mode_and_survive_restart` checks refusals in
+survival, native slot replies in creative and the saved inventory on reconnect.
 
 ## Damage to dropped items
 

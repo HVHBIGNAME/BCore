@@ -265,6 +265,18 @@ impl LootEngine {
     pub fn instrument_numeric_id(&self, key: &str) -> Option<u32> {
         self.registry.instrument_names.get(key).map(|&id| id as u32)
     }
+    pub fn instrument_key(&self, id: u32) -> Option<&str> {
+        self.registry
+            .instruments
+            .get(id as usize)
+            .map(String::as_str)
+    }
+    pub fn enchantment_key(&self, id: u32) -> Option<&str> {
+        self.registry
+            .enchantments
+            .get(id as usize)
+            .map(|e| e.key.as_str())
+    }
 
     /// Construct a transient stack, including empty/over-maximum counts used by
     /// loot functions. Persistent input should use `item_stack_from_json`.

@@ -1,0 +1,84 @@
+{
+  "26.2": {
+    "jar_sha256": "183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8",
+    "packets": {
+      "minecraft:damage": [
+        "minecraft:set_creative_mode_slot",
+        56,
+        "002401c60701000302d207"
+      ],
+      "minecraft:enchantments": [
+        "minecraft:set_creative_mode_slot",
+        56,
+        "002401ea0701000d03010001"
+      ],
+      "minecraft:instrument": [
+        "minecraft:set_creative_mode_slot",
+        56,
+        "002401e70a01003d0107"
+      ],
+      "minecraft:ominous_bottle_amplifier": [
+        "minecraft:set_creative_mode_slot",
+        56,
+        "002401800c01003f0104"
+      ],
+      "minecraft:potion_contents": [
+        "minecraft:set_creative_mode_slot",
+        56,
+        "002401fe08010033050121000000"
+      ],
+      "minecraft:stored_enchantments": [
+        "minecraft:set_creative_mode_slot",
+        56,
+        "002401fa0901002a03010c01"
+      ],
+      "minecraft:suspicious_stew_effects": [
+        "minecraft:set_creative_mode_slot",
+        56,
+        "002401db0a01003504010fa001"
+      ]
+    }
+  },
+  "26.3": {
+    "jar_sha256": "a362163eec5d1612d520772bc16e5b39c09e3b234fdc045f56bf544284ee8ae6",
+    "packets": {
+      "minecraft:damage": [
+        "minecraft:set_creative_mode_slot",
+        57,
+        "0024019c0801000302d207"
+      ],
+      "minecraft:enchantments": [
+        "minecraft:set_creative_mode_slot",
+        57,
+        "002401c00801000d03010001"
+      ],
+      "minecraft:instrument": [
+        "minecraft:set_creative_mode_slot",
+        57,
+        "002401e00b01003f0107"
+      ],
+      "minecraft:ominous_bottle_amplifier": [
+        "minecraft:set_creative_mode_slot",
+        57,
+        "002401f90c0100410104"
+      ],
+      "minecraft:potion_contents": [
+        "minecraft:set_creative_mode_slot",
+        57,
+        "002401f709010035050121000000"
+      ],
+      "minecraft:stored_enchantments": [
+        "minecraft:set_creative_mode_slot",
+        57,
+        "002401f30a01002d03010c01"
+      ],
+      "minecraft:suspicious_stew_effects": [
+        "minecraft:set_creative_mode_slot",
+        57,
+        "002401d40b01003704010fa001"
+      ]
+    }
+  },
+  "repeat_matches": true,
+  "schema": "bcore.creative-patch.v1"
+}
