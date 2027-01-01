@@ -154,6 +154,20 @@ fn write_velocity(motion: [f64; 3], out: &mut Vec<u8>) {
     }
 }
 
+pub(crate) fn encode_entity_motion(id: i32, motion: [f64; 3]) -> Vec<u8> {
+    use crate::protocol::{Packet, ProtocolVersion};
+    let mut data = Vec::new();
+    encode_varint(id, &mut data);
+    write_velocity(motion, &mut data);
+    let mut packet = Vec::new();
+    write_packet(
+        &mut packet,
+        Packet::PlaySetEntityMotion.id(ProtocolVersion::V26_2),
+        &data,
+    );
+    packet
+}
+
 pub(crate) fn encode_spawn_entity_moving(
     id: i32,
     uuid: [u8; 16],

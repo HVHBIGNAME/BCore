@@ -77,20 +77,11 @@ fn supported<T>(
 fn send_sound(
     player: &PlayerHandle,
     center: [f64; 3],
-    mut positions: impl Iterator<Item = BlockPos>,
+    positions: impl Iterator<Item = BlockPos>,
     sound: &[u8],
 ) {
     let ctx = player.context();
-    if !player.is_kicked()
-        && positions.any(|p| ctx.has_chunk(p))
-        && ctx
-            .position
-            .into_iter()
-            .zip(center)
-            .map(|(a, b)| (a - b) * (a - b))
-            .sum::<f64>()
-            < 16. * 16.
-    {
+    if !player.is_kicked() && ctx.hears(center, positions) {
         player.outbox.push(sound);
     }
 }

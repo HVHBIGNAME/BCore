@@ -8,6 +8,7 @@ use bcore_worldgen::structure::template_pool::StructureAssets;
 use std::process::Command;
 
 mod chest_edit;
+mod item_damage;
 
 const NAMES: [&str; 2] = ["Builder", "Viewer"];
 const BEFORE: [i32; 4] = [13, 0, 0, 0];
@@ -158,6 +159,10 @@ fn process_exit_at_each_boundary_reopens_one_complete_revision() {
             "break-stop" => chest_edit::mine(store, false),
             "place" => chest_edit::place(store, true),
             "place-stop" => chest_edit::place(store, false),
+            "contact" => item_damage::advance(store, true, 1),
+            "contact-stop" => item_damage::advance(store, false, 1),
+            "collect" => item_damage::advance(store, true, 2),
+            "collect-stop" => item_damage::advance(store, false, 2),
             _ => unreachable!(),
         }
         panic!("child did not reach the selected interruption point");

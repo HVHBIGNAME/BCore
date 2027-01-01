@@ -6,13 +6,14 @@ use std::io;
 use bcore_worldgen::loot::ItemStack;
 use bcore_worldgen::structure::template::Nbt;
 
+use super::damage::{Condition, FREEZE_LIMIT, LAVA_TICKS, MAX_HEALTH};
 use super::{Drop, Drops, DROP_LIMIT, ITEM_LIFETIME};
 use crate::blocks::profile::{
     compound_list, doubles, identity, invalid, uuid_tag, vector, Fields, Tags,
 };
 use crate::blocks::stack::{read_stack, stack_tag};
 use crate::chunk_store::ChunkStoreVersion;
-use crate::entity::{self, ItemEntity, Position};
+use crate::entity::Position;
 use crate::nbt::file;
 use crate::world_state::{World, WorldError};
 
@@ -31,6 +32,7 @@ struct SavedItem {
     delay: u8,
     grounded: bool,
     fall: f64,
+    condition: Condition,
     stack: ItemStack,
 }
 
@@ -44,31 +46,30 @@ impl SavedItem {
             delay: item.delay,
             grounded: item.grounded,
             fall: item.fall,
+            condition: item.condition,
             stack: item.stack.clone(),
         }
     }
 
     fn spawn(self) -> Drop {
-        let mut entity = ItemEntity::new(entity::next_runtime_id(), self.position);
-        entity.age = self.age;
-        Drop {
-            entity,
-            uuid: self.uuid,
-            stack: self.stack,
-            motion: self.motion,
-            delay: self.delay,
-            grounded: self.grounded,
-            fall: self.fall,
-            // The native tick counter and tracking clients are session-local.
-            ticks: 0,
-            waiting_for_chunk: true,
-            viewers: Default::default(),
-        }
+        let mut item = Drop::with_uuid(
+            self.uuid,
+            self.position,
+            self.motion,
+            self.stack,
+            self.delay,
+        );
+        item.entity.age = self.age;
+        item.grounded = self.grounded;
+        item.fall = self.fall;
+        item.condition = self.condition;
+        item.waiting_for_chunk = true;
+        item
     }
 
     fn tag(&self) -> io::Result<Nbt> {
         let Position { x, y, z } = self.position;
-        Ok(Nbt::Compound(Fields::from([
+        let mut fields = Fields::from([
             ("id".into(), Nbt::String("minecraft:item".into())),
             ("UUID".into(), uuid_tag(self.uuid)),
             ("Pos".into(), doubles([x, y, z])),
@@ -79,8 +80,8 @@ impl SavedItem {
             ("PickupDelay".into(), Nbt::Short(self.delay.into())),
             ("Item".into(), stack_tag(&self.stack)?),
             ("Air".into(), Nbt::Short(300)),
-            ("Health".into(), Nbt::Short(5)),
-            ("Fire".into(), Nbt::Short(0)),
+            ("Health".into(), Nbt::Short(self.condition.health)),
+            ("Fire".into(), Nbt::Short(self.condition.fire)),
             ("PortalCooldown".into(), Nbt::Int(0)),
             ("Invulnerable".into(), Nbt::Byte(0)),
             (
@@ -90,7 +91,11 @@ impl SavedItem {
                     values: vec![Nbt::Float(0.); 2],
                 },
             ),
-        ])))
+        ]);
+        if self.condition.frozen != 0 {
+            fields.insert("TicksFrozen".into(), Nbt::Int(self.condition.frozen.into()));
+        }
+        Ok(Nbt::Compound(fields))
     }
 
     fn read(tag: &Nbt) -> io::Result<Self> {
@@ -111,6 +116,19 @@ impl SavedItem {
         let motion = vector(fields.required("Motion")?)?;
         let age = fields.short("Age")? as i16;
         let delay = fields.short("PickupDelay")?;
+        let health = fields.short("Health")? as i16;
+        let fire = fields.short("Fire")? as i16;
+        let frozen = if fields.contains_key("TicksFrozen") {
+            fields.int("TicksFrozen")?
+        } else {
+            0
+        };
+        if !(1..=MAX_HEALTH).contains(&health)
+            || !(0..=LAVA_TICKS).contains(&fire)
+            || !(0..=i32::from(FREEZE_LIMIT)).contains(&frozen)
+        {
+            return Err(invalid("invalid dropped item health, fire or frost"));
+        }
         let fall = fields.double("fall_distance")?;
         if uuid[6] >> 4 != 4
             || uuid[8] >> 6 != 2
@@ -133,6 +151,11 @@ impl SavedItem {
             delay: delay as u8,
             grounded: fields.boolean("OnGround")?,
             fall,
+            condition: Condition {
+                health,
+                fire,
+                frozen: frozen as u8,
+            },
             stack: read_stack(fields.required("Item")?)?,
         };
         if saved.tag()? != *tag {

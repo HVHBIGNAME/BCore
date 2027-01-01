@@ -2,6 +2,9 @@
 use super::*;
 use std::io::Read;
 
+#[path = "item_damage.rs"]
+mod damage;
+
 #[derive(Debug, PartialEq)]
 pub(super) struct Spawn {
     pub id: i32,

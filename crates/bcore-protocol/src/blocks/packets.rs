@@ -312,6 +312,28 @@ pub fn encode_ack(sequence: i32) -> Vec<u8> {
     frame(CB_BLOCK_ACK, &payload)
 }
 
+pub(super) fn sound(
+    center: [f64; 3],
+    holder: i32,
+    source: u8,
+    volume: f32,
+    pitch: f32,
+    seed: i64,
+) -> Vec<u8> {
+    use crate::protocol::{Packet, ProtocolVersion};
+    let mut body = Vec::new();
+    // The pinned 776 SoundEvent holders include the +1 network offset.
+    encode_varint(holder, &mut body);
+    body.push(source);
+    for axis in center {
+        body.extend(((axis * 8.) as i32).to_be_bytes());
+    }
+    body.extend(volume.to_be_bytes());
+    body.extend(pitch.to_be_bytes());
+    body.extend(seed.to_be_bytes());
+    frame(Packet::PlaySound.id(ProtocolVersion::V26_2), &body)
+}
+
 pub(super) fn packed_pos(pos: BlockPos) -> [u8; 8] {
     (((pos.x as u64 & 0x3ff_ffff) << 38)
         | ((pos.z as u64 & 0x3ff_ffff) << 12)

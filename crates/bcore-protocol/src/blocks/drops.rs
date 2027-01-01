@@ -1,4 +1,5 @@
 //! Tick-owned item entities. Worldgen never allocates a drop or advances its RNG.
+mod damage;
 mod merging;
 mod motion;
 #[cfg(test)]
@@ -19,7 +20,7 @@ use crate::gameplay::GameMode;
 use crate::shared::{PlayerHandle, PlayerId, ServerState};
 use crate::world_state::PublishedBlocks;
 use bcore_core::BlockPos;
-use bcore_worldgen::loot::ItemStack;
+use bcore_worldgen::loot::{ItemStack, LegacyRandom};
 
 const ITEM_LIFETIME: i16 = 6000;
 const DROP_LIMIT: usize = 1024;
@@ -43,6 +44,13 @@ struct Drop {
     delay: u8,
     grounded: bool,
     fall: f64,
+    condition: damage::Condition,
+    burning: bool,
+    first_tick: bool,
+    last_move: Option<damage::Path>,
+    snow_drag: bool,
+    sounds: damage::Sounds,
+    sound_random: LegacyRandom,
     ticks: u32,
     waiting_for_chunk: bool,
     viewers: BTreeMap<PlayerId, u64>,
@@ -53,18 +61,37 @@ struct Previous {
     position: Position,
     grounded: bool,
     count: i32,
+    condition: damage::Condition,
+    burning: bool,
 }
 
 impl Drop {
     fn new(position: Position, motion: [f64; 3], stack: ItemStack, delay: u8) -> Self {
+        Self::with_uuid(crate::shared::new_uuid(), position, motion, stack, delay)
+    }
+
+    fn with_uuid(
+        uuid: [u8; 16],
+        position: Position,
+        motion: [f64; 3],
+        stack: ItemStack,
+        delay: u8,
+    ) -> Self {
         Self {
             entity: ItemEntity::new(entity::next_runtime_id(), position),
-            uuid: crate::shared::new_uuid(),
+            uuid,
             stack,
             motion,
             delay,
             grounded: false,
             fall: 0.,
+            condition: damage::Condition::default(),
+            burning: false,
+            first_tick: true,
+            last_move: None,
+            snow_drag: false,
+            sounds: damage::Sounds::default(),
+            sound_random: LegacyRandom::new(u128::from_be_bytes(uuid) as i64),
             ticks: 0,
             waiting_for_chunk: false,
             viewers: BTreeMap::new(),
@@ -72,21 +99,45 @@ impl Drop {
     }
 
     fn body(&self) -> Aabb {
-        let p = self.entity.position;
+        Self::bounds(self.entity.position)
+    }
+
+    fn bounds(p: Position) -> Aabb {
         Aabb::at([p.x, p.y, p.z], 0.25, 0.25)
     }
 
     fn metadata(&self) -> Vec<u8> {
-        let mut value = Vec::new();
-        stack::write(&mut value, Some(&self.stack));
-        entity::encode_entity_metadata(
-            self.entity.id,
-            &[MetadataEntry {
+        self.metadata_changes(self.burning, self.condition.frozen != 0, true)
+    }
+
+    fn metadata_changes(&self, flags: bool, frozen: bool, stack: bool) -> Vec<u8> {
+        let mut entries = Vec::new();
+        if flags {
+            entries.push(MetadataEntry {
+                index: 0,
+                type_id: 0,
+                value: vec![u8::from(self.burning)],
+            });
+        }
+        if frozen {
+            let mut value = Vec::new();
+            bcore_core::varint::encode_varint(self.condition.frozen.into(), &mut value);
+            entries.push(MetadataEntry {
+                index: 7,
+                type_id: 1,
+                value,
+            });
+        }
+        if stack {
+            let mut value = Vec::new();
+            stack::write(&mut value, Some(&self.stack));
+            entries.push(MetadataEntry {
                 index: 8,
                 type_id: 7,
                 value,
-            }],
-        )
+            });
+        }
+        entity::encode_entity_metadata(self.entity.id, &entries)
     }
 
     fn pairing(&self) -> Vec<u8> {
@@ -105,7 +156,8 @@ impl Drop {
     }
 
     fn alive(&self) -> bool {
-        !self.stack.is_empty()
+        self.condition.health > 0
+            && !self.stack.is_empty()
             && self.entity.age < ITEM_LIFETIME
             && self.entity.position.y >= VOID_Y
     }
@@ -122,7 +174,11 @@ impl Drop {
         let mut visible = BTreeMap::new();
         let mut pairing = None;
         let mut movement = None;
+        let mut velocity = None;
         let mut metadata = None;
+        let flags = self.burning != before.burning;
+        let frozen = self.condition.frozen != before.condition.frozen;
+        let stack = self.stack.count() != before.count;
         let mut removal = None;
         for (player, ctx) in players {
             if !self.alive() || !ctx.has_chunk(pos) || player.is_kicked() {
@@ -146,10 +202,15 @@ impl Drop {
                     entity::encode_entity_teleport_moving(id, p, self.motion, 0., 0., self.grounded)
                 }));
             }
-            if self.stack.count() != before.count {
-                player
-                    .outbox
-                    .push(metadata.get_or_insert_with(|| self.metadata()));
+            if flags || frozen || stack {
+                player.outbox.push(
+                    metadata.get_or_insert_with(|| self.metadata_changes(flags, frozen, stack)),
+                );
+            }
+            if self.condition.health != before.condition.health {
+                player.outbox.push(
+                    velocity.get_or_insert_with(|| entity::encode_entity_motion(id, self.motion)),
+                );
             }
         }
         for &old in self.viewers.keys() {
@@ -169,7 +230,7 @@ impl Drop {
         players: &[(PlayerHandle, PlayerContext)],
         inventories: &mut BTreeMap<PlayerId, Inventory>,
     ) {
-        if self.delay != 0 || self.viewers.is_empty() {
+        if !self.alive() || self.delay != 0 || self.viewers.is_empty() {
             return;
         }
         let id = self.entity.id;
@@ -351,6 +412,8 @@ impl Drops {
                 position: item.entity.position,
                 grounded: item.grounded,
                 count: item.stack.count(),
+                condition: item.condition,
+                burning: item.burning,
             })
             .collect();
         // A later entity observes the result of earlier merges in the same tick.
@@ -361,9 +424,14 @@ impl Drops {
             if item.waiting_for_chunk {
                 continue;
             }
+            item.play_sounds(&players);
             item.track(server, &players, previous);
             item.pickup(server, &players, inventories);
-            self.changed |= !item.alive() || item.stack.count() != previous.count;
+            self.changed |= !item.alive()
+                || item.stack.count() != previous.count
+                || item.condition.health != previous.condition.health
+                || (item.condition.fire > 0) != (previous.condition.fire > 0)
+                || (item.condition.frozen > 0) != (previous.condition.frozen > 0);
         }
         self.items.retain(Drop::alive);
     }

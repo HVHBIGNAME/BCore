@@ -6,10 +6,13 @@ import java.util.*;
 public final class ItemDropReference {
     private static final String DROP = "world.entity.item.ItemEntity";
     private static final String STORAGE = "world.level.storage.";
-    private static Object problems, level, border, air, floor, server, chunk;
-    private static List<Object> nearby;
+    private static Object problems, level, border, air, server, chunk;
+    static Object floor;
+    static List<Object> nearby = List.of();
+    static final Map<Integer, Object> strip = new HashMap<>(); // x → state at y=65
+    static final List<List<Object>> sounds = new ArrayList<>();
     private static List<Double> searchBox;
-    private static int searches;
+    static int searches;
 
     public static final class LevelInputs {
         private static int nextId = 400;
@@ -17,7 +20,13 @@ public final class ItemDropReference {
         public static Object getServer() { return server; }
         public static void gameEvent(Object event, Object position, Object context) {}
         public static void playSound(Object source, double x, double y, double z,
-                                     Object sound, Object channel, float volume, float pitch) {}
+                                     Object sound, Object channel, float volume, float pitch) {
+            sounds.add(List.of(sound, channel, x, y, z, volume, pitch));
+        }
+        public static void addParticle(Object particle, double x, double y, double z,
+                                       double dx, double dy, double dz) {}
+        // Keep the test strip intact when a burning item touches powder snow.
+        public static boolean destroyBlock(Object pos, boolean drops, Object source, int limit) { return false; }
         public static int getMinY() { return -64; }
         public static int getHeight() { return 384; }
         public static Object getWorldBorder() { return border; }
@@ -32,7 +41,7 @@ public final class ItemDropReference {
         public static boolean isLoaded(Object pos) { return true; }
         public static boolean isRainingAt(Object pos) { return false; }
         public static Object getBlockState(Object pos) throws Exception {
-            return (int)call(pos, "getY") < 65 ? floor : air;
+            return stateAt((int)call(pos, "getX"), (int)call(pos, "getY"));
         }
         public static Object getFluidState(Object pos) throws Exception { return call(getBlockState(pos), "getFluidState"); }
         public static Object getEntitiesOfClass(Object type, Object bounds, Object filter) throws Exception {
@@ -46,6 +55,11 @@ public final class ItemDropReference {
         }
     }
 
+    private static Object stateAt(int x, int y) {
+        if (y < 65) return floor;
+        return y == 65 ? strip.getOrDefault(x, air) : air;
+    }
+
     public static final class FluidSection {
         public static boolean hasFluid() { return true; }
     }
@@ -56,7 +70,7 @@ public final class ItemDropReference {
         public static Object getBlockState(Object pos) throws Exception { return LevelInputs.getBlockState(pos); }
         public static Object getFluidState(Object pos) throws Exception { return LevelInputs.getFluidState(pos); }
         public static Object getFluidState(int x, int y, int z) throws Exception {
-            return call(y < 65 ? floor : air, "getFluidState");
+            return call(stateAt(x, y), "getFluidState");
         }
     }
 
@@ -64,7 +78,7 @@ public final class ItemDropReference {
         return NativeAccess.call(target, name, args);
     }
 
-    private static Object entity(int n, String item, int count, int age, int delay) throws Exception {
+    static Object entity(int n, String item, int count, int age, int delay) throws Exception {
         Object stack = NativeAccess.make("world.item.ItemStack", NativeAccess.constant("world.item.Items", item), count);
         if (item.equals("IRON_PICKAXE")) call(stack, "setDamageValue", 41);
         Object drop = NativeAccess.make(DROP, level, -0.5, 65.25, 2.5, stack, 0.125, 0.2, -0.25);
@@ -83,7 +97,7 @@ public final class ItemDropReference {
         return call(output, "buildResult");
     }
 
-    private static String roundTrip(Object drop) throws Exception {
+    static String roundTrip(Object drop) throws Exception {
         Object tag = save(drop);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         Class<?> io = NativeAccess.type("nbt.NbtIo");
@@ -195,14 +209,18 @@ public final class ItemDropReference {
         return rows;
     }
 
-    // A still, level sheet. Measure the native fluid depth before displacement.
-    private static List<Object> depths() throws Exception {
-        List<Object> rows = new ArrayList<>();
+    static void enableFluids() throws Exception {
         Object section = SurvivalReference.fixture("world.level.chunk.LevelChunkSection", List.of(), FluidSection.class);
         chunk = SurvivalReference.fixture("world.level.chunk.LevelChunk", List.of(), FluidChunk.class);
         Object[] sections = (Object[])java.lang.reflect.Array.newInstance(NativeAccess.type("world.level.chunk.LevelChunkSection"), 24);
         Arrays.fill(sections, section);
         TreeEffectReference.setField(chunk, "world.level.chunk.ChunkAccess", "sections", sections);
+    }
+
+    // A still, level sheet. Measure the native fluid depth before displacement.
+    private static List<Object> depths() throws Exception {
+        List<Object> rows = new ArrayList<>();
+        enableFluids();
         float height = (float)NativeAccess.constant(DROP, "FLOAT_HEIGHT");
         for (String name : List.of("WATER", "LAVA")) {
             floor = blockState(name);
@@ -278,7 +296,7 @@ public final class ItemDropReference {
         return results;
     }
 
-    public static void main(String[] args) throws Exception {
+    static void bootstrap() throws Exception {
         SurvivalReference.bootstrap(null, LevelInputs.class);
         level = SurvivalReference.level;
         Object environment = call(NativeAccess.type("world.attribute.EnvironmentAttributeSystem"), "builder");
@@ -291,6 +309,14 @@ public final class ItemDropReference {
         floor = TreeReference.state("STONE");
         TreeEffectReference.setField(level, "world.level.Level", "random", call(NativeAccess.type("util.RandomSource"), "create", 42L));
         problems = NativeAccess.make("util.ProblemReporter$Collector");
+    }
+
+    static void checkProblems() throws Exception {
+        if (!(boolean)call(problems, "isEmpty")) throw new IllegalStateException(call(problems, "getReport").toString());
+    }
+
+    public static void main(String[] args) throws Exception {
+        bootstrap();
         Map<String,Object> data = new TreeMap<>();
         for (String key : List.of("DEFAULT_AGE", "DEFAULT_PICKUP_DELAY", "DEFAULT_HEALTH", "LIFETIME", "EYE_HEIGHT", "FLOAT_HEIGHT")) {
             data.put(key, NativeAccess.constant(DROP, key));
@@ -352,7 +378,7 @@ public final class ItemDropReference {
             encoding.put(name, NativeAccess.constant("network.LpVec3", name));
         }
         data.put("vector", encoding);
-        if (!(boolean)call(problems, "isEmpty")) throw new IllegalStateException(call(problems, "getReport").toString());
+        checkProblems();
         Object gson = Class.forName("com.google.gson.Gson").getConstructor().newInstance();
         System.out.println("SURVIVAL=" + call(gson, "toJson", data));
     }

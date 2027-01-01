@@ -68,7 +68,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         .canonicalize()?;
     let name = std::env::args()
         .nth(1)
-        .ok_or("usage: chest_fixture <new-directory-name>")?;
+        .ok_or("usage: chest_fixture <new-directory-name> [--item-damage]")?;
+    let damage = match std::env::args().nth(2).as_deref() {
+        None => false,
+        Some("--item-damage") => true,
+        _ => return Err("expected --item-damage".into()),
+    };
     if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
         return Err("expected a directory name using letters, digits and hyphens".into());
     }
@@ -84,6 +89,19 @@ fn main() -> Result<(), Box<dyn Error>> {
         for x in 0..16 {
             for z in 0..16 {
                 assert!(column.set(x, 64, z, block_state::STONE));
+            }
+        }
+        if damage && (cx, cz) == (0, 0) {
+            let blocks = bcore_worldgen::block_predicate::catalog();
+            for (x, z, name) in [
+                (4, 6, "fire"),
+                (6, 6, "lava"),
+                (8, 6, "cactus"),
+                (10, 6, "fire"),
+                (10, 8, "water"),
+                (12, 6, "soul_fire"),
+            ] {
+                assert!(column.set(x, 65, z, blocks.default_state(name).unwrap()));
             }
         }
         for x in [15, 16] {

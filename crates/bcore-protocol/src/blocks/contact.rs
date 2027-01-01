@@ -94,6 +94,20 @@ fn surface(version: ChunkStoreVersion, state: u32, above: u32) -> Option<Surface
     })
 }
 
+/// Inside-block callbacks use the fluid AABB. Its top is summed in float
+/// precision, and the buoyancy inset does not apply here.
+pub(super) fn fluid_contact(
+    version: ChunkStoreVersion,
+    path: Aabb,
+    pos: BlockPos,
+    state: u32,
+    above: u32,
+) -> Option<(Fluid, f32)> {
+    let fluid = surface(version, state, above)?;
+    let top = f64::from(pos.y as f32 + fluid.height);
+    (path.bottom() + 1.0e-7 < top).then_some((fluid.kind, fluid.height))
+}
+
 /// The inset decides contact. Depth itself starts at the original body floor.
 /// Waterlogged blocks use the same fluid states as player contact.
 pub(super) fn fluid_depths(
@@ -177,6 +191,36 @@ impl Touches {
     }
 }
 
+/// Visit the clipped axes in resolution order. The caller selects relevant
+/// cells, rejects repeated visits and handles simultaneous entries as a group.
+pub(super) fn walk_contacts<T>(
+    mut body: Aabb,
+    delta: [f64; 3],
+    order: [usize; 3],
+    mut sample: impl FnMut(BlockPos, Aabb) -> Option<(f32, T)>,
+    mut step: impl FnMut(&[(f64, T)]),
+) {
+    let mut hits = Vec::new();
+    for axis in order {
+        let distance = delta[axis];
+        if distance == 0. && (axis != order[0] || delta != [0.; 3]) {
+            continue;
+        }
+        let path = body.swept_axis(axis, distance);
+        for pos in path.inflated(-BODY_INSET, -BODY_INSET).cells() {
+            if let Some((height, hit)) = sample(pos, path) {
+                hits.push((body.entry_distance(pos, axis, distance, height), hit));
+            }
+        }
+        hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for group in hits.chunk_by(|a, b| a.0 == b.0) {
+            step(group);
+        }
+        hits.clear();
+        body = body.offset(axis, distance);
+    }
+}
+
 /// A cell can overlap several axes and appear in several packets in one tick.
 /// Remember its first contact. Simultaneous effects share one collector step.
 #[derive(Debug, Default, Clone)]
@@ -186,11 +230,11 @@ pub(super) struct Travel {
 }
 
 impl Travel {
-    fn first(&mut self, pos: BlockPos, hit: Touches) -> bool {
-        if hit == Touches::default() || self.seen.contains(&pos) {
+    fn first(seen: &mut Vec<BlockPos>, pos: BlockPos, hit: Touches) -> bool {
+        if hit == Touches::default() || seen.contains(&pos) {
             return false;
         }
-        self.seen.push(pos);
+        seen.push(pos);
         true
     }
 
@@ -199,22 +243,20 @@ impl Travel {
     pub fn sweep(
         &mut self,
         blocks: &PublishedBlocks<'_>,
-        mut body: Aabb,
+        body: Aabb,
         step: &collision::Motion,
     ) -> bool {
+        if step.delta == [0.; 3] {
+            return false;
+        }
         let moving = Touches::moving_in_bush(step.delta);
         let mut wet = false;
-        let mut hits = Vec::new();
-        for axis in step.order {
-            let delta = step.delta[axis];
-            if delta == 0. {
-                continue;
-            }
-            let path = body.swept_axis(axis, delta);
-            for pos in path.inflated(-BODY_INSET, -BODY_INSET).cells() {
-                let Some(state) = blocks.loaded_block(pos) else {
-                    continue;
-                };
+        walk_contacts(
+            body,
+            step.delta,
+            step.order,
+            |pos, path| {
+                let state = blocks.loaded_block(pos)?;
                 let cell = collision::cell(blocks.version(), state).expect("published state");
                 let mut hit = Touches::default();
                 hit.block(cell.hazard, moving);
@@ -227,28 +269,23 @@ impl Travel {
                         wet |= hit.water;
                     }
                 }
-                if self.first(pos, hit) {
-                    hits.push((body.entry_distance(pos, axis, delta, height), hit));
-                }
-            }
-            hits.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-            for group in hits.chunk_by(|a, b| a.0 == b.0) {
+                Self::first(&mut self.seen, pos, hit).then_some((height, hit))
+            },
+            |group| {
                 let mut effects = Touches::default();
                 for &(_, hit) in group {
                     effects.include(hit);
                 }
                 self.steps.push(effects);
-            }
-            hits.clear();
-            body = body.offset(axis, delta);
-        }
+            },
+        );
         wet
     }
 
     pub fn finish(&mut self, ctx: &PlayerContext, blocks: &PublishedBlocks<'_>) -> Option<Contact> {
         let mut end = Touches::default();
         let here = ctx.sample(blocks, |pos, hit| {
-            if self.first(pos, hit) {
+            if Self::first(&mut self.seen, pos, hit) {
                 end.include(hit);
             }
         })?;

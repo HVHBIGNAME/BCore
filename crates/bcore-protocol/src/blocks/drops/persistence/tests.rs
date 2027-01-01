@@ -68,6 +68,34 @@ fn both_versions_round_trip_the_native_typed_tags_without_allocating_session_sta
 }
 
 #[test]
+fn damaged_entities_round_trip_the_java_tags_and_resume_after_loading() {
+    let data: serde_json::Value =
+        serde_json::from_slice(include_bytes!("../../../../data/item_damage_26_3.json")).unwrap();
+    let samples: Vec<Nbt> = serde_json::from_value(data["rules"]["saves"].clone()).unwrap();
+    assert_eq!(samples.len(), 6);
+    for v in VERSIONS {
+        let mut drops = Drops::default();
+        for tag in &samples {
+            let saved = SavedItem::read(tag).unwrap();
+            let restored = saved.spawn();
+            assert!(restored.waiting_for_chunk && restored.first_tick);
+            assert!(!restored.burning && restored.last_move.is_none());
+            drops.add(restored);
+        }
+        let bytes = drops.snapshot(true).unwrap().encode(v, SEED).unwrap();
+        let after = DropSnapshot::decode(&bytes, v, SEED).unwrap();
+        for (saved, tag) in after.0.iter().zip(&samples) {
+            assert_eq!(&saved.tag().unwrap(), tag);
+        }
+        let mut burned = after.0.into_iter().nth(3).unwrap().spawn();
+        assert_eq!((burned.condition.fire, burned.condition.health), (300, 1));
+        burned.waiting_for_chunk = false;
+        assert!(!burned.advance(v, crate::blocks::drops::native::floor("stone")));
+        assert!(!burned.alive() && !burned.can_merge());
+    }
+}
+
+#[test]
 fn admission_rejects_timer_overflow_wrong_types_invalid_stacks_and_duplicate_uuids() {
     let [old, new] = VERSIONS;
     let mut drops = Drops::default();
@@ -107,6 +135,15 @@ fn admission_rejects_timer_overflow_wrong_types_invalid_stacks_and_duplicate_uui
         ("fall_distance", Nbt::Double(-1.)),
         ("Item", Nbt::Compound(Fields::default())),
         ("Health", Nbt::Short(0)),
+        ("Health", Nbt::Short(6)),
+        ("Health", Nbt::Int(5)),
+        ("Fire", Nbt::Short(-1)),
+        ("Fire", Nbt::Short(301)),
+        ("Fire", Nbt::Int(160)),
+        ("TicksFrozen", Nbt::Short(3)),
+        ("TicksFrozen", Nbt::Int(-1)),
+        ("TicksFrozen", Nbt::Int(0)),
+        ("TicksFrozen", Nbt::Int(141)),
         ("id", Nbt::String("minecraft:arrow".into())),
         ("unknown", Nbt::Int(1)),
     ] {

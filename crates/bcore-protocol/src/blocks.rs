@@ -87,6 +87,17 @@ impl PlayerContext {
         self.loaded.contains(&(pos.chunk().x, pos.chunk().z))
     }
 
+    fn hears(&self, center: [f64; 3], mut positions: impl Iterator<Item = BlockPos>) -> bool {
+        positions.any(|p| self.has_chunk(p))
+            && self
+                .position
+                .into_iter()
+                .zip(center)
+                .map(|(a, b)| (a - b) * (a - b))
+                .sum::<f64>()
+                < 16. * 16.
+    }
+
     fn can_edit(&self, pos: BlockPos) -> bool {
         matches!(self.game_mode, GameMode::Survival | GameMode::Creative) && self.can_reach(pos, 1.)
     }

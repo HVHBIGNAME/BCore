@@ -47,15 +47,5 @@ pub(in crate::blocks) fn place_sound(pos: BlockPos, seed: i64) -> Vec<u8> {
 }
 
 fn block_sound(center: [f64; 3], holder: i32, volume: f32, pitch: f32, seed: i64) -> Vec<u8> {
-    let mut body = Vec::new();
-    // Pinned 776 SoundEvent holder IDs include the +1 network offset.
-    encode_varint(holder, &mut body);
-    body.push(4); // BLOCKS
-    for axis in center {
-        body.extend(((axis * 8.) as i32).to_be_bytes());
-    }
-    body.extend(volume.to_be_bytes());
-    body.extend(pitch.to_be_bytes());
-    body.extend(seed.to_be_bytes());
-    frame(Packet::PlaySound.id(V26_2), &body)
+    super::sound(center, holder, 4, volume, pitch, seed) // BLOCKS
 }
