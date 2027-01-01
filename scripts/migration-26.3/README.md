@@ -21,6 +21,7 @@ python -B scripts/run_generation_check.py chest-loot-26_3 -- python -B scripts/m
 python -B scripts/run_generation_check.py player-data-26_3 -- python -B scripts/migration-26.3/run_player_data_reference.py --preparation target/prepare-26_3/results.json --output target/player_data_26_3.json
 python -B scripts/run_generation_check.py double-chest-26_3 -- python -B scripts/migration-26.3/run_double_chest_reference.py --preparation target/prepare-26_3/results.json --output target/double_chest_26_3.json
 python -B scripts/run_generation_check.py item-drop-26_3 -- python -B scripts/migration-26.3/run_item_drop_reference.py --preparation target/prepare-26_3/results.json --output target/item_drop_26_3.json
+python -B scripts/run_generation_check.py chest-edit-26_3 -- python -B scripts/migration-26.3/run_chest_edit_reference.py --preparation target/prepare-26_3/results.json --output target/chest_edit_26_3.json
 python -B -m unittest discover -s scripts/migration-26.3 -p 'test_*.py'
 ```
 
@@ -166,6 +167,45 @@ use the server console to run `tp <player> 6.5 65 4.5 0 21` and
 13 in `bcore-items.dat`, stop the server, restart it on the saved world and
 walk forward. The expected final state is 13 bread in slot 0 and an empty
 `Entities` list. Keep this file with the other world files when backing up.
+
+## Placing and breaking chests
+
+`run_chest_edit_reference.py` captures `ChestEditReference` twice per release
+and checks the block loot tables in both pinned JARs. Compare the result with
+`crates/bcore-worldgen/tests/data/chest_edit_26_3.json`. The first five state
+indices denote air, source water, flowing water at level 1, lava and stone.
+The next 48 cover both kinds, all four facings, all three connection states
+and both waterlogged flags. Each placement row holds the item, yaw, face,
+secondary-use flag, replaced state, neighbors in N/E/S/W order and result.
+`updates` is indexed by chest state, face and neighbor state. `update_order`
+records the order used to notify adjacent blocks. The probe checks scheduled
+water ticks at delay 5 without advancing the fluid simulation.
+
+Removal rows carry the kind, seed, occupied flag, drops and next Java `long`.
+The occupied layout uses 64 bread, 16 eggs, an iron pickaxe with damage 41 and
+31 stone. An empty slot still consumes three position draws. The separately
+sampled block reward checks position, vertical speed, delay and continuation;
+the constructor draws its lateral speed from another source. The retained
+histories read actual `ProtoChunk` and `LevelChunk` objects before and after
+slot changes, removal and replacement. Level callbacks have controlled inputs.
+
+```sh
+cargo test --release --locked -p bcore-worldgen --lib generation::chest:: -- --test-threads=2
+cargo test --release --locked -p bcore-protocol --lib --test block_actions -- --test-threads=2
+```
+
+For the [26.3 client scenario](../../docs/metrics/java-client-26_3-chest-edit.json),
+use a fresh flat fixture, an empty survival inventory and the server console:
+
+1. Run `give <player> chest 2`. Aim with `tp <player> 15.5 65 7.5 0 28`,
+   place one chest, then use yaw/pitch `-18 27` and place the other.
+2. Give the player 9 bread and 4 eggs. Aim at `0 24` and open the double chest.
+   Press 1 over slot 27 and 2 over slot 0 (zero-based). Close the menu.
+3. Mine the targeted half by hand. Walk forward to collect the bread and chest.
+   Aim at `-18 24`, stop the server and restart with the same saved world.
+4. Open the single chest and check the eggs. Close it, aim at `0 28`, place
+   the collected chest, then use `0 24` and open the double chest. Take the
+   eggs. Both halves should be empty, with 9 bread and 4 eggs in the hotbar.
 
 ## Build retention
 

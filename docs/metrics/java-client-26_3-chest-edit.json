@@ -1,0 +1,136 @@
+{
+  "minecraft": "26.3",
+  "protocol": 777,
+  "data_version": 5023,
+  "revision": "cb83ac96bfe771884546951719fdc56c73d11b97",
+  "tree": "d127bcb31e499cee863fef1d83fe957929af4b1e",
+  "level_revision": "7f061a236e354251347777cc9eb0c0fdb0108c45",
+  "level_tree": "6f37a9a19f9e4d20963f8f93452c43de401cf804",
+  "client_jar_sha256": "4508d006323f24fa02876310c192d739af56516eb259000ac50f0909a68c9a2d",
+  "server_sha256": "0019af72d655a4e9f7b1c70033f1aef35f83ef1818cc5088293eaf7c43515d55",
+  "driver_sha256": "832640f167f905fdd1dda115d1101da2b8d367e42c4b25197345d73b9ff96f21",
+  "renderer": "Vulkan 1.4.305 Mesa llvmpipe 25.0.7, Xvfb, Linux x86_64",
+  "mode": "One offline survival player on loopback. Mouse and keyboard input in the official client. Console teleports set the aim; give supplies the two chests, bread and eggs. Fresh server and client processes reloaded a copy of the first saved world.",
+  "view_distance": 2,
+  "seed": "846692123413862008",
+  "world": {
+    "fixture_source": "crates/bcore-protocol/examples/chest_fixture.rs",
+    "columns_compared_per_run": 25,
+    "left": [15, 65, 10], "right": [16, 65, 10],
+    "aim_position": [15.5, 65, 7.5],
+    "readback_columns": ["step", "left state", "right state", "bread in left", "eggs in right", "ground bread", "ground chests", "carried bread", "carried eggs", "carried chests"],
+    "empty_block_entity": "null means no block entity, 0 means an empty chest"
+  },
+  "probe19": {
+    "action": "Place both chests, put 9 bread in slot 27 and 4 eggs in slot 0, mine the left half by hand, walk forward and stop with the other half intact.",
+    "readbacks": [
+      ["before", 0, 0, null, null, 0, 0, 0, 0, 0],
+      ["placed", 5544, 0, 0, null, 0, 0, 0, 0, 1],
+      ["joined", 5546, 5548, 0, 0, 0, 0, 0, 0, 0],
+      ["left-filled", 5546, 5548, 9, 0, 0, 0, 0, 4, 0],
+      ["both-filled", 5546, 5548, 9, 4, 0, 0, 0, 0, 0],
+      ["split", 0, 5544, null, 4, 9, 1, 0, 0, 0],
+      ["picked-up", 0, 5544, null, 4, 0, 0, 9, 0, 1],
+      ["stop", 0, 5544, null, 4, 0, 0, 9, 0, 1]
+    ],
+    "split_saved_entities": [
+      {"item": "minecraft:bread", "count": 9, "age": 0, "pickup_delay": 0,
+       "position": [15.360226811903297, 65.6109792390363, 10.7355802600044],
+       "velocity": [-0.06753639471629377, 0.1272639093127445, 0.07187039264677839]},
+      {"item": "minecraft:chest", "count": 1, "age": 0, "pickup_delay": 10,
+       "position": [15.517049128504768, 65.40282461756941, 10.330617529744204],
+       "velocity": [-0.0845611747808225, 0.2, -0.09710929381891656]}
+    ],
+    "walked_to": [15.5, 65, 11.813425990285968],
+    "final_inventory": [{"Slot": 0, "count": 1, "id": "minecraft:chest"}, {"Slot": 1, "count": 9, "id": "minecraft:bread"}],
+    "final_entities": [], "changed_columns_vs_input": ["c.1.0.bcc"],
+    "tps_windows": 15, "reported_ticks": 1512, "reported_tps_min": 20.0,
+    "max_reported_gameplay_ms": 12.81, "server_exit": 0,
+    "files_sha256": {
+      "6620bac4-75a5-3eaa-8f10-878da7a941f7.dat": "a401625479ab4d658ac0ff1ad1d9873e28b456dca5620e646229ebc17dd1f688",
+      "bcore-items.dat": "6ec7e5f9c50a0ca6714cc238a24efc59fdfc318abb4e174a119bf590435119df",
+      "c.0.0.bcc": "7e6fc05b8a789ac76d115c1d80730193e8e6d0d1014508a06460c00cf9c67bec",
+      "c.1.0.bcc": "0b7cd6930184a8c4780be74fe2a3a247ed1a96c7dfa2e1546b7ebe73649676b2",
+      "client.log": "378e40d0cce00c8e66ee7c2a275b8baa0e872bd60fec6448684c4df316e653e6",
+      "server.log": "bdda392b94a362dfa0a18f2299d85f6733de5bcd1367f8c6e88aaa74af27da8c",
+      "results.jsonl": "56ffad7de454d07fab6411a47b587472d406ebd631d5a4058f63ff115a2acba7",
+      "saved.jsonl": "259a2e13b5dc6e1789e4a5512139feb2205bb12b485e05e582254bb178f0e3b3",
+      "both-filled.png": "a87d6d50cca6873708a332a96f55c23dcce46e420fcc28dade22fb7760bd67a5",
+      "split.png": "5cbf2eae34abfd267448c9cd70ed48a5fbf245672ee0e28fd205864b79ca47ff"
+    }
+  },
+  "probe20": {
+    "action": "Reopen the single chest after restart, replace the missing half with the recovered chest, open Large Chest and take the four eggs.",
+    "readbacks": [
+      ["restored", 0, 5544, null, 4, 0, 0, 9, 0, 1],
+      ["reopened", 0, 5544, null, 4, 0, 0, 9, 0, 1],
+      ["repaired", 5546, 5548, 0, 4, 0, 0, 9, 0, 0],
+      ["recovered", 5546, 5548, 0, 0, 0, 0, 9, 4, 0],
+      ["stop", 5546, 5548, 0, 0, 0, 0, 9, 4, 0]
+    ],
+    "final_inventory": [{"Slot": 0, "count": 4, "id": "minecraft:egg"}, {"Slot": 1, "count": 9, "id": "minecraft:bread"}],
+    "final_entities": [], "changed_columns_vs_input": ["c.0.0.bcc", "c.1.0.bcc"],
+    "tps_windows": 11, "reported_ticks": 1107, "reported_tps_min": 20.0,
+    "max_reported_gameplay_ms": 13.34, "server_exit": 0,
+    "files_sha256": {
+      "6620bac4-75a5-3eaa-8f10-878da7a941f7.dat": "791381f942731efc0a6cc98b73fc3b85e739e7957aec50576aec905ae937626f",
+      "bcore-items.dat": "6ec7e5f9c50a0ca6714cc238a24efc59fdfc318abb4e174a119bf590435119df",
+      "c.0.0.bcc": "b8a3b4ef3cd4e547811318589506c7219768142cc397212efbb9c68643364f53",
+      "c.1.0.bcc": "d81da63dc587e451c19ae50221b52c4075788aa86e329e3001d14bbd620b3681",
+      "client.log": "4f9393e6a78794cbf9a7614e277c6d11998644ce3258a86e592a0af8e8a5e241",
+      "server.log": "4e11522252f2cf508626a6e32c2dc99e4e4c6784e2d6d71577e2e339e538c031",
+      "results.jsonl": "6674aba8f2d897008941c5d4c49089dd0d258387b653e4a6c64d7135ef03741c",
+      "saved.jsonl": "079eb1e6a539d6a58d2cee1fc606b1d73923e5184a02a95d32ed8a3b1a3a38db",
+      "reopened.png": "648a97456a3351ca2bd0f3228e8b435d6080eecebb04fb3f6be187283f872c09",
+      "rejoined.png": "8732075515a49af6db26f02d454139f41d025400bf470af26c8ef095a58f5775",
+      "inventory.png": "1c4bfc48d0fd34a2efdc4ccdf721f8c6b41a95b55fcb04775fabff3cba1e6087"
+    }
+  },
+  "native": {
+    "versions": ["26.2", "26.3"], "jvms_per_version": 2, "repeat_matches": true,
+    "fixture": "crates/bcore-worldgen/tests/data/chest_edit_26_3.json",
+    "fixture_bytes": 120717,
+    "fixture_sha256": "1518571507b1a1660d236473838f04272a9fea85f817f08b469fbe85a4b7ef02",
+    "java_sha256": "aa8c91c8561c974cb4754e8dee9a54322cd1e5c3d7a22dcff876fdc64475b6cd",
+    "python_sha256": "730e4edfe96b463f3316aeb059fd5a26013ffcf4e610c8712c5b932be0dd698c",
+    "log_sha256": "5a60cc4c94c3e838dfd8a7fce4e3e80104f80453f4d570ef2b48c4f0aa9212f8",
+    "per_version": {
+      "placements": 1512, "connections": 528, "chest_states": 48,
+      "neighbor_updates": 15264, "state_changes": 992, "water_tick_requests": 7632,
+      "registry_ids": 53, "packet_bodies": 57, "removals": 20,
+      "released_stacks": 86, "block_rewards": 10, "retained_histories": 4,
+      "absolute_tolerance": 1e-12, "block_reward_lateral_speed_bound": 0.1
+    }
+  },
+  "tcp": {
+    "test": "crates/bcore-protocol/tests/block_actions/chest_edit.rs",
+    "protocols": [776, 777], "new_scenarios_per_version": 3,
+    "preserved_enchantments": ["protection", "unbreaking"],
+    "test_log_sha256": "d8c06e4b7dd023e44b72bcba4f24c9d3749a5cad2d7efca2cf612113bdd92f3f"
+  },
+  "recovery": {
+    "test": "crates/bcore-protocol/src/blocks/profile/tests/recovery/chest_edit.rs",
+    "order": ["Builder bread", "Viewer bread", "left bread", "right bread (-1 absent)", "ground bread", "ground chest"],
+    "paired": [1, 2, 3, 7, 0, 0], "broken": [1, 5, 0, -1, 7, 1], "rebuilt": [8, 5, 0, 0, 0, 0],
+    "previous_exit_cases": 76, "operations": ["mine", "replace"],
+    "write_exits_per_operation_per_version": 8, "replay_exits_per_operation_per_version": 5,
+    "abrupt_process_exits_per_suite": 128,
+    "test_log_sha256": "ad3ffc060d01536d8bef0e0a1767254c9100a83726c86aa9b85e1fa4c073e469",
+    "overload_test": "crates/bcore-protocol/src/blocks/drops/persistence/tests/rejection.rs",
+    "rejection_at_item_limit": 1024,
+    "overload_log_sha256": "961fcd8c5000eba1a9259e39377fbee23b327cdf0c214d00be89da802a5e880c"
+  },
+  "platform": "InstaBox bcore-tests, Linux x86_64, nightly-2026-08-21, release --locked -j 2, two test threads",
+  "build_log_sha256": "9cb582c913d0de8de93555bef811569d08f4560cd4fb673aca749e50600dd2ad",
+  "focused": {
+    "passed": 445, "failed": 0, "ignored": 0, "suites": 10,
+    "test_log_sha256": "4f1a7b25b15488500d40e64f7064dc5b4d112564bac90fe65f8b049b5ea05dfb"
+  },
+  "workspace": {
+    "passed": 1164, "failed": 0, "ignored": 4, "suites": 79,
+    "source_files": 614, "migration_scripts": 38, "byte_mismatches": 0,
+    "manifest_sha256": "12051d2bb1c1600e7bd3196c2996f7433abdf0c9b5201e5e23dfe0c0c5b26b3d",
+    "test_log_sha256": "f5ea88d259c9b510d9e8f171adfcd7e58d5ff6ef37a8282c00d5598a1cf46a21"
+  },
+  "limits": "GUI: 26.3 only; small offline fixture, software Vulkan after OpenGL initialization failed, no Realms or narrator. Native callbacks have controlled level inputs. Scheduled water ticks do not run yet. No redstone propagation, locks, named chests or cats. The two scatter sources restart from the world seed. Process exits on Linux do not establish power-loss safety."
+}

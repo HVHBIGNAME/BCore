@@ -4,6 +4,11 @@ The README and project site use versioned JSON evidence from this directory.
 Charts are rendered locally with `python scripts/render_readme.py`; `--check`
 verifies that the committed SVGs still match the data.
 
+- [java-client-26_3-chest-edit.json](java-client-26_3-chest-edit.json): the client
+  places, fills, mines and rebuilds a chest across a chunk border. Includes 13
+  saved-state checks, 1,512 placements and 15,264 neighbor updates per release,
+  tests at the 1,024-item limit and 128 abrupt exits in the recovery suite.
+  Release workspace: **1,164 passed / 0 failed / 4 ignored**.
 - [java-client-26_3-item-drops.json](java-client-26_3-item-drops.json): two throws
   merge into one stack of 13 bread, retain its UUID through restart and return to
   slot 0. Includes 990 motion steps and 56 packet bodies per release, partial

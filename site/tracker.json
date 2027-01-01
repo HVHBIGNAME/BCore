@@ -41,7 +41,8 @@
       "crates/bcore-protocol/data/player_data_26_3.json",
       "crates/bcore-protocol/data/item_drop_26_3.json",
       "crates/bcore-worldgen/tests/data/chest_loot_26_3.json",
-      "crates/bcore-worldgen/tests/data/double_chest_26_3.json"
+      "crates/bcore-worldgen/tests/data/double_chest_26_3.json",
+      "crates/bcore-worldgen/tests/data/chest_edit_26_3.json"
     ],
     "native_capture_protocol": "handshake/login/configuration/play 26.3 captured from verified vanilla server; 260 packet catalog; native TCP round-trip and 9 native chunks decoded; biome cells match staged 26.3 worldgen",
     "chunk_codec_progress": "26.3 level_chunk_with_light encoder/decoder: 16-bit block/7-bit biome direct palettes, BitSet light masks, extended biome remap (including dappled_forest); 9 native chunks decoded",
@@ -54,10 +55,10 @@
   "current_status": {
     "label": "default runtime is 26.3; legacy 26.2 is opt-in",
     "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, 26.3 BCC admission, 26.3 worldgen noise/density/material-rule/biome path and item/entity/biome remaps; legacy --protocol 26.2 opt-in",
-    "latest_code_slice": "Dropped items move, merge and survive restarts. The server saves them together with changed chunks and player inventories, including an empty list after the last pickup.",
-    "latest_tests": "Workspace: 1,148 passed, 0 failed, 4 ignored in 79 suites. Matched 990 motion steps and 56 packet bodies per release. The recovery suite now covers 76 abrupt process exits.",
-    "java_client": "In the official 26.3 client, two throws merged into one stack of 13 bread. The stack kept its UUID across a restart. Walking forward returned all 13 to slot 0. All 25 saved chunks stayed byte-identical.",
-    "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/java-client-26_3-item-drops.json",
+    "latest_code_slice": "Place and break normal and trapped chests with shared inventories across chunk borders. Breaking a half releases its contents and closes affected windows. The server cancels the edit if the drops would exceed the item limit.",
+    "latest_tests": "Workspace: 1,164 passed, 0 failed, 4 ignored in 79 suites. Matched 1,512 placements, 15,264 neighbor updates and 57 packet bodies per release. Recovery covers 128 abrupt process exits.",
+    "java_client": "In Java 26.3 survival, mining half of a double chest released 9 bread and one chest. The other half kept 4 eggs through a restart. The player rebuilt the pair and recovered the eggs. Both sessions reported 20 TPS at view distance 2.",
+    "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/java-client-26_3-chest-edit.json",
     "full_vanilla_parity": false,
     "android_server": "Read-only local snapshot only. Debug APK built for arm64-v8a and x86_64, launched and refreshed on an API 33 x86_64 emulator. ARM64 execution, release signing and hosting a game server remain open.",
     "admin_ui": "static GitHub Pages tracker only"
@@ -519,6 +520,10 @@
         },
         {
           "name": "Double and trapped chest windows, saved transfers across chunk boundaries and trapped chest source strength",
+          "status": "done"
+        },
+        {
+          "name": "Chest placement, pairing, waterlogging, mining and recovery of each half’s items",
           "status": "done"
         },
         {
