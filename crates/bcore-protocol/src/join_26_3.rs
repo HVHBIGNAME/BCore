@@ -143,7 +143,9 @@ pub fn run_login_and_join(
     stream.write_all(&encode_player_position(&position))?;
 
     let mut wrapped = Stream26_3::new(stream);
-    let handle = profile.register(uuid, &view);
+    let Some(handle) = server.admit(&name, || profile.register(uuid, &view)) else {
+        return Ok(());
+    };
     let result = (|| -> Result<(), PacketError> {
         crate::join::send_join_state(&mut wrapped, &view, server, &handle)?;
         crate::join::announce_join(server, &handle);

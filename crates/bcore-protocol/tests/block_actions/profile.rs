@@ -52,6 +52,34 @@ fn disconnected(server: &bcore_protocol::shared::ServerState) {
 }
 
 #[test]
+fn operator_ban_disconnects_rejects_login_and_allows_pardon_on_both_versions() {
+    for v in ProtocolVersion::ALL {
+        let fixture = Fixture::with_layout(v, |_, _| {});
+        let live = fixture.live();
+        let mut admin = Client::join_version(live.address, "Viewer", 2, true, v);
+        let builder = Client::join_version(live.address, "Builder", 1, true, v);
+        admin.command("ban buILDer repeated spam");
+        disconnected(&live.state);
+        admin.command("banlist");
+        wait(&mut admin, Wire::PlaySystemChat, |body| {
+            text_contains(body, "buILDer: repeated spam")
+        });
+        refused(
+            live.address,
+            v,
+            "You are banned from this server: repeated spam",
+        );
+        drop(builder);
+        admin.command("pardon BUILDER");
+        snapshot(&mut admin, "@s");
+        assert!(live.state.is_banned("Builder").is_none());
+        let builder = Client::join_version(live.address, "Builder", 3, true, v);
+        drop((admin, builder));
+        live.stop();
+    }
+}
+
+#[test]
 fn profile_is_exclusive_from_login_hello_and_released_after_failed_config() {
     for v in ProtocolVersion::ALL {
         let fixture = Fixture::with_layout(v, |_, _| {});

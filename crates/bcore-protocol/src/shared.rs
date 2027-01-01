@@ -636,17 +636,116 @@ impl ServerState {
             }
         }
     }
-    pub fn ban(&self, name: &str, reason: &str) {
-        if let Ok(mut b) = self.bans.lock() {
-            b.insert(name.to_string(), reason.to_string());
+    pub(crate) fn whisper(&self, sender: &str, target: &str, message: &str) -> String {
+        let players = self.players.read().expect("player registry lock");
+        let Some(recipient) = players
+            .values()
+            .find(|p| p.name == target && !p.is_kicked())
+        else {
+            return "Игрок вышел с сервера".into();
+        };
+        if !recipient
+            .outbox
+            .push(&crate::chat::encode_system_message(&format!(
+                "{sender} → Вы: {message}"
+            )))
+        {
+            return "Не удалось отправить сообщение".into();
         }
-        self.save_bans();
+        format!("Вы → {target}: {message}")
+    }
+
+    pub(crate) fn ban_page(&self, page: usize) -> String {
+        const SIZE: usize = 20;
+        let bans = self.bans.lock().expect("ban lock");
+        let pages = bans.len().div_ceil(SIZE).max(1);
+        if !(1..=pages).contains(&page) {
+            return format!("Укажите страницу от 1 до {pages}");
+        }
+        let mut text = format!("Блокировки: {} ({page}/{pages})", bans.len());
+        for (name, reason) in bans.iter().skip((page - 1) * SIZE).take(SIZE) {
+            text.push('\n');
+            text.extend(name.chars().take(16));
+            if !reason.is_empty() {
+                text.push_str(": ");
+                text.extend(reason.chars().take(256));
+            }
+        }
+        text
+    }
+
+    // A ban during configuration must either prevent registration or find
+    // the registered player. Always acquire bans before the player registry.
+    pub(crate) fn admit<T>(&self, name: &str, register: impl FnOnce() -> T) -> Option<T> {
+        let bans = self.bans.lock().expect("ban lock");
+        if bans.keys().any(|key| key.eq_ignore_ascii_case(name)) {
+            return None;
+        }
+        Some(register())
+    }
+
+    fn persist_bans(&self, bans: &BTreeMap<String, String>) -> io::Result<()> {
+        use std::io::Write;
+        let Some(root) = &self.state_directory else {
+            return Ok(());
+        };
+        let tmp = root.join(format!(".banned-players.{}.tmp", std::process::id()));
+        let mut file = std::fs::File::create_new(&tmp)?;
+        let result = (|| {
+            serde_json::to_writer_pretty(&mut file, bans)?;
+            file.write_all(b"\n")?;
+            file.sync_all()?;
+            drop(file);
+            std::fs::rename(&tmp, root.join("banned-players.json"))
+        })();
+        if result.is_err() {
+            let _ = std::fs::remove_file(tmp);
+        }
+        result
+    }
+
+    fn change_ban(&self, name: &str, reason: Option<&str>) -> io::Result<bool> {
+        let mut bans = self.bans.lock().expect("ban lock");
+        let mut next = bans.clone();
+        next.retain(|key, _| !key.eq_ignore_ascii_case(name));
+        if let Some(reason) = reason {
+            next.insert(name.to_owned(), reason.to_owned());
+        }
+        if next == *bans {
+            return Ok(false);
+        }
+        self.persist_bans(&next)?;
+        *bans = next;
+        if reason.is_some() {
+            for player in self
+                .players()
+                .into_iter()
+                .filter(|p| p.name.eq_ignore_ascii_case(name))
+            {
+                player.kick();
+            }
+        }
+        Ok(true)
+    }
+
+    pub(crate) fn ban_feedback(&self, name: &str, reason: Option<&str>) -> String {
+        match self.change_ban(name, reason) {
+            Ok(true) if reason.is_some() => format!("Игрок {name} заблокирован"),
+            Ok(true) => format!("Блокировка игрока {name} снята"),
+            Ok(false) if reason.is_some() => format!("Игрок {name} уже заблокирован"),
+            Ok(false) => format!("Игрок {name} не заблокирован"),
+            Err(error) => {
+                eprintln!("[bcore] cannot save bans: {error}");
+                "Не удалось сохранить список блокировок".into()
+            }
+        }
+    }
+
+    pub fn ban(&self, name: &str, reason: &str) {
+        self.ban_feedback(name, Some(reason));
     }
     pub fn pardon(&self, name: &str) {
-        if let Ok(mut b) = self.bans.lock() {
-            b.remove(name);
-        }
-        self.save_bans();
+        self.ban_feedback(name, None);
     }
     pub fn bans(&self) -> BTreeMap<String, String> {
         self.bans.lock().map(|b| b.clone()).unwrap_or_default()
@@ -661,8 +760,8 @@ impl ServerState {
     }
     pub fn save_bans(&self) {
         if let Ok(b) = self.bans.lock() {
-            if let Ok(s) = serde_json::to_string_pretty(&*b) {
-                self.write_state_file("banned-players.json", &s);
+            if let Err(error) = self.persist_bans(&b) {
+                eprintln!("[bcore] cannot save bans: {error}");
             }
         }
     }
@@ -681,6 +780,32 @@ mod tests {
         assert_ne!(first.session_id(), second.session_id());
         assert_eq!(first.session_id()[6] >> 4, 4);
         assert_eq!(first.session_id()[8] >> 6, 2);
+    }
+
+    #[test]
+    fn bans_survive_reopen_and_failed_writes_do_not_change_admission() {
+        let root = std::env::temp_dir().join(format!("bcore-bans-{:x?}", new_uuid()));
+        std::fs::create_dir(&root).unwrap();
+        let mut server = ServerState::default();
+        server.state_directory = Some(root.clone());
+        let player = server.join("Player", [3; 16]);
+        server.ban("PLAYER", "first");
+        assert!(player.is_kicked());
+        assert_eq!(server.admit("Player", || true), None);
+        server.ban("player", "second");
+        let mut reopened = ServerState::default();
+        reopened.state_directory = Some(root.clone());
+        reopened.load_bans().unwrap();
+        assert_eq!(reopened.bans().len(), 1);
+        assert_eq!(reopened.is_banned("PLAYER").as_deref(), Some("second"));
+        reopened.state_directory = Some(root.join("missing"));
+        assert!(reopened.change_ban("Player", None).is_err());
+        assert_eq!(server.bans(), reopened.bans());
+        reopened.state_directory = Some(root.clone());
+        reopened.pardon("Player");
+        server.load_bans().unwrap();
+        assert_eq!(server.admit("Player", || true), Some(true));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

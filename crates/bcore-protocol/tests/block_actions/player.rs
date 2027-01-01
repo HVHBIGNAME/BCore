@@ -46,6 +46,35 @@ fn text_contains(body: &[u8], text: &str) -> bool {
     body.windows(text.len()).any(|w| w == text.as_bytes())
 }
 
+#[test]
+fn private_messages_reach_only_sender_and_target_on_both_versions() {
+    for v in ProtocolVersion::ALL {
+        let fixture = Fixture::with_layout(v, |_, _| {});
+        let live = fixture.live();
+        let mut a = Client::join_version(live.address, "Builder", 1, true, v);
+        let mut b = Client::join_version(live.address, "Viewer", 2, true, v);
+        let mut other = Client::join_version(live.address, "Far", 3, true, v);
+        live.state.remove_op("Builder");
+        for alias in ["msg", "tell", "w"] {
+            let message = format!("закрытый текст {alias}");
+            a.command(&format!("{alias} viewer {message}"));
+            wait(&mut a, Wire::PlaySystemChat, |body| {
+                text_contains(body, &format!("Вы → Viewer: {message}"))
+            });
+            wait(&mut b, Wire::PlaySystemChat, |body| {
+                text_contains(body, &format!("Builder → Вы: {message}"))
+            });
+        }
+        snapshot(&mut other, "@s");
+        assert!(!other
+            .seen
+            .iter()
+            .any(|p| text_contains(&p.body, "закрытый текст")));
+        drop((a, b, other));
+        live.stop();
+    }
+}
+
 /// A read of the target queued after previous requests is also a tick barrier.
 fn snapshot(client: &mut Client, target: &str) -> Value {
     let start = client.seen.len();

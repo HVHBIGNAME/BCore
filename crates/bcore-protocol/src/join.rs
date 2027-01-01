@@ -169,6 +169,15 @@ pub(crate) fn reserve_profile<'a>(
     server: &'a SharedServer,
     name: &'a str,
 ) -> Result<Option<Login<'a>>, PacketError> {
+    if let Some(reason) = server.is_banned(name) {
+        let mut message = "You are banned from this server".to_owned();
+        if !reason.is_empty() {
+            message.push_str(": ");
+            message.extend(reason.chars().take(256));
+        }
+        stream.write_all(&crate::login::encode_login_disconnect(&message))?;
+        return Ok(None);
+    }
     match Login::reserve(server, name) {
         Ok(login) => Ok(Some(login)),
         Err(error) => {
@@ -228,7 +237,9 @@ pub fn run_login_and_join(
 
     // Register only once the player is really in the world, so a failed join
     // never leaves a ghost in `/list`.
-    let handle = profile.register(uuid, &view);
+    let Some(handle) = server.admit(&name, || profile.register(uuid, &view)) else {
+        return Ok(());
+    };
     let result = send_join_state(stream, &view, server, &handle).and_then(|_| {
         announce_join(server, &handle);
         let requests = server.world().payload_stream();
@@ -640,7 +651,12 @@ fn handle_chat_input<S: GameStream>(
             Ok(())
         }
         ChatInput::Command(command) => {
-            println!("[BCore] {} ran /{command}", handle.name);
+            // Arguments can contain private messages.
+            println!(
+                "[BCore] {} ran /{}",
+                handle.name,
+                command.split_whitespace().next().unwrap_or("")
+            );
             run_command(stream, server, handle, &command, actions)
         }
     }
@@ -722,6 +738,22 @@ fn apply_effect(
         ),
         Effect::SetDayTime(ticks) => {
             server.set_day_time(*ticks);
+            Ok(())
+        }
+        Effect::BanList(page) => {
+            handle
+                .outbox
+                .push(&encode_system_message(&server.ban_page(*page)));
+            Ok(())
+        }
+        Effect::Whisper { target, message } => {
+            let reply = server.whisper(&handle.name, target, message);
+            handle.outbox.push(&encode_system_message(&reply));
+            Ok(())
+        }
+        Effect::SetBan { name, reason } => {
+            let reply = server.ban_feedback(name, reason.as_deref());
+            handle.outbox.push(&encode_system_message(&reply));
             Ok(())
         }
         Effect::Kick(name) => {

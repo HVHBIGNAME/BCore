@@ -65,6 +65,15 @@ pub enum Effect {
     },
     /// Disconnect the named player.
     Kick(String),
+    BanList(usize),
+    Whisper {
+        target: String,
+        message: String,
+    },
+    SetBan {
+        name: String,
+        reason: Option<String>,
+    },
     /// Promote (`op = true`) or demote (`op = false`) a player to/from operator.
     SetOp {
         name: String,
@@ -155,7 +164,7 @@ pub const HELP_LINES: &[&str] = &[
     "/kick <игрок> — исключить игрока",
     "/ban <игрок> [причина] — заблокировать игрока",
     "/unban <игрок> — снять блокировку",
-    "/banlist — список блокировок",
+    "/banlist [страница] — список блокировок",
     "/msg <игрок> <сообщение> — личное сообщение",
     "/plugins — список плагинов",
     "/version — версия сервера",
@@ -189,9 +198,19 @@ pub fn execute(command: &str, ctx: &CommandContext<'_>) -> CommandOutcome {
         "seed" => seed(ctx),
         "time" => time(rest),
         "kick" => require_op(ctx).unwrap_or_else(|| kick(rest, ctx)),
-        "ban" => require_op(ctx).unwrap_or_else(|| simple_target(rest, ctx, "ban")),
-        "unban" | "pardon" => require_op(ctx).unwrap_or_else(|| simple_target(rest, ctx, "unban")),
-        "banlist" => CommandOutcome::info("Список блокировок доступен в консоли сервера"),
+        "ban" | "unban" | "pardon" => {
+            require_op(ctx).unwrap_or_else(|| ban_command(rest, name == "ban"))
+        }
+        "banlist" => require_op(ctx).unwrap_or_else(|| {
+            let page = match rest {
+                "" | "players" => Some(1),
+                _ => rest.parse::<usize>().ok().filter(|&p| p > 0),
+            };
+            match page {
+                Some(n) => CommandOutcome::default().with_effect(Effect::BanList(n)),
+                None => CommandOutcome::error("Использование: /banlist [страница]"),
+            }
+        }),
         "msg" | "tell" | "w" => private_message(rest, ctx),
         "plugins" | "pl" => CommandOutcome::info("Плагины: BCore (нативный)"),
         "version" | "about" => CommandOutcome::info(&format!(
@@ -323,29 +342,45 @@ fn kick(argument: &str, ctx: &CommandContext<'_>) -> CommandOutcome {
     }
 }
 
-fn simple_target(argument: &str, _ctx: &CommandContext<'_>, action: &str) -> CommandOutcome {
-    let target = argument.split_whitespace().next().unwrap_or("");
-    if target.is_empty() {
-        return CommandOutcome::error("Использование: укажите игрока");
+fn ban_command(argument: &str, ban: bool) -> CommandOutcome {
+    let (name, reason) = argument
+        .split_once(char::is_whitespace)
+        .unwrap_or((argument, ""));
+    let reason = reason.trim();
+    if name.is_empty()
+        || name.len() > 16
+        || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+        || (!ban && !reason.is_empty())
+        || reason.chars().any(char::is_control)
+        || reason.chars().count() > 256
+    {
+        return CommandOutcome::error("Использование: /ban <игрок> [причина] или /pardon <игрок>");
     }
-    if action == "ban" {
-        return CommandOutcome::info(&format!("Игрок {target} заблокирован"));
-    }
-    CommandOutcome::info(&format!("Блокировка игрока {target} снята"))
+    CommandOutcome::default().with_effect(Effect::SetBan {
+        name: name.into(),
+        reason: ban.then(|| reason.to_owned()),
+    })
 }
 
 fn private_message(argument: &str, ctx: &CommandContext<'_>) -> CommandOutcome {
     let mut p = argument.splitn(2, ' ');
     let target = p.next().unwrap_or("");
-    let message = p.next().unwrap_or("");
+    let message = p.next().unwrap_or("").trim();
     if target.is_empty() || message.is_empty() {
         return CommandOutcome::error("Использование: /msg <игрок> <сообщение>");
     }
-    if ctx.online.iter().any(|n| n.eq_ignore_ascii_case(target)) {
-        CommandOutcome::to_sender(Component::text(format!("Вы → {target}: {message}")))
-    } else {
-        CommandOutcome::error("Игрок не найден")
+    let mut matching = ctx.online.iter().filter(|n| n.eq_ignore_ascii_case(target));
+    let Some(first) = matching.next() else {
+        return CommandOutcome::error("Игрок не найден");
+    };
+    let exact = ctx.online.iter().find(|n| n.as_str() == target);
+    if exact.is_none() && matching.next().is_some() {
+        return CommandOutcome::error("Уточните регистр имени игрока");
     }
+    CommandOutcome::default().with_effect(Effect::Whisper {
+        target: exact.unwrap_or(first).clone(),
+        message: message.into(),
+    })
 }
 
 fn weather(argument: &str) -> CommandOutcome {
@@ -831,6 +866,33 @@ mod tests {
         ] {
             let outcome = execute(command, &ctx(&online));
             assert!(outcome.effects.is_empty(), "{command} must not change time");
+        }
+    }
+
+    #[test]
+    fn bans_require_an_operator_and_one_valid_offline_name() {
+        let names = online();
+        let mut context = ctx(&names);
+        assert_eq!(
+            execute("ban Offline_1 repeated spam", &context).effects,
+            vec![Effect::SetBan {
+                name: "Offline_1".into(),
+                reason: Some("repeated spam".into())
+            }]
+        );
+        for bad in [
+            "ban",
+            "ban @a",
+            "ban ../name",
+            "ban abcdefghijklmnopq",
+            "pardon a b",
+            "unban",
+        ] {
+            assert!(execute(bad, &context).effects.is_empty());
+        }
+        context.is_op = false;
+        for denied in ["ban Alpha", "pardon Alpha", "unban Alpha", "banlist"] {
+            assert!(execute(denied, &context).effects.is_empty());
         }
     }
 

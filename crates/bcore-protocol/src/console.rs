@@ -70,6 +70,13 @@ fn execute_line(server: &SharedServer, line: &str) {
                 }
                 println!("[BCore] Сложность: {:?}", server.difficulty());
             }
+            Effect::BanList(page) => println!("[BCore] {}", server.ban_page(*page)),
+            Effect::Whisper { target, message } => {
+                println!("[BCore] {}", server.whisper("Server", target, message))
+            }
+            Effect::SetBan { name, reason } => {
+                println!("[BCore] {}", server.ban_feedback(name, reason.as_deref()))
+            }
             Effect::Kick(name) => {
                 if let Some(player) = server.find_by_name(name) {
                     player.kick();
