@@ -5,6 +5,12 @@ Default runtime is now Minecraft **26.3 / protocol 777 / data 5023**; legacy
 **alpha**, not a complete vanilla-compatible server.
 
 ## Changes
+- Chunk requests now follow the [10-stage 26.3 graph](feature-scheduling.md).
+  TERRAIN runs noise, surface construction and carving in one stage. The 26.2
+  graph retains 12 stages. Both releases reject unsupported stages and mixed
+  BCC batches before admission. The [comparison](metrics/chunk-graph-26_3.json)
+  covers generation and loading dependencies, all 256 ticket levels per release
+  and the same nine captured 26.3 chunks through direct and worker requests.
 - Place normal and trapped chests with either hand, including across chunk
   boundaries. Sneak against a compatible single chest's side to join it.
   Breaking one half closes affected windows and releases only that half's
@@ -87,9 +93,9 @@ existing world. The executable contains its worldgen data; no JAR is needed to r
 
 The 26.3 default path now has authenticated protocol 777 join/config/play,
 chunk streaming, BCC persistence, 26.3 noise/density schema and router parity,
-42 parsed material-rule assets, 26.3 biome parameters and a staged 26.3
-worldgen graph. Native biome references (20 quart samples and all 13,824 quart
-cells in the 9 captured chunks) match the Rust staged worldgen exactly, and the
+42 parsed material-rule assets, 26.3 biome parameters and a 26.3 worldgen graph.
+Native biome references (20 quart samples and all 13,824 quart
+cells in the 9 captured chunks) match the Rust generator exactly, and the
 9 captured 26.3 chunks reach 0/884,736 full block-state mismatches when the
 captured native FEATURES source order is replayed. Item-stack component patch
 translation and entity metadata remapping are now validated against fresh

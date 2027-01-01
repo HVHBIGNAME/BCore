@@ -13,6 +13,7 @@ python -B scripts/run_generation_check.py core-26_3 -- python -B scripts/migrati
 python -B scripts/run_generation_check.py core-26_2 -- python -B scripts/migration-26.3/core.py --preparation target/prepare-26_3/results.json --version 26.2 --output target/core-26_2
 python -B scripts/run_generation_check.py project-26_3 -- python -B scripts/migration-26.3/project.py --preparation target/prepare-26_3/results.json --core target/core-26_3 --output target/project-26_3
 python -B scripts/run_generation_check.py audit-26_3 -- python -B scripts/migration-26.3/audit.py --preparation target/prepare-26_3/results.json --before target/core-26_2 --after target/core-26_3 --projection target/project-26_3 --output target/audit-26_3.json
+python -B scripts/run_generation_check.py chunk-graph-26_3 -- python -B scripts/migration-26.3/run_chunk_graph_reference.py --preparation target/prepare-26_3/results.json --output target/chunk_graph_26_3.json
 python -B scripts/run_generation_check.py gameplay-26_3 -- python -B scripts/migration-26.3/run_gameplay_reference.py --preparation target/prepare-26_3/results.json --output target/gameplay-26_3
 python -B scripts/run_generation_check.py survival-26_3 -- python -B scripts/migration-26.3/run_survival_reference.py --preparation target/prepare-26_3/results.json --output target/survival_26_3.json
 python -B scripts/run_generation_check.py environment-26_3 -- python -B scripts/migration-26.3/run_environment_reference.py --preparation target/prepare-26_3/results.json --output target/environment_26_3.json
@@ -206,6 +207,27 @@ use a fresh flat fixture, an empty survival inventory and the server console:
 4. Open the single chest and check the eggs. Close it, aim at `0 28`, place
    the collected chest, then use `0 24` and open the double chest. Take the
    eggs. Both halves should be empty, with 9 bread and 4 eggs in the hotbar.
+
+## Chunk graphs
+
+`run_chunk_graph_reference.py` runs `ChunkGraphReference` twice against each
+verified release. Compare its output with `crates/bcore-worldgen/tests/data/chunk_graph_26_3.json`.
+Each `tickets.ranges` row starts an inclusive interval: first level, highest
+generation status, full status, loaded, block ticking, entity ticking. The last
+interval ends at 255. The probe also reads the reverse maps for both status
+types. The Rust tests expand the intervals, check both pyramids and reject
+stages absent from the selected version.
+
+```sh
+cargo test --release --locked -p bcore-worldgen --lib generation::graph::
+cargo test --release --locked -p bcore-worldgen --lib generation::request::
+cargo test --release --locked -p bcore-protocol --test native_requests --test chunk_26_3_native -- --test-threads=2 --show-output
+```
+
+The final command replays `feature_sources_26_3.json` in its recorded order in
+two fresh worlds. Expect `26.3 FULL state mismatches: 0/884736` once for
+`worker=false` and once for `worker=true`. Both use the same nine columns,
+seed `846692123413862008` and `generate-structures=false`.
 
 ## Build retention
 

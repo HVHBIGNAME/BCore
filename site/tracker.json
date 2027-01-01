@@ -42,21 +42,23 @@
       "crates/bcore-protocol/data/item_drop_26_3.json",
       "crates/bcore-worldgen/tests/data/chest_loot_26_3.json",
       "crates/bcore-worldgen/tests/data/double_chest_26_3.json",
-      "crates/bcore-worldgen/tests/data/chest_edit_26_3.json"
+      "crates/bcore-worldgen/tests/data/chest_edit_26_3.json",
+      "crates/bcore-worldgen/tests/data/chunk_graph_26_3.json"
     ],
     "native_capture_protocol": "handshake/login/configuration/play 26.3 captured from verified vanilla server; 260 packet catalog; native TCP round-trip and 9 native chunks decoded; biome cells match staged 26.3 worldgen",
     "chunk_codec_progress": "26.3 level_chunk_with_light encoder/decoder: 16-bit block/7-bit biome direct palettes, BitSet light masks, extended biome remap (including dappled_forest); 9 native chunks decoded",
     "runtime_path": "default protocol 777 (world-26.3) with 26.3 BCC admission, shared presence/chat/commands, Stream26_3 translation, 26.3 noise/density schema, material-rule surface rules and 26.3 biome parameters; legacy --protocol 26.2 opt-in",
     "audit_data": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/migration-26_3-audit-2026-12-23.json",
     "capture_data": "https://github.com/HVHBIGNAME/BCore/blob/main/crates/bcore-protocol/data/protocol_26_3.json",
+    "chunk_graph_data": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/chunk-graph-26_3.json",
     "report": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/migration-26.3-2026-11-09.md",
-    "scope": "Official registries, 260 packet IDs, configuration, play and chunk codecs checked. The recorded FEATURES history matches 884,736 states across nine chunks. Item and entity remapping covers 38 component and seven metadata samples plus 125 shared particle types. Version-exclusive components, complete survival and wider terrain parity remain open."
+    "scope": "Both direct and worker requests matched all 884,736 states in the same nine chunks with 25 recorded FEATURES sources and structures disabled. Version-exclusive components, wider terrain comparisons, ticket expiry, live ticking and complete survival remain open."
   },
   "current_status": {
-    "label": "default runtime is 26.3; legacy 26.2 is opt-in",
+    "label": "26.3 uses 10 generation stages, including TERRAIN for noise, surface and carving. The optional 26.2 path keeps 12 stages.",
     "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, 26.3 BCC admission, 26.3 worldgen noise/density/material-rule/biome path and item/entity/biome remaps; legacy --protocol 26.2 opt-in",
     "latest_code_slice": "Place and break normal and trapped chests with shared inventories across chunk borders. Breaking a half releases its contents and closes affected windows. The server cancels the edit if the drops would exceed the item limit.",
-    "latest_tests": "Workspace: 1,164 passed, 0 failed, 4 ignored in 79 suites. Matched 1,512 placements, 15,264 neighbor updates and 57 packet bodies per release. Recovery covers 128 abrupt process exits.",
+    "latest_tests": "Workspace: 1,173 passed, 0 failed, 4 ignored in 79 suites. Matched 44 generation and loading steps, 266 layer radii, 28 neighbor samples and 512 ticket levels across both Java releases.",
     "java_client": "In Java 26.3 survival, mining half of a double chest released 9 bread and one chest. The other half kept 4 eggs through a restart. The player rebuilt the pair and recovered the eggs. Both sessions reported 20 TPS at view distance 2.",
     "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/java-client-26_3-chest-edit.json",
     "full_vanilla_parity": false,
@@ -365,7 +367,7 @@
           "status": "partial"
         },
         {
-          "name": "Native chunk dependency metadata (12 statuses; two pyramids)",
+          "name": "Generation and loading graphs, stage requests and ticket levels (26.3: 10 stages, 26.2: 12)",
           "status": "done"
         },
         {

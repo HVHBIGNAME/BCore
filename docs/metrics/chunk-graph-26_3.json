@@ -1,0 +1,62 @@
+{
+  "minecraft": "26.3",
+  "protocol": 777,
+  "data_version": 5023,
+  "revision": "83d0871d6013e1ba0a8cf1a481d59191c55d80c9",
+  "tree": "11e2ada7368738c4177037c12e99d5842a186b8c",
+  "native": {
+    "fixture": "crates/bcore-worldgen/tests/data/chunk_graph_26_3.json",
+    "fixture_bytes": 37254,
+    "fixture_sha256": "99fe683d68085becfb753136dd6d31e17a6e6954e71e38c271ab45be80ed57f3",
+    "java_sha256": "246e8afb90081a6f9fd6b9baa62714473c860e876dda41a48aefe7078fc41bad",
+    "python_sha256": "8289e4d3a5898c60b1ec66e6f4fea9b47120fba4ead05aa0e978e724be4abddd",
+    "log_sha256": "504a29f5affd8326f628fbe382199df1b5d40a314966f79462b988439a07f160",
+    "jvms_per_version": 2, "repeat_matches": true,
+    "26.2": {
+      "protocol": 776, "statuses": 12, "generation_steps": 12, "loading_steps": 12,
+      "task_layer_queries": 156, "neighbor_samples": 14, "ticket_levels": 256,
+      "level_35": "minecraft:carvers"
+    },
+    "26.3": {
+      "protocol": 777, "statuses": 10, "generation_steps": 10, "loading_steps": 10,
+      "task_layer_queries": 110, "neighbor_samples": 14, "ticket_levels": 256,
+      "level_35": "minecraft:terrain"
+    }
+  },
+  "layers_26_3": {
+    "order": ["empty", "structure_starts", "structure_references", "biomes", "terrain", "features", "initialize_light", "light", "spawn", "full"],
+    "terrain_required_counts": [361, 361, 9, 9, 1],
+    "features_required_counts": [441, 441, 25, 25, 9, 1],
+    "full_required_counts": [529, 529, 49, 49, 25, 9, 9, 1, 1, 1],
+    "load_full_required_counts": [9, 9, 9, 9, 9, 9, 9, 1, 1, 1]
+  },
+  "replay_26_3": {
+    "seed": "846692123413862008", "generate_structures": false, "spawn": [-8, 128, 8],
+    "trace": "crates/bcore-protocol/data/feature_sources_26_3.json",
+    "trace_sha256": "96aea217605e92c3660acb2a9edcad5e37169844e0db6229c0cf97882552b9b4",
+    "play_capture_sha256": "18d1301c4d651dcba26b27402d985ccb681c8177a006b05d5c737829f20af577",
+    "test": "crates/bcore-protocol/tests/chunk_26_3_native.rs",
+    "ordered_feature_sources": 25,
+    "chunks": [[-1, 0], [-1, 1], [-2, 0], [-1, -1], [0, 0], [0, 1], [-2, -1], [0, -1], [-2, 1]],
+    "block_states_per_path": 884736,
+    "direct_mismatches": 0, "worker_mismatches": 0,
+    "passed": 7, "failed": 0, "ignored": 0,
+    "test_log_sha256": "8ed3b8d66b8b9b573c8501c61d26ac147507febb9acefec86b163d5e326b6b62"
+  },
+  "platform": "InstaBox bcore-tests, Linux x86_64, nightly-2026-08-21, release --locked -j 2, two test threads",
+  "server_sha256": "c55716fa1f00bbc665bc3d0b4ccbc6cee4cb807bcd9aaf01bd2c76b68a5ba1e6",
+  "before_worker_replay_test": {
+    "manifest_sha256": "153713a63d4852271543ebb124f85e32c6ad2904112d13bbf720c3e98c95990d",
+    "build_log_sha256": "577f71a666532590e8cfd18b65cd086d6cafec0e65f5c5ea350ad8eda518d221",
+    "lib_passed": 52, "integration_passed": 57, "failed": 0, "ignored": 0,
+    "lib_log_sha256": "ef5fd13dbe0c0d88e8f2190c25391cf9669c7a1e2051773a84704e5c5b7655ee",
+    "integration_log_sha256": "0fbdcf0af575acda9dca59f5f8660395a94777d1e44300ae8120bca77608e691"
+  },
+  "workspace": {
+    "passed": 1173, "failed": 0, "ignored": 4, "suites": 79,
+    "source_files": 616, "migration_scripts": 40, "byte_mismatches": 0,
+    "manifest_sha256": "8606638158e3edd16cef9f51ac487e96adeceb8e4c2b20c077c71f85a8545fa7",
+    "test_log_sha256": "2d374b3d66992252b985eb1c9af03ad156b349bd08456093acfd01801ca56cb0"
+  },
+  "limits": "Both paths replay the same history. FULL has partial implementation coverage. Saved BCC columns have no recorded generation attempts. Ticket levels alone do not establish live ticking, expiry or unloading. No new GUI or throughput measurement."
+}

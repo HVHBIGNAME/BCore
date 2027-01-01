@@ -4,6 +4,10 @@ The README and project site use versioned JSON evidence from this directory.
 Charts are rendered locally with `python scripts/render_readme.py`; `--check`
 verifies that the committed SVGs still match the data.
 
+- [chunk-graph-26_3.json](chunk-graph-26_3.json): the 10-stage 26.3 and 12-stage
+  26.2 graphs, 44 generation/loading steps and 512 ticket levels. Direct and
+  worker requests each matched all 884,736 states in the same nine 26.3 chunks
+  with the recorded FEATURES order. **1,173 passed / 0 failed / 4 ignored**.
 - [java-client-26_3-chest-edit.json](java-client-26_3-chest-edit.json): the client
   places, fills, mines and rebuilds a chest across a chunk border. Includes 13
   saved-state checks, 1,512 placements and 15,264 neighbor updates per release,

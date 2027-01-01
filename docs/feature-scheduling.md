@@ -1,10 +1,71 @@
-# Native feature scheduling: Java 26.1
+# Chunk generation and feature scheduling
+
+## Java 26.3 and 26.2
+
+The [two-release capture](../crates/bcore-worldgen/tests/data/chunk_graph_26_3.json)
+contains the generation and loading pyramids, status indices, parents, heightmap
+sets and ticket levels from **two independent JVMs per release**. Rust checks
+all 44 steps, 266 task-layer radius queries, 28 neighbour samples and 512
+ticket levels. [Reproduction](../scripts/migration-26.3/README.md#chunk-graphs)
+· [Measurements](metrics/chunk-graph-26_3.json).
+
+| Index | 26.3 (777) | 26.2 (776) |
+|---:|---|---|
+| 0–3 | EMPTY, STRUCTURE_STARTS, STRUCTURE_REFERENCES, BIOMES | same |
+| 4 | TERRAIN | NOISE |
+| 5 | FEATURES | SURFACE |
+| 6 | INITIALIZE_LIGHT | CARVERS |
+| 7 | LIGHT | FEATURES |
+| 8 | SPAWN | INITIALIZE_LIGHT |
+| 9 | FULL | LIGHT |
+| 10–11 | — | SPAWN, FULL |
+
+In 26.3 a single TERRAIN request fills noise, builds the surface and carves
+the target, in that order. Its direct read window requires BIOMES at distances
+0–1 and STRUCTURE_STARTS at 2–8. Earlier layers extend to distance 9. Only the
+target accepts block writes. FEATURES reads TERRAIN at 0–1 and STRUCTURE_STARTS
+at 2–8, can write within distance 1 and has accumulated radius 10. The change
+from CARVERS to TERRAIN also applies to every later dependency on carved data.
+Fresh FULL requires 529 chunks at EMPTY and STARTS, 49 at REFERENCES and BIOMES,
+25 at TERRAIN, 9 at FEATURES and INITIALIZE_LIGHT, then the centre at LIGHT,
+SPAWN and FULL. The loading pyramid for FULL reaches distance 1.
+
+`WorldgenVersion::statuses()` supplies the order for progress entries, worker
+futures and coverage. Use `index_in`, `parent_in` and `ChunkPyramid::step_for`
+when the version is known. The unversioned helpers keep 26.2 indices for shared
+names. Unsupported requests fail before binding a thread, creating a ticket
+or loading saved columns. An existing request for the same stage shares its
+future. After FULL, a retained Proto result keeps its identity; new requests
+for earlier stages see an ImposterProto backed by Level storage.
+
+| Ticket level | Highest generation status | Eligibility |
+|---:|---|---|
+| 0–31 | FULL | entity and block ticks |
+| 32 | FULL | block ticks |
+| 33 | FULL | accessible |
+| 34 | INITIALIZE_LIGHT | inaccessible |
+| 35 | TERRAIN (26.3), CARVERS (26.2) | inaccessible |
+| 36 | BIOMES | inaccessible |
+| 37–44 | STRUCTURE_STARTS | inaccessible |
+| 45–255 | — | unloaded |
+
+The ticket for a status uses 33 plus its layer radius in a fresh FULL request.
+Several statuses can therefore share a level. These limits describe eligibility;
+registration, neighbour readiness, ticket expiry and unloading still need work.
+
+The [recorded 26.3 order](../crates/bcore-protocol/data/feature_sources_26_3.json)
+has 25 FEATURES sources. Both synchronous generation and worker requests
+reproduced all 884,736 block states in the same nine captured columns. This
+covers one seed with structures disabled. Other request histories, including
+reloads and overlapping structures, need their own comparisons.
+
+## Historical Java 26.1 capture
 
 The pinned JAR's dependency graph is captured in
 [`feature_dependencies_26_1.json`](../crates/bcore-worldgen/data/feature_dependencies_26_1.json).
-`GenerationWorld` now uses this graph to retain shared, status-aware chunks across
-requests. **A write radius does not specify global source order; matching native
-multi-task histories still requires source-execution traces.**
+The following tables describe the historical 12-stage graph. The separate
+26.2 capture also matches these tables. Matching multi-task histories requires
+source-execution traces in addition to the write radii.
 
 ## Oracle and scope
 
@@ -287,7 +348,7 @@ API is implemented; complete live settings/spawn coverage still requires validat
 density adaptation and noise ore-vein filling are implemented; missing structure
 families and unsupported callbacks still appear in coverage.
 
-WG maps freeze after CARVERS. Retained FULL conversion retires them from Level and
+WG maps freeze after TERRAIN on 26.3 and CARVERS on 26.2. Retained FULL conversion retires them from Level and
 ImposterProto views while old Proto outcomes preserve their metadata. Level-save
 materialization and ticking readiness are explicit, separate boundaries. The earlier
 26.1 matched-history checkpoint still records its 36 BE-field and 70 WG-presence
@@ -300,9 +361,11 @@ preparation succeeded. Query `coverage.is_complete()` and the missing-work lists
 The server reports partial coverage once per world and exposes details through
 `try_generate`; diagnostic output retains those details on every requested chunk.
 
-The store saves column snapshots, not the live holder graph. Current 26.2 BCC data
-is admitted into canonical Level storage with Partial progress, zero attempts and
-shared stored lighting before fresh neighbour generation. See the
+The store saves column snapshots. BCC admission checks the version of the entire
+batch before changing the region. On both versions, `GenerationCoverage.pyramid`
+distinguishes loading a saved target from fresh generation. Imported Level data
+retains Partial progress, zero generation attempts and shared stored lighting
+before fresh neighbour generation. See the
 [saved-admission checkpoint](saved-chunk-admission-2026-10-25.md). Persisted generation
 claims, cross-restart ownership of unreturned effects and bounded holder eviction
 still need integration. Loading-pyramid metadata alone is not runtime evidence.
@@ -348,7 +411,7 @@ histories differ, preserve/report that distinction rather than asserting a
 canonical order from a fixed-plan fixture. The live hookup needs these captures
 and remaining feature implementations before it can establish native parity.
 
-## Provenance and reproduction
+## Java 26.1 provenance and reproduction
 
 - JAR: `target/vanilla-775/versions/26.1/server-26.1.jar`
 - JAR SHA-256: `a7fed6f7d88379349e35ae0c6e9881d4484605132f6f620376a3868eea6cce52`
