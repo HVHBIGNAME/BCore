@@ -94,6 +94,13 @@ pub enum ChunkStoreVersion {
 }
 
 impl ChunkStoreVersion {
+    pub const fn worldgen(self) -> bcore_worldgen::WorldgenVersion {
+        match self {
+            Self::V26_2 => bcore_worldgen::WorldgenVersion::V26_2,
+            Self::V26_3 => bcore_worldgen::WorldgenVersion::V26_3,
+        }
+    }
+
     pub const fn minecraft(self) -> &'static str {
         match self {
             Self::V26_2 => MC_VERSION,
@@ -849,6 +856,9 @@ pub fn encode_chunk_version(
         }
     }
     for (&(lx, y, lz), data) in column.feature_block_entities() {
+        if !data.items_valid_for(version.worldgen()) {
+            return Err(ChunkStoreError::InvalidBlockEntity);
+        }
         let wx = x.checked_mul(16).and_then(|v| v.checked_add(lx as i32));
         let wz = z.checked_mul(16).and_then(|v| v.checked_add(lz as i32));
         assert!(
@@ -880,6 +890,9 @@ pub fn encode_chunk_version(
     }
 
     for (&(lx, y, lz), data) in column.pending_block_entities() {
+        if !data.items_valid_for(version.worldgen()) {
+            return Err(ChunkStoreError::InvalidBlockEntity);
+        }
         let wx = x.checked_mul(16).and_then(|v| v.checked_add(lx as i32));
         let wz = z.checked_mul(16).and_then(|v| v.checked_add(lz as i32));
         assert!(
@@ -1263,15 +1276,18 @@ pub fn decode_chunk_at_version(
                 if length > MAX_BLOCK_ENTITY_BYTES {
                     return Err(ChunkStoreError::InvalidBlockEntity);
                 }
-                let data = serde_json::from_slice(cur.take(length)?)
-                    .map_err(|_| ChunkStoreError::InvalidBlockEntity)?;
-                if !column.set_pending_block_entity(
-                    bcore_core::ChunkPos::new(x, z),
-                    lx,
-                    y,
-                    lz,
-                    data,
-                ) {
+                let data: bcore_worldgen::block_entity::PendingBlockEntity =
+                    serde_json::from_slice(cur.take(length)?)
+                        .map_err(|_| ChunkStoreError::InvalidBlockEntity)?;
+                if !data.items_valid_for(version.worldgen())
+                    || !column.set_pending_block_entity(
+                        bcore_core::ChunkPos::new(x, z),
+                        lx,
+                        y,
+                        lz,
+                        data,
+                    )
+                {
                     return Err(ChunkStoreError::InvalidBlockEntity);
                 }
                 continue;
@@ -1293,13 +1309,15 @@ pub fn decode_chunk_at_version(
                             })?;
                     data.valid_states = [start, end];
                 }
-                if !column.set_feature_block_entity(
-                    bcore_core::ChunkPos::new(x, z),
-                    lx,
-                    y,
-                    lz,
-                    data,
-                ) {
+                if !data.items_valid_for(version.worldgen())
+                    || !column.set_feature_block_entity(
+                        bcore_core::ChunkPos::new(x, z),
+                        lx,
+                        y,
+                        lz,
+                        data,
+                    )
+                {
                     return Err(ChunkStoreError::InvalidBlockEntity);
                 }
                 continue;

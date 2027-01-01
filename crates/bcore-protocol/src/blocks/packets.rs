@@ -1,10 +1,11 @@
-//! Internal block-action and player-menu packets (protocol 776 wire layout).
+//! Shared block actions and menus. Item IDs are translated at the stream boundary.
 use std::io::{Cursor, Read};
 
 use bcore_core::{varint::encode_varint, BlockPos, ChunkPos};
 use bcore_worldgen::loot::ItemStack;
 
 use crate::packet::{read_varint, write_packet, PacketError};
+use crate::protocol::ProtocolVersion;
 
 pub(super) mod chest;
 mod click;
@@ -124,7 +125,10 @@ fn boolean(input: &mut Cursor<&[u8]>) -> Result<bool, PacketError> {
     }
 }
 
-fn creative(input: &mut Cursor<&[u8]>) -> Result<BlockPacket, PacketError> {
+fn creative(
+    input: &mut Cursor<&[u8]>,
+    version: ProtocolVersion,
+) -> Result<BlockPacket, PacketError> {
     let slot = match i16::from_be_bytes(bytes(input)?) {
         index @ 9..=35 => index as u8,
         index @ 36..=44 => (index - 36) as u8,
@@ -139,11 +143,13 @@ fn creative(input: &mut Cursor<&[u8]>) -> Result<BlockPacket, PacketError> {
     let stack = if count == 0 {
         None
     } else {
-        let item = bounded(
-            input,
-            bcore_registry::vanilla().registries["ITEM"].len() as i32 - 1,
-            "invalid creative item ID",
-        )? as u32;
+        let native = bounded(input, i32::MAX, "invalid creative item ID")? as u32;
+        let item = match version {
+            ProtocolVersion::V26_2 => bcore_registry::registry_key("ITEM", native).map(|_| native),
+            ProtocolVersion::V26_3 => bcore_registry::remap_26_3_item_to_gameplay(native),
+        }
+        .filter(|&id| id != 0)
+        .ok_or(PacketError::Malformed("invalid creative item ID"))?;
         let added = read_varint(input)?;
         let removed = read_varint(input)?;
         if added != 0 || removed != 0 {
@@ -237,6 +243,15 @@ pub(crate) fn remap_player_action_26_3(payload: &[u8]) -> Option<Vec<u8>> {
 }
 
 pub fn parse(id: i32, data: &[u8]) -> Result<Option<BlockPacket>, PacketError> {
+    parse_for(ProtocolVersion::V26_2, id, data)
+}
+
+/// `id` is the common packet discriminator; item-bearing bodies are native.
+pub(crate) fn parse_for(
+    version: ProtocolVersion,
+    id: i32,
+    data: &[u8],
+) -> Result<Option<BlockPacket>, PacketError> {
     let mut input = Cursor::new(data);
     let packet = match id {
         SB_CLIENT_COMMAND => {
@@ -276,13 +291,11 @@ pub fn parse(id: i32, data: &[u8]) -> Result<Option<BlockPacket>, PacketError> {
             }
             BlockPacket::Use { hand, sequence }
         }
-        SB_CONTAINER_CLICK => BlockPacket::Click(click::decode(&mut input, None)?),
+        SB_CONTAINER_CLICK => BlockPacket::Click(click::decode(&mut input, version, None)?),
         SB_CONTAINER_CLOSE => BlockPacket::Close {
             window: bounded(&mut input, i32::MAX, "invalid window id")?,
         },
-        SB_PLAYER_ACTION => {
-            return player_action(data, crate::protocol::ProtocolVersion::V26_2).map(Some)
-        }
+        SB_PLAYER_ACTION => return player_action(data, version).map(Some),
         SB_USE_ITEM_ON => place(&mut input)?,
         SB_SET_CARRIED_ITEM => {
             let slot = i16::from_be_bytes(bytes(&mut input)?);
@@ -291,7 +304,7 @@ pub fn parse(id: i32, data: &[u8]) -> Result<Option<BlockPacket>, PacketError> {
             }
             BlockPacket::Carried { slot: slot as u8 }
         }
-        SB_SET_CREATIVE_SLOT => creative(&mut input)?,
+        SB_SET_CREATIVE_SLOT => creative(&mut input, version)?,
         _ => return Ok(None),
     };
     if input.position() != data.len() as u64 {

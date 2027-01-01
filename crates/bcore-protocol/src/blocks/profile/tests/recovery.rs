@@ -29,6 +29,10 @@ fn positions() -> [BlockPos; 2] {
 }
 
 fn initial(store: &ChunkStore) {
+    initial_with_item(store, item::BREAD);
+}
+
+fn initial_with_item(store: &ChunkStore, id: u32) {
     store.prepare_world(SEED).unwrap();
     let registry = &StructureAssets::bundled().blocks;
     for (pos, side) in positions().into_iter().zip(["left", "right"]) {
@@ -54,33 +58,47 @@ fn initial(store: &ChunkStore) {
             PendingBlockEntity::dummy((pos.x, 65, 4))
         ));
         assert!(column
-            .materialize_block_entity(pos.chunk(), x, 65, 4)
+            .materialize_block_entity_for(store.version(), pos.chunk(), x, 65, 4)
             .unwrap());
         store.save(pos.chunk().x, 0, &column).unwrap();
     }
     let mut builder = Snapshot::default();
-    builder.inventory.set(7, plain(item::BREAD, 13));
+    builder.inventory.set(7, plain_for(store.version(), id, 13));
     let key = Key::offline(NAMES[0]);
     SaveProfiles(BTreeMap::from([(key, Arc::new(builder))]))
         .write_with(Some(store), SEED, |_| Ok(()))
         .unwrap();
-    assert_eq!(counts(store), BEFORE);
+    assert_eq!(counts_for(store, id), BEFORE);
 }
 
 fn counts(store: &ChunkStore) -> [i32; 4] {
+    counts_for(store, item::BREAD)
+}
+
+fn counts_for(store: &ChunkStore, id: u32) -> [i32; 4] {
+    let plain = |n| plain_for(store.version(), id, n);
     let [a, b] = NAMES.map(|name| {
-        storage::read(store, SEED, Key::offline(name))
-            .unwrap()
-            .and_then(|s| s.inventory.get(7).map(|item| item.count()))
-            .unwrap_or(0)
+        let Some(s) = storage::read(store, SEED, Key::offline(name)).unwrap() else {
+            return 0;
+        };
+        let n = s.inventory.get(7).map_or(0, |item| item.count());
+        let mut expected = Inventory::default();
+        expected.set(7, plain(n as u8));
+        assert_eq!(s.inventory, expected.detached());
+        n
     });
     let [left, right] = positions().map(|pos| {
         let column = store.load(pos.chunk().x, 0).unwrap().unwrap();
         let be = &column.feature_block_entities()[&(pos.local().0 as usize, 65, 4)];
-        let chest =
-            ChestInventory::from_nbt(LootEngine::vanilla().unwrap(), &be.full_nbt().unwrap())
-                .unwrap();
-        chest.slots().iter().flatten().map(|s| s.count()).sum()
+        let chest = ChestInventory::from_nbt(
+            LootEngine::vanilla_for(store.version().worldgen()).unwrap(),
+            &be.full_nbt().unwrap(),
+        )
+        .unwrap();
+        assert!(chest.slots()[1..].iter().all(Option::is_none));
+        let n = chest.slots()[0].as_ref().map_or(0, |s| s.count());
+        assert_eq!(chest.slots()[0], plain(n as u8));
+        n
     });
     [a, b, left, right]
 }
@@ -92,18 +110,20 @@ fn transfer(store: ChunkStore, live: bool, thrown: u8) {
     }
     let server = ServerState::with_world(world.clone());
     let mut owner = BlockOwner::new(&server).unwrap();
+    let mut source = None;
     for (n, name) in NAMES.into_iter().enumerate() {
         let player = Login::reserve(&server, name)
             .unwrap()
             .register([n as u8; 16], &PlayerView::new(15., 65., 4.));
         let mut inv = player.first_inventory.as_ref().unwrap().adopt();
         assert_eq!(inv.get(7).map_or(0, |s| s.count()), BEFORE[n]);
-        inv.set(7, plain(item::BREAD, AFTER[n] as u8));
+        let item = source.get_or_insert_with(|| inv.get(7).unwrap().clone());
+        inv.set(7, Some(item.with_count(AFTER[n])));
         owner.inventories.insert(player.id, inv);
         if n == 0 && thrown > 0 {
             owner
                 .drops
-                .throw(&player.context(), plain(item::BREAD, thrown).unwrap());
+                .throw(&player.context(), item.with_count(thrown.into()));
         }
     }
     {
@@ -113,8 +133,9 @@ fn transfer(store: ChunkStore, live: bool, thrown: u8) {
         assert_eq!(old.len(), 54);
         assert!(old.iter().all(Option::is_none));
         let mut slots = old.to_vec();
-        slots[27] = plain(item::BREAD, AFTER[2] as u8);
-        slots[0] = plain(item::BREAD, AFTER[3] as u8 - thrown);
+        let item = source.unwrap();
+        slots[27] = Some(item.with_count(AFTER[2]));
+        slots[0] = Some(item.with_count(AFTER[3] - i32::from(thrown)));
         assert!(batch.replace_chest_slots(layout, &old, &slots).unwrap());
     }
     if live {
@@ -238,8 +259,15 @@ fn pickup(store: ChunkStore, live: bool) {
     ctx.player_loaded = true;
     player.publish_context(ctx);
     player.publish_delivery(0, &[(0, 0)].into());
-    // No action has yet adopted the saved inventory. Pickup must find the
-    // existing bread in slot 7 and include it in the same journal entry.
+    // Pickup must adopt the saved inventory and merge into the original slot.
+    let expected = player
+        .first_inventory
+        .as_ref()
+        .unwrap()
+        .inventory
+        .get(7)
+        .unwrap()
+        .with_count(5);
     for _ in 0..70 {
         owner
             .drops
@@ -249,25 +277,26 @@ fn pickup(store: ChunkStore, live: bool) {
         }
     }
     assert!(owner.drops.is_empty());
-    assert_eq!(
-        owner.inventories[&player.id].get(7),
-        plain(item::BREAD, 5).as_ref()
-    );
+    assert_eq!(owner.inventories[&player.id].get(7), Some(&expected));
     if live {
         owner.tick(&server).unwrap();
     }
     owner.finish(&server).unwrap();
 }
 
-fn all_counts(store: &ChunkStore) -> [i32; 5] {
-    let [a, b, l, r] = counts(store);
+fn all_counts(store: &ChunkStore, id: u32) -> [i32; 5] {
+    let [a, b, l, r] = counts_for(store, id);
     let path = store.root().join("bcore-items.dat");
     let mut total = 0;
     if path.exists() {
         let raw = file::read(fs::File::open(path).unwrap()).unwrap();
-        for item in compound_list(raw.get("Entities").unwrap()).unwrap() {
-            let stack = crate::blocks::stack::read_stack(item.get("Item").unwrap()).unwrap();
-            assert_eq!(stack.id(), "minecraft:bread");
+        let items = compound_list(raw.get("Entities").unwrap()).unwrap();
+        assert!(items.len() <= 1);
+        for item in items {
+            let stack =
+                crate::blocks::stack::read_stack(store.version(), item.get("Item").unwrap())
+                    .unwrap();
+            assert_eq!(stack.gameplay_id(), id);
             total += stack.count();
         }
     }
@@ -278,6 +307,19 @@ const THROWN: [i32; 5] = [1, 2, 3, 3, 4];
 
 #[test]
 fn interrupted_throw_and_pickup_are_recovered_exactly_once() {
+    for version in [OLD, NEW] {
+        check_interrupted_transfer(version, item::BREAD);
+    }
+}
+
+#[test]
+fn catalog_777_item_recovers_across_profiles_both_chest_halves_and_drops() {
+    let id = bcore_registry::gameplay_item_id("minecraft:blue_cushion").unwrap();
+    assert!(bcore_registry::registry_key("ITEM", id).is_none());
+    check_interrupted_transfer(NEW, id);
+}
+
+fn check_interrupted_transfer(v: ChunkStoreVersion, id: u32) {
     let throw_cuts = [
         "staging",
         "prepared",
@@ -297,45 +339,44 @@ fn interrupted_throw_and_pickup_are_recovered_exactly_once() {
         "moved-0",
         "retired",
     ];
-    for v in [OLD, NEW] {
-        for (take, cuts) in [(false, &throw_cuts[..]), (true, &take_cuts[..])] {
-            for (n, point) in cuts.iter().enumerate() {
-                let dir = Scratch::new();
-                let store = ChunkStore::at_version(&dir.0, v);
-                initial(&store);
-                let (before, after, operations) = if take {
-                    transfer(store.clone(), false, 4);
-                    (THROWN, [5, 2, 3, 3, 0], ["pickup", "pickup-stop"])
-                } else {
-                    ([13, 0, 0, 0, 0], THROWN, ["throw", "throw-stop"])
-                };
+    let all_counts = |store: &ChunkStore| all_counts(store, id);
+    for (take, cuts) in [(false, &throw_cuts[..]), (true, &take_cuts[..])] {
+        for (n, point) in cuts.iter().enumerate() {
+            let dir = Scratch::new();
+            let store = ChunkStore::at_version(&dir.0, v);
+            initial_with_item(&store, id);
+            let (before, after, operations) = if take {
+                transfer(store.clone(), false, 4);
+                (THROWN, [5, 2, 3, 3, 0], ["pickup", "pickup-stop"])
+            } else {
+                ([13, 0, 0, 0, 0], THROWN, ["throw", "throw-stop"])
+            };
+            assert_eq!(all_counts(&store), before);
+            crash(&store, point, operations[n % 2]);
+            if n <= 2 {
                 assert_eq!(all_counts(&store), before);
-                crash(&store, point, operations[n % 2]);
-                if n <= 2 {
-                    assert_eq!(all_counts(&store), before);
+            }
+            if *point == "moved-4" {
+                assert_eq!(all_counts(&store), [13, 0, 3, 3, 4]);
+            }
+            if take && *point == "moved-1" {
+                assert_eq!(all_counts(&store), [1, 2, 3, 3, 0]);
+            }
+            if *point == "committed" {
+                for cut in &cuts[3..] {
+                    crash(&store, cut, "recover");
                 }
-                if *point == "moved-4" {
-                    assert_eq!(all_counts(&store), [13, 0, 3, 3, 4]);
-                }
-                if take && *point == "moved-1" {
-                    assert_eq!(all_counts(&store), [1, 2, 3, 3, 0]);
-                }
-                if *point == "committed" {
-                    for cut in &cuts[3..] {
-                        crash(&store, cut, "recover");
-                    }
-                }
-                for _ in 0..2 {
-                    World::open(SEED, store.clone()).unwrap();
-                    assert_eq!(
-                        all_counts(&store),
-                        if n < 2 { before } else { after },
-                        "{v:?} {take} {point}"
-                    );
-                    assert_eq!(all_counts(&store).into_iter().sum::<i32>(), 13);
-                    assert!(!dir.0.join(".bcore-save-v1.pending").exists());
-                    assert!(!dir.0.join(".bcore-save-v1.staging").exists());
-                }
+            }
+            for _ in 0..2 {
+                World::open(SEED, store.clone()).unwrap();
+                assert_eq!(
+                    all_counts(&store),
+                    if n < 2 { before } else { after },
+                    "{v:?} {take} {point}"
+                );
+                assert_eq!(all_counts(&store).into_iter().sum::<i32>(), 13);
+                assert!(!dir.0.join(".bcore-save-v1.pending").exists());
+                assert!(!dir.0.join(".bcore-save-v1.staging").exists());
             }
         }
     }
@@ -363,5 +404,5 @@ fn an_unrelated_item_revision_or_corrupt_stage_blocks_both_chests_and_players() 
     assert_eq!(counts(&store), BEFORE);
     fs::write(staged, original).unwrap();
     World::open(SEED, store.clone()).unwrap();
-    assert_eq!(all_counts(&store), THROWN);
+    assert_eq!(all_counts(&store, item::BREAD), THROWN);
 }

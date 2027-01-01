@@ -121,9 +121,9 @@ fn all_native_shape_updates_match_without_connecting_a_third_block() {
     assert_eq!(changes, 992);
 }
 
-fn bread(count: i32) -> Option<ItemStack> {
+fn bread(version: WorldgenVersion, count: i32) -> Option<ItemStack> {
     Some(
-        LootEngine::vanilla()
+        LootEngine::vanilla_for(version)
             .unwrap()
             .item_stack("minecraft:bread", count)
             .unwrap(),
@@ -139,7 +139,7 @@ fn set_count(world: &GenerationWorld, count: i32) {
         .unwrap();
     let old = contents[0].slots();
     let mut new = old.clone();
-    new[0] = bread(count);
+    new[0] = bread(world.version(), count);
     assert!(access
         .replace_chest_menu(layout, old, &new, |_| {})
         .unwrap());
@@ -179,7 +179,7 @@ fn removal_detaches_emptied_live_members_but_preserves_the_original_proto_tag() 
             ChestKind::Trapped
         };
         let mut slots = ChestSlots::default();
-        slots[0] = bread(13);
+        slots[0] = bread(WorldgenVersion::V26_2, 13);
         let inv =
             ChestInventory::with_slots(LootEngine::vanilla().unwrap(), slots, None, 0).unwrap();
         let mut tag = deferred("minecraft:chests/simple_dungeon", 42);
@@ -212,7 +212,7 @@ fn removal_detaches_emptied_live_members_but_preserves_the_original_proto_tag() 
                 .edit_chest(MENU_POS, id, ChestEdit::Break, 0, |_, slots| slots.cloned())
                 .unwrap()
                 .unwrap();
-            assert_eq!(payout[0], bread(7));
+            assert_eq!(payout[0], bread(world.version(), 7));
             observe(&old, &live, kind, &rows[2]);
             world
                 .level_access()

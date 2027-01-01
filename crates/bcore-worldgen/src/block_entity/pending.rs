@@ -5,8 +5,9 @@ use crate::feature_world::{FeatureError, Pos};
 use crate::generation::FeatureBlockEntity;
 use crate::structure::template::{Nbt, TemplateBlockEntity};
 use crate::structure::template_pool::StructureAssets;
+use crate::WorldgenVersion;
 
-use super::BlockEntity;
+use super::{BlockEntity, ChestKind};
 
 /// Native `ChunkAccess.pendingBlockEntities` data. The physical typed tree keeps
 /// numeric widths and empty-list types intact until an actual lookup loads it.
@@ -67,6 +68,15 @@ impl PendingBlockEntity {
         state: u32,
         pos: Pos,
     ) -> Result<MaterializedBlockEntity, FeatureError> {
+        self.materialize_for(WorldgenVersion::V26_2, state, pos)
+    }
+
+    pub fn materialize_for(
+        &self,
+        version: WorldgenVersion,
+        state: u32,
+        pos: Pos,
+    ) -> Result<MaterializedBlockEntity, FeatureError> {
         if !self.valid_for(state, pos) {
             return Err(FeatureError::InvalidConfig(format!(
                 "pending block entity at {pos:?} does not belong to state {state}"
@@ -101,7 +111,7 @@ impl PendingBlockEntity {
         for key in ["id", "x", "y", "z", "keepPacked"] {
             load.remove(key);
         }
-        prepare_saved_load(&expected, &mut load)?;
+        prepare_saved_load(&expected, &mut load, version)?;
         let entity = TemplateBlockEntity::from_load(blocks, state, pos, Nbt::Compound(load))?;
         FeatureBlockEntity::from_template(&entity).map(MaterializedBlockEntity::Feature)
     }
@@ -113,12 +123,10 @@ impl PendingBlockEntity {
 fn prepare_saved_load(
     expected: &TemplateBlockEntity,
     load: &mut BTreeMap<String, Nbt>,
+    version: WorldgenVersion,
 ) -> Result<(), FeatureError> {
-    if matches!(
-        expected.id.as_str(),
-        "minecraft:chest" | "minecraft:trapped_chest"
-    ) {
-        return normalize_chest_load(load);
+    if let Some(kind) = ChestKind::from_state(expected.state) {
+        return normalize_chest_load(load, version, kind);
     }
     if matches!(
         expected.id.as_str(),
@@ -186,7 +194,11 @@ fn prepare_saved_load(
     Ok(())
 }
 
-fn normalize_chest_load(load: &mut BTreeMap<String, Nbt>) -> Result<(), FeatureError> {
+fn normalize_chest_load(
+    load: &mut BTreeMap<String, Nbt>,
+    version: WorldgenVersion,
+    kind: ChestKind,
+) -> Result<(), FeatureError> {
     for key in load.keys() {
         if !matches!(
             key.as_str(),
@@ -203,13 +215,11 @@ fn normalize_chest_load(load: &mut BTreeMap<String, Nbt>) -> Result<(), FeatureE
     {
         return Err(FeatureError::Unsupported("chest block components".into()));
     }
-    let engine = crate::loot::LootEngine::vanilla()
-        .map_err(|error| FeatureError::Unsupported(error.to_string()))?;
     let mut tag = Nbt::Compound(load.clone());
-    let inventory = super::ChestInventory::from_nbt(engine, &tag)
+    let inventory = super::ChestInventory::for_level(version, &tag, kind)
         .map_err(|error| FeatureError::Unsupported(error.to_string()))?;
     inventory
-        .write_nbt(&mut tag)
+        .write_nbt_for(&mut tag, kind)
         .map_err(|error| FeatureError::Unsupported(error.to_string()))?;
     let Nbt::Compound(mut fields) = tag else {
         unreachable!("inventory writing preserves the compound")
@@ -307,6 +317,16 @@ impl crate::GeneratedChunk {
         y: i32,
         z: usize,
     ) -> Result<bool, FeatureError> {
+        self.materialize_block_entity_for(WorldgenVersion::V26_2, x, y, z)
+    }
+
+    pub fn materialize_block_entity_for(
+        &mut self,
+        version: WorldgenVersion,
+        x: usize,
+        y: i32,
+        z: usize,
+    ) -> Result<bool, FeatureError> {
         let local = (x, y, z);
         if self.block_entities.contains_key(&local)
             || self.feature_block_entities.contains_key(&local)
@@ -320,7 +340,7 @@ impl crate::GeneratedChunk {
         let pos = self
             .block_entity_world_pos(x, y, z)
             .expect("validated pending owner");
-        let data = pending.materialize(state, pos)?;
+        let data = pending.materialize_for(version, state, pos)?;
         self.install_materialized_block_entity(local, data);
         Ok(true)
     }
@@ -345,6 +365,13 @@ impl crate::GeneratedChunk {
     /// It does not perform FULL conversion, postprocessing, ticks or WG-map
     /// retirement. Unsupported codecs leave the entire pending batch intact.
     pub fn materialize_block_entities(&mut self) -> Result<usize, FeatureError> {
+        self.materialize_block_entities_for(WorldgenVersion::V26_2)
+    }
+
+    pub fn materialize_block_entities_for(
+        &mut self,
+        version: WorldgenVersion,
+    ) -> Result<usize, FeatureError> {
         let mut loaded = Vec::with_capacity(self.pending_block_entities.len());
         for (&local, pending) in &self.pending_block_entities {
             let (x, y, z) = local;
@@ -352,7 +379,7 @@ impl crate::GeneratedChunk {
             let pos = self
                 .block_entity_world_pos(x, y, z)
                 .expect("validated pending owner");
-            loaded.push((local, pending.materialize(state, pos)?));
+            loaded.push((local, pending.materialize_for(version, state, pos)?));
         }
         let count = loaded.len();
         for (local, data) in loaded {

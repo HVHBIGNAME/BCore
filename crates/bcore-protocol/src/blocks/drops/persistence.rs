@@ -67,7 +67,7 @@ impl SavedItem {
         item
     }
 
-    fn tag(&self) -> io::Result<Nbt> {
+    fn tag(&self, version: ChunkStoreVersion) -> io::Result<Nbt> {
         let Position { x, y, z } = self.position;
         let mut fields = Fields::from([
             ("id".into(), Nbt::String("minecraft:item".into())),
@@ -78,7 +78,7 @@ impl SavedItem {
             ("fall_distance".into(), Nbt::Double(self.fall)),
             ("Age".into(), Nbt::Short(self.age)),
             ("PickupDelay".into(), Nbt::Short(self.delay.into())),
-            ("Item".into(), stack_tag(&self.stack)?),
+            ("Item".into(), stack_tag(version, &self.stack)?),
             ("Air".into(), Nbt::Short(300)),
             ("Health".into(), Nbt::Short(self.condition.health)),
             ("Fire".into(), Nbt::Short(self.condition.fire)),
@@ -98,7 +98,7 @@ impl SavedItem {
         Ok(Nbt::Compound(fields))
     }
 
-    fn read(tag: &Nbt) -> io::Result<Self> {
+    fn read(version: ChunkStoreVersion, tag: &Nbt) -> io::Result<Self> {
         let fields = tag
             .compound()
             .map_err(|_| invalid("expected item entity compound"))?;
@@ -156,9 +156,9 @@ impl SavedItem {
                 fire,
                 frozen: frozen as u8,
             },
-            stack: read_stack(fields.required("Item")?)?,
+            stack: read_stack(version, fields.required("Item")?)?,
         };
-        if saved.tag()? != *tag {
+        if saved.tag(version)? != *tag {
             return Err(invalid("unsupported or noncanonical dropped item"));
         }
         Ok(saved)
@@ -170,7 +170,7 @@ impl DropSnapshot {
         let values = self
             .0
             .iter()
-            .map(SavedItem::tag)
+            .map(|item| item.tag(version))
             .collect::<io::Result<Vec<_>>>()?;
         file::encode(&Nbt::Compound(Fields::from([
             ("DataVersion".into(), Nbt::Int(version.data_version())),
@@ -201,7 +201,7 @@ impl DropSnapshot {
         let mut seen = BTreeSet::new();
         let mut items = Vec::with_capacity(rows.len());
         for row in rows {
-            let item = SavedItem::read(row)?;
+            let item = SavedItem::read(version, row)?;
             if !seen.insert(item.uuid) {
                 return Err(invalid("duplicate dropped item UUID"));
             }
@@ -220,7 +220,7 @@ impl Drops {
             .unwrap_or_default();
         Ok(Self {
             items: snapshot.0.into_iter().map(SavedItem::spawn).collect(),
-            scatter: super::scatter::Scatter::new(world.seed()),
+            scatter: super::scatter::Scatter::new(world.seed(), world.version()),
             ..Self::default()
         })
     }

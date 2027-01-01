@@ -40,6 +40,11 @@ pub fn run_with_state_26_3(listener: TcpListener, server: SharedServer) {
 }
 
 fn run_with_state_mode(listener: TcpListener, server: SharedServer, mode: ProtocolVersion) {
+    if mode.protocol_id() != server.world().version().protocol_version() {
+        eprintln!("[{IMPLEMENTATION_NAME}] world and listener protocols differ");
+        server.request_shutdown();
+        return;
+    }
     if let Err(error) = server.world().prepare_store() {
         eprintln!("[{IMPLEMENTATION_NAME}] world admission failed: {error}");
         server.request_shutdown();

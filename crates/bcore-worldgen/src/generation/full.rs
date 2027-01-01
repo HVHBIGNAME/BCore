@@ -180,7 +180,7 @@ impl ChunkAccess<'_> {
         state
             .region
             .owned_chunk_mut(self.pos)
-            .materialize_block_entity(x, y, z)
+            .materialize_block_entity_for(self.world.version(), x, y, z)
             .map_err(|error| block_entity_error(self.pos, "lookup", error))
     }
 }
@@ -238,7 +238,7 @@ impl GenerationWorld {
         // newly loaded entities are installed; existing live objects stay in place.
         let mut saved = chunk.clone();
         saved
-            .materialize_block_entities()
+            .materialize_block_entities_for(self.version())
             .map_err(|error| block_entity_error(pos, "save", error))?;
         let tags = level_block_entity_tags(&saved)
             .map_err(|error| block_entity_error(pos, "save", error))?;

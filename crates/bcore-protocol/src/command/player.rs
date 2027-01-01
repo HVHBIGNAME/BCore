@@ -1,6 +1,7 @@
 //! Parse only the player targets and arguments the gameplay owner can apply.
 use super::{CommandContext, CommandOutcome, Effect};
 use crate::blocks::Status;
+use crate::chunk_store::ChunkStoreVersion;
 use crate::gameplay::{Difficulty, GameMode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,13 +89,18 @@ fn teleport(coords: &[&str]) -> Result<PlayerCommand> {
     Ok(PlayerCommand::Teleport(destination))
 }
 
-fn item(name: &str) -> Result<u32> {
+fn item(name: &str, version: ChunkStoreVersion) -> Result<u32> {
     let key = if name.contains(':') {
         name.to_owned()
     } else {
         format!("minecraft:{name}")
     };
-    bcore_registry::registry_id("ITEM", &key).ok_or("Неизвестный предмет")
+    match version {
+        ChunkStoreVersion::V26_2 => bcore_registry::registry_id("ITEM", &key),
+        ChunkStoreVersion::V26_3 => bcore_registry::gameplay_item_id(&key),
+    }
+    .filter(|&id| id != 0)
+    .ok_or("Неизвестный предмет")
 }
 
 fn status(name: &str) -> Result<Status> {
@@ -171,7 +177,11 @@ fn give_effect(name: &str, extra: &[&str]) -> Result<PlayerCommand> {
     })
 }
 
-fn intent<'a>(name: &str, args: &[&'a str]) -> Result<(&'a str, PlayerCommand)> {
+fn intent<'a>(
+    name: &str,
+    args: &[&'a str],
+    version: ChunkStoreVersion,
+) -> Result<(&'a str, PlayerCommand)> {
     let target = |index| args.get(index).copied().unwrap_or("@s");
     match (name, args) {
         ("spawn", []) => Ok(("@s", PlayerCommand::Spawn)),
@@ -208,13 +218,13 @@ fn intent<'a>(name: &str, args: &[&'a str]) -> Result<(&'a str, PlayerCommand)> 
             Ok((
                 who,
                 PlayerCommand::Give {
-                    item: item(key)?,
+                    item: item(key, version)?,
                     count,
                 },
             ))
         }
         ("clear", _) if args.len() <= 3 => {
-            let item = args.get(1).map(|key| item(key)).transpose()?;
+            let item = args.get(1).map(|key| item(key, version)).transpose()?;
             let limit = args
                 .get(2)
                 .map(|v| v.parse::<u32>())
@@ -247,7 +257,7 @@ pub(super) fn parse(name: &str, rest: &str, ctx: &CommandContext<'_>) -> Command
         return CommandOutcome::default().with_effect(Effect::Difficulty(mode));
     }
     let parts: Vec<_> = rest.split_whitespace().take(7).collect();
-    let (target, command) = match intent(name, &parts) {
+    let (target, command) = match intent(name, &parts, ctx.version) {
         Ok(intent) => intent,
         Err(message) => return CommandOutcome::error(message),
     };

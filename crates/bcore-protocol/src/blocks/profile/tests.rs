@@ -1,5 +1,8 @@
 use super::*;
-use crate::blocks::{stack::plain, BlockOwner, GameAction};
+use crate::blocks::{
+    stack::{plain, plain_for},
+    BlockOwner, GameAction,
+};
 use crate::chunk_store::{ChunkStore, ChunkStoreVersion};
 use crate::gameplay::GameMode;
 use crate::nbt::file;
@@ -96,9 +99,12 @@ fn paired_jvm_uuid_fields_modes_food_inventory_and_hidden_effects() {
                         inv.get(8).unwrap().persistent_patch()["minecraft:damage"],
                         41
                     );
-                    assert_eq!(inv.get(40), plain(item::EGG, 13).as_ref());
+                    assert_eq!(inv.get(40), plain_for(version, item::EGG, 13).as_ref());
                     for slot in (0..36).filter(|i| *i != 8) {
-                        assert_eq!(inv.get(slot), plain(item::STONE, slot + 1).as_ref());
+                        assert_eq!(
+                            inv.get(slot),
+                            plain_for(version, item::STONE, slot + 1).as_ref()
+                        );
                     }
                 } else {
                     assert_eq!(loaded.inventory, Inventory::default());
@@ -110,6 +116,7 @@ fn paired_jvm_uuid_fields_modes_food_inventory_and_hidden_effects() {
 
 #[test]
 fn private_cursor_merge_never_copies_window_contents_or_loses_overflow() {
+    let plain = |id, n| plain_for(NEW, id, n);
     let key = Key::offline("Player_17");
     let mut inv = Inventory::default();
     for slot in 0..36 {
@@ -146,20 +153,20 @@ fn every_supported_persistent_patch_and_environment_timer_round_trips() {
         "../../../../bcore-worldgen/tests/data/chest_loot_26_3.json"
     ))
     .unwrap();
-    let engine = LootEngine::vanilla().unwrap();
     let mut saved = Snapshot::default();
     let key = Key::offline("Builder");
-    for (slot, input) in data["samples"].as_object().unwrap().values().enumerate() {
-        saved
-            .inventory
-            .set(slot as u8, engine.item_stack_from_json(input).unwrap());
-    }
     saved.context.position = [-37.125, -55.25, 10.5];
     saved.context.rotation = [178.5, -43.25];
     saved.context.motion.velocity_y = -2.75;
     saved.context.motion.fall = 9.75;
     saved.context.motion.rise = 0.42;
     for v in [OLD, NEW] {
+        let engine = LootEngine::vanilla_for(v.worldgen()).unwrap();
+        for (slot, input) in data["samples"].as_object().unwrap().values().enumerate() {
+            saved
+                .inventory
+                .set(slot as u8, engine.item_stack_from_json(input).unwrap());
+        }
         let mut tag = saved.encode(v, SEED, key).unwrap();
         let fields = tag.compound_mut().unwrap();
         fields.extend([
@@ -181,6 +188,60 @@ fn every_supported_persistent_patch_and_environment_timer_round_trips() {
         assert_eq!(copy.context.position, saved.context.position);
         assert_eq!(copy.context.motion.fall, 9.75);
     }
+}
+
+#[test]
+fn new_items_use_world_defaults_in_player_slots_offhand_and_saved_cursor() {
+    let key = Key::offline("Builder");
+    let engine = LootEngine::vanilla_for(NEW.worldgen()).unwrap();
+    let mut snapshot = Snapshot::default();
+    for (index, name, count) in [
+        (0, "poplar_boat", 1),
+        (9, "poplar_planks", 64),
+        (40, "red_cushion", 16),
+    ] {
+        snapshot
+            .inventory
+            .set(index, Some(engine.item_stack(name, count).unwrap()));
+    }
+    snapshot
+        .inventory
+        .restore_cursor(Some(engine.item_stack("poplar_sign", 9).unwrap()));
+    snapshot.inventory.take_dirty();
+    let mut tag = snapshot.encode(NEW, SEED, key).unwrap();
+    let loaded = Snapshot::decode(&tag, NEW, SEED, key).unwrap();
+    assert_eq!(loaded.inventory, snapshot.inventory);
+    assert!(loaded
+        .inventory
+        .get(0)
+        .unwrap()
+        .component("minecraft:attack_animation")
+        .is_some());
+    assert!(loaded
+        .inventory
+        .get(40)
+        .unwrap()
+        .component("minecraft:cushion/color")
+        .is_some());
+    assert!(loaded
+        .inventory
+        .cursor()
+        .unwrap()
+        .component("minecraft:sign_text_front")
+        .is_some());
+    assert!(loaded.encode(OLD, SEED, key).is_err());
+    let mut too_many = snapshot.clone();
+    too_many
+        .inventory
+        .set(40, Some(engine.item_stack("red_cushion", 17).unwrap()));
+    assert!(too_many.encode(NEW, SEED, key).is_err());
+    let old = Snapshot::default().encode(OLD, SEED, key).unwrap();
+    let fields = tag.compound_mut().unwrap();
+    fields.remove("invulnerable_time");
+    for name in ["DataVersion", "bcore"] {
+        fields.insert(name.into(), old.get(name).unwrap().clone());
+    }
+    assert!(Snapshot::decode(&tag, OLD, SEED, key).is_err());
 }
 
 #[test]
@@ -309,6 +370,7 @@ impl Drop for Scratch {
 
 #[test]
 fn failed_world_write_keeps_the_prior_profile_and_removes_only_our_temp() {
+    let plain = |id, n| plain_for(NEW, id, n);
     let dir = Scratch::new();
     let store = ChunkStore::at_26_3(&dir.0);
     store.prepare_world(SEED).unwrap();
@@ -358,6 +420,7 @@ fn failed_world_write_keeps_the_prior_profile_and_removes_only_our_temp() {
 
 #[test]
 fn last_disconnected_revision_survives_older_completion_and_an_aborted_login() {
+    let plain = |id, n| plain_for(NEW, id, n);
     let dir = Scratch::new();
     let store = ChunkStore::at_26_3(&dir.0);
     let server = ServerState::with_world(World::open(SEED, store.clone()).unwrap());

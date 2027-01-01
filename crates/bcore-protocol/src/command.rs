@@ -614,6 +614,37 @@ mod tests {
     }
 
     #[test]
+    fn catalog_commands_resolve_exclusive_items_only_in_the_selected_world() {
+        let online = online();
+        let mut context = ctx(&online);
+        let item = bcore_registry::gameplay_item_id("minecraft:poplar_sign").unwrap();
+        assert_ne!(
+            bcore_registry::registry_id_26_3("ITEM", "minecraft:poplar_sign"),
+            Some(item)
+        );
+        for (command, action) in [
+            (
+                "give @s poplar_sign 12",
+                PlayerCommand::Give { item, count: 12 },
+            ),
+            (
+                "clear @s minecraft:poplar_sign 4",
+                PlayerCommand::Clear {
+                    item: Some(item),
+                    limit: 4,
+                },
+            ),
+        ] {
+            context.version = ChunkStoreVersion::V26_2;
+            let old = execute(command, &context);
+            assert!(old.effects.is_empty());
+            assert!(chat_text(&old.packets[0].bytes).contains("Неизвестный предмет"));
+            context.version = ChunkStoreVersion::V26_3;
+            assert_eq!(execute(command, &context).effects, [own(action)]);
+        }
+    }
+
+    #[test]
     fn player_commands_resolve_explicit_targets_and_fail_closed() {
         let online = online();
         let mut context = ctx(&online);

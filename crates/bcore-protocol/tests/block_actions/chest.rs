@@ -9,6 +9,8 @@ use bcore_worldgen::loot::LootEngine;
 use bcore_worldgen::structure::template::Nbt;
 use std::io::Cursor;
 
+#[path = "item_catalog.rs"]
+mod catalog;
 #[path = "drops.rs"]
 mod drops;
 #[path = "double_chest.rs"]
@@ -65,7 +67,11 @@ fn saved(fixture: &Fixture, pos: BlockPos) -> ChestInventory {
     let tag = entity.full_nbt().unwrap();
     assert_eq!(tag.get("LootTable"), None);
     assert_eq!(tag.get("LootTableSeed"), None);
-    ChestInventory::from_nbt(LootEngine::vanilla().unwrap(), &tag).unwrap()
+    ChestInventory::from_nbt(
+        LootEngine::vanilla_for(fixture.store.version().worldgen()).unwrap(),
+        &tag,
+    )
+    .unwrap()
 }
 
 fn at_chest(c: &mut Client, pos: BlockPos) {
@@ -178,7 +184,7 @@ fn native() -> Vec<Value> {
     (0..64).map(|i| expected[i.to_string()].clone()).collect()
 }
 
-fn dropped_leggings(c: &mut Client, leggings: &Value) -> i32 {
+fn dropped_stack(c: &mut Client, expected: &Value) -> i32 {
     wait(c, Wire::PlayAddEntity, |_| true);
     let packet = frames(&c.seen, Wire::PlayAddEntity.id(c.version))
         .next()
@@ -192,7 +198,7 @@ fn dropped_leggings(c: &mut Client, leggings: &Value) -> i32 {
         .find(|p| p.starts_with(&start))
         .unwrap();
     let mut r = Cursor::new(&packet[start.len()..]);
-    assert_eq!(slot(&mut r, c.version), *leggings);
+    assert_eq!(slot(&mut r, c.version), *expected);
     assert_eq!(&packet[start.len() + r.position() as usize..], &[255]);
     id
 }
@@ -244,7 +250,7 @@ fn death_with_a_chest_cursor_then_pickup_and_menu_throw_retain_both_enchantments
         assert!(has(&player, Wire::PlayContainerCloseClientbound, &[1]));
         assert_eq!(snapshot(&mut player, "@s")["Inventory"], json!([]));
         lid(&mut peer, pos, 1);
-        let first = dropped_leggings(&mut peer, &leggings);
+        let first = dropped_stack(&mut peer, &leggings);
         walk_to_drop(&mut peer, first);
         expected[54] = leggings.clone();
         assert_eq!(contents(&mut peer, 1, 2), expected);
@@ -254,7 +260,7 @@ fn death_with_a_chest_cursor_then_pickup_and_menu_throw_retain_both_enchantments
         click(&mut peer, 1, 3, 0, 1, 4);
         expected[0] = Value::Null;
         assert_eq!(contents(&mut peer, 1, 4), expected);
-        assert_ne!(dropped_leggings(&mut peer, &leggings), first);
+        assert_ne!(dropped_stack(&mut peer, &leggings), first);
         assert_eq!(snapshot(&mut peer, "@s")["Inventory"], json!([]));
         drop((player, peer));
         live.stop();
@@ -296,7 +302,7 @@ fn full_inventory_close_drops_only_the_remainder_and_keeps_the_offhand_in_sync()
         c.clear();
         c.send(SB_CONTAINER_CLOSE, &[1]);
         lid(&mut c, pos, 0);
-        dropped_leggings(&mut c, &leggings);
+        dropped_stack(&mut c, &leggings);
         c.send(SB_CONTAINER_CLOSE, &[1]);
         let inventory = snapshot(&mut c, "@s")["Inventory"].clone();
         let items = inventory.as_array().unwrap();

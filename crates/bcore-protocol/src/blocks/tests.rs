@@ -7,6 +7,9 @@ use sha2::{Digest, Sha256};
 use super::{bindings, packets::*};
 use crate::packet::read_frame;
 
+#[path = "catalog_tests.rs"]
+mod catalog;
+
 fn capture() -> Value {
     serde_json::from_str(include_str!("../../data/block_actions_26_2.json")).unwrap()
 }

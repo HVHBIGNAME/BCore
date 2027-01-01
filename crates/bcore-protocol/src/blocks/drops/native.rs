@@ -38,8 +38,12 @@ pub fn oracle() -> &'static Value {
 }
 
 pub fn item(name: &str, count: i32) -> Drop {
+    item_for(ChunkStoreVersion::V26_2, name, count)
+}
+
+pub fn item_for(version: ChunkStoreVersion, name: &str, count: i32) -> Drop {
     let key = format!("minecraft:{}", name.to_ascii_lowercase());
-    let stack = LootEngine::vanilla()
+    let stack = LootEngine::vanilla_for(version.worldgen())
         .unwrap()
         .item_stack(&key, count)
         .unwrap();

@@ -98,16 +98,16 @@ fn sounds(d: &Drop) -> Value {
 
 #[test]
 fn both_registries_match_resistance_on_every_supported_stack() {
-    let engine = LootEngine::vanilla().unwrap();
     for (version, registry) in VERSIONS
         .into_iter()
         .zip([bcore_registry::vanilla(), bcore_registry::vanilla_26_3()])
     {
+        let engine = LootEngine::vanilla_for(version.worldgen()).unwrap();
         let observed = &oracle()[version.minecraft()]["defaults"];
         assert_eq!(observed["items"], registry.registries["ITEM"].len() - 1);
         let mut fire = Vec::new();
         let mut explosion = Vec::new();
-        for row in &bcore_registry::vanilla().registries["ITEM"][1..] {
+        for row in &registry.registries["ITEM"][1..] {
             let stack = engine.item_stack(&row.key, 1).unwrap();
             if resistant(&stack, FIRE) {
                 fire.push(&row.key);

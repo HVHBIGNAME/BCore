@@ -107,8 +107,12 @@ fn persisted(f: &Fixture, v: ProtocolVersion, kind: ChestKind, expected: &[Value
         assert_eq!(entity.full_data["id"], kind.id());
         let tag = entity.full_nbt().unwrap();
         assert!(tag.get("LootTable").is_none() && tag.get("LootTableSeed").is_none());
-        let inventory =
-            ChestInventory::from_nbt_for(LootEngine::vanilla().unwrap(), &tag, kind).unwrap();
+        let inventory = ChestInventory::from_nbt_for(
+            LootEngine::vanilla_for(f.store.version().worldgen()).unwrap(),
+            &tag,
+            kind,
+        )
+        .unwrap();
         for (n, stack) in inventory.slots().iter().enumerate() {
             assert_eq!(
                 stack.as_ref().map_or(Value::Null, |s| s.to_json()),

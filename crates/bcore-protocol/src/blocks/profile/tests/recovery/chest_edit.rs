@@ -55,6 +55,7 @@ fn hit(pos: BlockPos) -> BlockHit {
 pub(super) fn mine(store: ChunkStore, live: bool) {
     let (server, mut owner, viewer) = open(store, 1);
     let world = server.world();
+    let plain = |id, n| plain_for(world.version(), id, n);
     let miner = server.join(NAMES[0], [2; 16]);
     ready(&miner, [14.5, 65., 7.5]);
     let [left, right] = positions();
@@ -107,6 +108,7 @@ pub(super) fn mine(store: ChunkStore, live: bool) {
 pub(super) fn place(store: ChunkStore, live: bool) {
     let (server, mut owner, builder) = open(store, 0);
     let world = server.world();
+    let plain = |id, n| plain_for(world.version(), id, n);
     let right = positions()[1];
     ready(&builder, [16.5, 65., 4.5]);
     for _ in 0..10 {
@@ -150,6 +152,7 @@ const BROKEN: [i32; 6] = [1, 5, 0, -1, 7, 1];
 const REBUILT: [i32; 6] = [8, 5, 0, 0, 0, 0];
 
 fn check(store: &ChunkStore, expected: [i32; 6]) {
+    let plain = |id, n| plain_for(store.version(), id, n);
     for (i, name) in NAMES.into_iter().enumerate() {
         let snapshot = storage::read(store, SEED, Key::offline(name))
             .unwrap()
@@ -182,7 +185,11 @@ fn check(store: &ChunkStore, expected: [i32; 6]) {
         let tag = col.feature_block_entities()[&(x, 65, 4)]
             .full_nbt()
             .unwrap();
-        let chest = ChestInventory::from_nbt(LootEngine::vanilla().unwrap(), &tag).unwrap();
+        let chest = ChestInventory::from_nbt(
+            LootEngine::vanilla_for(store.version().worldgen()).unwrap(),
+            &tag,
+        )
+        .unwrap();
         assert!(chest.loot_table().is_none());
         assert_eq!(
             chest.slots().iter().flatten().count(),
@@ -199,7 +206,7 @@ fn check(store: &ChunkStore, expected: [i32; 6]) {
     let entities = compound_list(raw.get("Entities").unwrap()).unwrap();
     let stacks: Vec<_> = entities
         .iter()
-        .map(|e| crate::blocks::stack::read_stack(e.get("Item").unwrap()).unwrap())
+        .map(|e| crate::blocks::stack::read_stack(store.version(), e.get("Item").unwrap()).unwrap())
         .collect();
     let ground: Vec<_> = [
         plain(item::BREAD, expected[4] as u8),

@@ -9,7 +9,7 @@ mod damage;
 pub(super) struct Spawn {
     pub id: i32,
     pub uuid: [u8; 16],
-    pos: [f64; 3],
+    pub(super) pos: [f64; 3],
     moving: bool,
 }
 
@@ -54,7 +54,7 @@ pub(super) fn only_spawn(c: &Client) -> Spawn {
     first
 }
 
-fn ints(values: &[i32]) -> Vec<u8> {
+pub(super) fn ints(values: &[i32]) -> Vec<u8> {
     let mut buf = Vec::new();
     for &n in values {
         encode_varint(n, &mut buf);
@@ -76,7 +76,7 @@ pub(super) fn expect_bread(c: &mut Client, id: i32, count: u8) {
     assert_eq!(&r.get_ref()[r.position() as usize..], &[255]);
 }
 
-fn landed(c: &mut Client, id: i32) {
+pub(super) fn landed(c: &mut Client, id: i32) {
     let prefix = ints(&[id]);
     wait(c, Wire::PlayTeleportEntity, |p| {
         p.starts_with(&prefix) && p.last() == Some(&1)
@@ -209,7 +209,7 @@ fn throwing_an_enchanted_chest_slot_preserves_the_patch_until_pickup_after_resta
         assert_eq!(legs, native()[3]);
         click(&mut c, 1, 1, 3, 1, 4);
         assert!(contents(&mut c, 1, 2)[3].is_null());
-        let id = dropped_leggings(&mut c, &legs);
+        let id = dropped_stack(&mut c, &legs);
         let original = only_spawn(&c);
         landed(&mut c, id);
         live.stop();
@@ -218,7 +218,7 @@ fn throwing_an_enchanted_chest_slot_preserves_the_patch_until_pickup_after_resta
         let after = fixture.bytes();
         let live = fixture.live();
         let mut c = Client::join_version(live.address, "Builder", 2, true, v);
-        let id = dropped_leggings(&mut c, &legs);
+        let id = dropped_stack(&mut c, &legs);
         let restored = only_spawn(&c);
         assert_eq!(restored.uuid, original.uuid);
         assert_ne!(id, original.id);

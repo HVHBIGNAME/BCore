@@ -873,7 +873,7 @@ fn remap_creative_slot_payload(payload: &[u8], direction: CodecDirection) -> Opt
     let mut reader = PacketReader::new(payload);
     let mut out = Vec::with_capacity(payload.len());
     reader.copy_bytes(&mut out, 2)?;
-    reader.copy_item_stack(&mut out, direction)?;
+    reader.copy_creative_stack(&mut out, direction)?;
     if reader.remaining() != 0 {
         return None;
     }
@@ -938,7 +938,10 @@ fn remap_container_set_content_payload(
     Some(out)
 }
 
-fn remap_cursor_item_payload(payload: &[u8], direction: CodecDirection) -> Option<Vec<u8>> {
+pub(crate) fn remap_cursor_item_payload(
+    payload: &[u8],
+    direction: CodecDirection,
+) -> Option<Vec<u8>> {
     let mut reader = PacketReader::new(payload);
     let mut out = Vec::with_capacity(payload.len());
     reader.copy_item_stack(&mut out, direction)?;
@@ -955,10 +958,8 @@ fn remap_entity_metadata_payload_direction(
     remap_entity_metadata_payload_26_3(payload, direction)
 }
 
-/// Translate one outbound play packet encoded with 26.2 IDs/payloads into its
-/// 26.3 form. Block state IDs, entity types, item stacks (including nested
-/// component patches), and entity metadata values are remapped through the
-/// authenticated 26.2/26.3 tables.
+/// Translate an internal frame with a 776 packet layout to the 777 wire.
+/// Gameplay item and block-state IDs include the extensions for new 777 keys.
 pub fn translate_outbound_play_packet_26_2_to_26_3(
     id_26_2: i32,
     payload: &[u8],
@@ -1002,7 +1003,7 @@ pub fn translate_outbound_play_packet_26_2_to_26_3(
 }
 
 /// Translate a 26.3 frame with a 26.2 equivalent. The live reader preserves
-/// the additional teleport coordinates and the new mining direction separately.
+/// teleport coordinates, mining ordinals and native inventory actions separately.
 pub fn translate_inbound_play_packet_26_3_to_26_2(
     id_26_3: i32,
     payload: &[u8],
@@ -1355,7 +1356,7 @@ mod tests {
             assert_eq!(id, new_id, "item sample {name}");
             assert_eq!(translated, expected, "item sample {name}");
 
-            // Also verify the reverse creative-slot path over the same stack.
+            // Clientbound slots and cursors use inline component values.
             let old_stack = stack_tail(&old_payload, 2).unwrap();
             let new_stack = stack_tail(&expected, 2).unwrap();
             // Two slots (occupied, empty) and a non-empty cursor, multibyte state ID.
@@ -1365,17 +1366,10 @@ mod tests {
                 Some((18, content(&new_stack))),
                 "container sample {name}"
             );
-            let mut creative_new = 36i16.to_be_bytes().to_vec();
-            creative_new.extend_from_slice(&new_stack);
-            let (creative_id, creative_old) =
-                translate_inbound_play_packet_26_3_to_26_2(57, &creative_new)
-                    .unwrap_or_else(|| panic!("translate reverse item sample {name}"));
-            assert_eq!(creative_id, 56);
-            let mut expected_creative = 36i16.to_be_bytes().to_vec();
-            expected_creative.extend_from_slice(&old_stack);
             assert_eq!(
-                creative_old, expected_creative,
-                "reverse item sample {name}"
+                remap_cursor_item_payload(&new_stack, CodecDirection::To26_2),
+                Some(old_stack),
+                "reverse inline item sample {name}"
             );
         }
 

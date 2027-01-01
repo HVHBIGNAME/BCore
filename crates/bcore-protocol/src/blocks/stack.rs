@@ -7,33 +7,45 @@ use serde_json::Value;
 use std::io;
 
 use super::profile::invalid;
+use crate::chunk_store::ChunkStoreVersion;
 
 pub(super) type Slot = Option<ItemStack>;
 
-pub(super) fn stack_tag(item: &ItemStack) -> io::Result<Nbt> {
+pub(super) fn stack_tag(version: ChunkStoreVersion, item: &ItemStack) -> io::Result<Nbt> {
+    if !admitted(item) || !LootEngine::vanilla_for(version.worldgen()).is_ok_and(|e| e.owns(item)) {
+        return Err(invalid("invalid stack or foreign item catalog"));
+    }
     item.to_nbt()
         .map_err(|_| invalid("unsupported persistent item"))
 }
 
-pub(super) fn read_stack(tag: &Nbt) -> io::Result<ItemStack> {
-    let item = LootEngine::vanilla()
+pub(super) fn read_stack(version: ChunkStoreVersion, tag: &Nbt) -> io::Result<ItemStack> {
+    let item = LootEngine::vanilla_for(version.worldgen())
         .and_then(|engine| engine.item_stack_from_json(&tag.to_json()))
         .map_err(|_| invalid("invalid persistent item"))?
         .filter(admitted)
         .ok_or_else(|| invalid("empty or oversized item stack"))?;
-    if stack_tag(&item)? != *tag {
+    if stack_tag(version, &item)? != *tag {
         return Err(invalid("item differs from its persistent NBT"));
     }
     Ok(item)
 }
 
-pub(super) fn plain(item: u32, count: u8) -> Option<ItemStack> {
-    let name = bcore_registry::registry_key("ITEM", item)?;
-    let stack = LootEngine::vanilla()
+pub(super) fn plain_for(version: ChunkStoreVersion, item: u32, count: u8) -> Option<ItemStack> {
+    let native = match version {
+        ChunkStoreVersion::V26_2 => item,
+        ChunkStoreVersion::V26_3 => bcore_registry::remap_gameplay_item_to_26_3(item)?,
+    };
+    let stack = LootEngine::vanilla_for(version.worldgen())
         .ok()?
-        .item_stack(name, count.into())
+        .item_stack_by_id(native, count.into())
         .ok()?;
-    (!stack.is_empty() && stack.count() <= stack.max_stack_size()).then_some(stack)
+    admitted(&stack).then_some(stack)
+}
+
+#[cfg(test)]
+pub(super) fn plain(item: u32, count: u8) -> Option<ItemStack> {
+    plain_for(ChunkStoreVersion::V26_2, item, count)
 }
 
 pub(super) fn admitted(stack: &ItemStack) -> bool {
@@ -59,12 +71,14 @@ pub(super) fn write(out: &mut Vec<u8>, stack: Option<&ItemStack>) {
     };
     debug_assert!(admitted(stack));
     encode_varint(stack.count(), out);
-    encode_varint(stack.numeric_id() as i32, out);
+    encode_varint(stack.gameplay_id() as i32, out);
     let patch = stack.persistent_patch();
     encode_varint(patch.len() as i32, out);
     out.push(0); // The persistent chest codec has no removal entries.
     for (key, value) in patch {
-        let engine = LootEngine::vanilla().expect("initialized gameplay catalog");
+        // Shared frames use the 776 patch vocabulary. Stream26_3 translates
+        // these component IDs once, independently of the stack's native defaults.
+        let engine = LootEngine::vanilla().expect("initialized shared patch codec");
         let component = engine
             .component_numeric_id(key)
             .expect("persistent component");
@@ -141,19 +155,24 @@ mod tests {
             "../../../bcore-worldgen/tests/data/chest_loot_26_3.json"
         ))
         .unwrap();
-        let engine = LootEngine::vanilla().unwrap();
         let samples = data["samples"].as_object().unwrap();
         assert_eq!(samples.len(), 7);
-        for (key, input) in samples {
-            let stack = engine.item_stack_from_json(input).unwrap().unwrap();
-            let packet = packets::inventory_slot(8, Some(&stack));
-            let (id, bytes) = read_frame(&mut Cursor::new(packet)).unwrap();
-            let mapped = translate_outbound_play_packet_26_2_to_26_3(id, &bytes).unwrap();
-            for (version, (id, body)) in [("26.2", (id, bytes)), ("26.3", mapped)] {
-                let expected = &data[version]["packets"][key];
+        for version in [ChunkStoreVersion::V26_2, ChunkStoreVersion::V26_3] {
+            let engine = LootEngine::vanilla_for(version.worldgen()).unwrap();
+            for (key, input) in samples {
+                let stack = engine.item_stack_from_json(input).unwrap().unwrap();
+                let packet = packets::inventory_slot(8, Some(&stack));
+                let (id, bytes) = read_frame(&mut Cursor::new(packet)).unwrap();
+                let (id, body) = match version {
+                    ChunkStoreVersion::V26_2 => (id, bytes),
+                    ChunkStoreVersion::V26_3 => {
+                        translate_outbound_play_packet_26_2_to_26_3(id, &bytes).unwrap()
+                    }
+                };
+                let expected = &data[version.minecraft()]["packets"][key];
                 assert_eq!(id, expected[1].as_i64().unwrap() as i32);
                 let hex: String = body.iter().map(|byte| format!("{byte:02x}")).collect();
-                assert_eq!(expected[2], hex, "{version} {key}");
+                assert_eq!(expected[2], hex, "{version:?} {key}");
             }
         }
         for name in ["MOB_EFFECT", "POTION"] {

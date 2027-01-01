@@ -177,7 +177,7 @@ impl BlockOwner {
         let Some(stack) = inventory.get(slot) else {
             return;
         };
-        let item = stack.numeric_id();
+        let item = stack.gameplay_id();
         let Some(rule) = food(item) else { return };
         if context.life.vitals.food >= 20 && context.game_mode != GameMode::Creative {
             player
@@ -208,7 +208,7 @@ impl BlockOwner {
             || context.interaction_epoch != use_item.epoch
             || !self.inventories.get(&player.id).is_some_and(|inv| {
                 inv.hand(use_item.hand) == use_item.slot
-                    && inv.get(use_item.slot).map(|s| s.numeric_id()) == Some(use_item.item)
+                    && inv.get(use_item.slot).map(|s| s.gameplay_id()) == Some(use_item.item)
             })
         {
             context.life.stop_eating(player);

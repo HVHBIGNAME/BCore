@@ -7,6 +7,8 @@
 
 mod generated;
 pub use generated::*;
+mod items;
+pub use items::{gameplay_item_id, remap_26_3_item_to_gameplay, remap_gameplay_item_to_26_3};
 
 #[path = "../data/generated_26_3.rs"]
 #[allow(dead_code)]
@@ -362,11 +364,13 @@ pub fn remap_registry_id_26_3_to_26_2(registry: &str, id: u32) -> Option<u32> {
 
 /// Item IDs changed for 1465 of 1537 existing 26.2 items in 26.3.
 pub fn remap_item_26_2_to_26_3(id: u32) -> Option<u32> {
-    remap_registry_id_26_2_to_26_3("ITEM", id)
+    registry_key("ITEM", id)?;
+    remap_gameplay_item_to_26_3(id)
 }
 
 pub fn remap_item_26_3_to_26_2(id: u32) -> Option<u32> {
-    remap_registry_id_26_3_to_26_2("ITEM", id)
+    let old = remap_26_3_item_to_gameplay(id)?;
+    registry_key("ITEM", old).map(|_| old)
 }
 
 /// Entity-type IDs changed for 125 of 158 existing 26.2 entity types in 26.3.

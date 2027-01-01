@@ -3,6 +3,7 @@ use crate::loot::{
     self, FillOutcome, ItemStack, LootContext, LootEngine, LootError, LootRng, LootTable,
 };
 use crate::structure::template::Nbt;
+use crate::WorldgenVersion;
 use std::collections::BTreeMap;
 
 pub type ChestSlots = [Option<ItemStack>; 27];
@@ -11,6 +12,50 @@ pub type ChestSlots = [Option<ItemStack>; 27];
 pub enum ChestKind {
     Normal,
     Trapped,
+}
+
+impl super::PendingBlockEntity {
+    /// Keep opaque proto tags intact. Reject only an identifiable item from a
+    /// newer registry, without running a load codec or unpacking a loot table.
+    pub fn items_valid_for(&self, version: WorldgenVersion) -> bool {
+        if version == WorldgenVersion::V26_3 {
+            return true;
+        }
+        let Ok(tag) = self.full_nbt() else {
+            return false;
+        };
+        if !matches!(
+            tag.get("id").and_then(Nbt::string),
+            Some("minecraft:chest" | "minecraft:trapped_chest")
+        ) {
+            return true;
+        }
+        let items = tag.get("Items").and_then(Nbt::list).unwrap_or_default();
+        items.iter().all(|entry| {
+            let Some(id) = entry.get("id").and_then(Nbt::string) else {
+                return true;
+            };
+            let key = crate::structure::template::id(id);
+            bcore_registry::gameplay_item_id(&key)
+                .is_none_or(|item| bcore_registry::registry_key("ITEM", item).is_some())
+        })
+    }
+}
+
+impl crate::generation::FeatureBlockEntity {
+    /// A live chest exposes its physical slots to the Level. Validate them
+    /// against the world's catalog before accepting a saved column.
+    pub fn items_valid_for(&self, version: WorldgenVersion) -> bool {
+        let kind = match self.type_id {
+            bcore_registry::block_entity_type::CHEST => ChestKind::Normal,
+            bcore_registry::block_entity_type::TRAPPED_CHEST => ChestKind::Trapped,
+            _ => return true,
+        };
+        let Ok(tag) = self.full_nbt() else {
+            return false;
+        };
+        ChestInventory::for_level(version, &tag, kind).is_ok()
+    }
 }
 
 impl ChestKind {
@@ -39,6 +84,26 @@ pub struct ChestInventory {
 }
 
 impl ChestInventory {
+    pub(super) fn for_level(
+        version: WorldgenVersion,
+        tag: &Nbt,
+        kind: ChestKind,
+    ) -> loot::Result<Self> {
+        let inventory = Self::from_nbt_for(LootEngine::vanilla_for(version)?, tag, kind)?;
+        if inventory
+            .slots()
+            .iter()
+            .flatten()
+            .any(|s| s.count() > s.max_stack_size())
+        {
+            return Err(invalid(
+                "chest.Items",
+                "count exceeds the item's stack limit",
+            ));
+        }
+        Ok(inventory)
+    }
+
     /// Read a chest compound or metadata-free chest payload. A present `id` must
     /// be `minecraft:chest`. Pending loot skips `Items`, as native chest load does.
     /// The seed is loaded independently of the key, defaulting to zero if absent.
@@ -90,7 +155,7 @@ impl ChestInventory {
             if let Some(stack) = stack {
                 let path = format!("chest.slots[{slot}]");
                 let admitted = read_item(engine, &stack.to_nbt()?, &path)?;
-                if &admitted != stack {
+                if !engine.owns(stack) || &admitted != stack {
                     return Err(invalid(
                         &path,
                         "stack differs from the supplied item catalog",

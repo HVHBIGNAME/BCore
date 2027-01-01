@@ -3,6 +3,7 @@
 use bcore_worldgen::block_entity::ChestInventory;
 use bcore_worldgen::loot::{self, ItemStack, LootContext, LootEngine, LootWorld};
 use bcore_worldgen::structure::template::Nbt;
+use bcore_worldgen::WorldgenVersion;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -30,11 +31,6 @@ fn both_loaded_catalogs_agree_on_the_complete_supported_chest_table_set() {
     assert_eq!(data["repeat_matches"], true);
     assert_eq!(data["with_and_without_player_match"], true);
     assert_eq!(data["luck"].as_f64().unwrap().to_bits(), 0);
-    let engine = LootEngine::vanilla().unwrap();
-    let keys: BTreeSet<_> = engine
-        .table_keys()
-        .filter(|key| key.starts_with("minecraft:chests/") && engine.table(key).is_ok())
-        .collect();
     let observed: BTreeSet<_> = data["fills"]
         .as_object()
         .unwrap()
@@ -42,27 +38,46 @@ fn both_loaded_catalogs_agree_on_the_complete_supported_chest_table_set() {
         .map(String::as_str)
         .chain([MINESHAFT])
         .collect();
-    assert_eq!(keys, observed);
-    assert_eq!(keys.len(), 53);
-    for (version, digest) in [
-        ("26.2", bcore_registry::SERVER_JAR_SHA256),
-        ("26.3", bcore_registry::SERVER_JAR_SHA256_26_3),
+    assert_eq!(observed.len(), 53);
+    for (version, release, digest) in [
+        (
+            "26.2",
+            WorldgenVersion::V26_2,
+            bcore_registry::SERVER_JAR_SHA256,
+        ),
+        (
+            "26.3",
+            WorldgenVersion::V26_3,
+            bcore_registry::SERVER_JAR_SHA256_26_3,
+        ),
     ] {
+        let engine = LootEngine::vanilla_for(release).unwrap();
+        let keys: BTreeSet<_> = engine
+            .table_keys()
+            .filter(|key| key.starts_with("minecraft:chests/") && engine.table(key).is_ok())
+            .collect();
+        assert_eq!(keys, observed);
         let row = &data[version];
         assert_eq!(row["jar_sha256"], digest);
         let excluded = row["excluded"].as_array().unwrap();
         assert_eq!(row["counts"]["tables"], keys.len() + excluded.len());
         for key in excluded {
-            assert!(!engine
-                .table(key.as_str().unwrap())
-                .is_ok_and(|table| !table.is_missing()));
+            assert!(
+                engine.table(key.as_str().unwrap()).is_err(),
+                "{version} {key}"
+            );
         }
     }
 }
 
 #[test]
 fn every_seeded_fill_matches_both_servers_and_survives_typed_nbt() {
-    let engine = LootEngine::vanilla().unwrap();
+    for version in [WorldgenVersion::V26_2, WorldgenVersion::V26_3] {
+        check_fills(LootEngine::vanilla_for(version).unwrap());
+    }
+}
+
+fn check_fills(engine: &LootEngine) {
     let data: Value = serde_json::from_str(FIXTURE).unwrap();
     let mut cases = 0;
     let mut occupied = 0;

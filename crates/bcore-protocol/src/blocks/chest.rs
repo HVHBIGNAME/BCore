@@ -363,10 +363,10 @@ mod tests {
     }
 
     #[test]
-    fn native_lid_predicates_and_shared_item_limits_are_indexed_in_the_right_release() {
+    fn native_lid_predicates_and_all_item_limits_are_indexed_in_the_right_release() {
         let data: Value = serde_json::from_slice(CAPTURE).unwrap();
-        let engine = LootEngine::vanilla().unwrap();
         for v in [ChunkStoreVersion::V26_2, ChunkStoreVersion::V26_3] {
+            let engine = LootEngine::vanilla_for(v.worldgen()).unwrap();
             let rules = &data[v.minecraft()];
             let mut state = 0;
             for row in rules["conductors"].as_array().unwrap() {
@@ -384,26 +384,15 @@ mod tests {
             }
             assert_eq!(state as usize, v.block_state_count());
             let mut id = 0;
-            let mut common = 0;
             for row in rules["limits"].as_array().unwrap() {
                 let end = row[0].as_u64().unwrap() as u32;
                 for native in id..=end {
-                    let internal = if v == ChunkStoreVersion::V26_3 {
-                        let Some(n) = bcore_registry::remap_item_26_3_to_26_2(native) else {
-                            continue;
-                        };
-                        n
-                    } else {
-                        native
-                    };
-                    let name = bcore_registry::registry_key("ITEM", internal).unwrap();
-                    let stack = engine.item_stack(name, 1).unwrap();
-                    assert_eq!(row[1], stack.max_stack_size(), "{v:?} {name}");
-                    common += 1;
+                    let stack = engine.item_stack_by_id(native, 1).unwrap();
+                    assert_eq!(row[1], stack.max_stack_size(), "{v:?} {}", stack.id());
                 }
                 id = end + 1;
             }
-            assert_eq!(common, 1537);
+            assert!(engine.item_stack_by_id(id, 1).is_err());
             assert_eq!(
                 id,
                 if v == ChunkStoreVersion::V26_3 {

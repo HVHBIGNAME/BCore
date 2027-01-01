@@ -3,8 +3,8 @@
 //! Tables, pools, entries, providers and functions are compiled once. Runtime
 //! evaluation uses the table graph and native-order registries, independently of
 //! the test fixtures. Item defaults and unchanged patches are shared by `Arc`.
-//! The built-in catalog uses 26.2 runtime exports. Historical native fixtures use
-//! [`CatalogSources::VANILLA_26_1`] explicitly.
+//! [`LootEngine::vanilla_for`] selects the world's item definitions and chest tables.
+//! Historical native fixtures use [`CatalogSources::VANILLA_26_1`] explicitly.
 //!
 //! ```
 //! use bcore_worldgen::loot::LootEngine;
@@ -88,7 +88,7 @@ pub struct CatalogSources<'a> {
 }
 
 impl CatalogSources<'static> {
-    /// Current vanilla data, exported through the initialized 26.2 server's
+    /// Legacy vanilla data, exported through the initialized 26.2 server's
     /// reloadable registry lookup and native codecs.
     pub const VANILLA: Self = Self {
         tables: include_str!("../../data/loot_26_2/tables.json"),
@@ -97,6 +97,16 @@ impl CatalogSources<'static> {
         instruments: include_str!("../../data/loot_26_2/instrument.json"),
         potions: include_str!("../../data/loot_26_2/potions.json"),
         registry_types: include_str!("../../data/loot_26_2/registry-types.json"),
+    };
+
+    /// 777 item defaults, component IDs, enchantments and chest tables. The
+    /// paired probe checks the shared instrument data and potion ID order.
+    pub const VANILLA_26_3: Self = Self {
+        tables: include_str!("../../data/loot_26_3/chests.json"),
+        items: include_str!("../../data/loot_26_3/items.json"),
+        enchantments: include_str!("../../data/loot_26_3/enchantment.json"),
+        registry_types: include_str!("../../data/loot_26_3/registry-types.json"),
+        ..Self::VANILLA
     };
 
     /// Preserved catalog for the independently captured 26.1 native fixtures.
@@ -169,12 +179,27 @@ pub struct LootEngine {
 }
 
 impl LootEngine {
-    /// Process-wide built-in catalog. Both success and initialization failure are
-    /// cached: repeated fills never parse the full JSON inputs.
+    /// Compatibility entry point for callers using the 26.2 catalog.
     pub fn vanilla() -> Result<&'static Self> {
-        static ENGINE: OnceLock<Result<LootEngine>> = OnceLock::new();
-        ENGINE
-            .get_or_init(|| Self::from_sources(CatalogSources::VANILLA))
+        Self::vanilla_for(crate::WorldgenVersion::V26_2)
+    }
+
+    /// Each world version owns a separate immutable catalog. Pin the feature
+    /// context during compilation so the first caller cannot select the biome tags.
+    pub fn vanilla_for(version: crate::WorldgenVersion) -> Result<&'static Self> {
+        static LEGACY: OnceLock<Result<LootEngine>> = OnceLock::new();
+        static CURRENT: OnceLock<Result<LootEngine>> = OnceLock::new();
+        let (engine, sources) = match version {
+            crate::WorldgenVersion::V26_2 => (&LEGACY, CatalogSources::VANILLA),
+            crate::WorldgenVersion::V26_3 => (&CURRENT, CatalogSources::VANILLA_26_3),
+        };
+        engine
+            .get_or_init(|| {
+                crate::block_predicate::with_feature_version_26_3(
+                    version == crate::WorldgenVersion::V26_3,
+                    || Self::from_sources(sources),
+                )
+            })
             .as_ref()
             .map_err(Clone::clone)
     }
@@ -247,9 +272,39 @@ impl LootEngine {
         Ok(ItemStack::new(self.registry.item(key)?, count))
     }
 
+    /// The ID is local to this catalog, including entries inserted before old keys.
+    pub fn item_stack_by_id(&self, id: u32, count: i32) -> Result<ItemStack> {
+        Ok(ItemStack::new(
+            self.registry.item_by_index(id as usize)?,
+            count,
+        ))
+    }
+
+    /// Persistent owners cannot mix stacks with a different set of defaults.
+    pub fn owns(&self, stack: &ItemStack) -> bool {
+        self.registry
+            .items
+            .get(stack.definition().numeric_id() as usize)
+            .is_some_and(|definition| std::sync::Arc::ptr_eq(definition, stack.definition()))
+    }
+
+    /// Resolve tag membership in the order exposed by this server's holder set.
+    pub fn item_tag(&self, tag: &str) -> Option<impl Iterator<Item = &ItemDefinition>> {
+        Some(
+            self.registry
+                .item_tags
+                .get(tag)?
+                .iter()
+                .map(|&i| self.registry.items[i].as_ref()),
+        )
+    }
+
     /// Validate, normalize and apply a component against this catalog. A failure
     /// leaves the stack unchanged. Unknown codecs/registry IDs are rejected.
     pub fn set_component(&self, stack: &mut ItemStack, key: &str, value: Value) -> Result<()> {
+        if !self.owns(stack) {
+            return Err(json::invalid(key, "stack belongs to another item catalog"));
+        }
         let (key, value) = persistence::normalize(&self.registry, key, &value)?;
         stack.set(&key, value);
         Ok(())

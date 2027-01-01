@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::io::Cursor;
 
 use super::{bounded, bytes, encode_varint, PacketError};
+use crate::protocol::ProtocolVersion;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClickKind {
@@ -35,6 +36,7 @@ pub(super) struct Translation {
 
 fn registry(
     input: &mut Cursor<&[u8]>,
+    version: ProtocolVersion,
     mapping: &mut Option<&mut Translation>,
     name: &str,
 ) -> Result<u32, PacketError> {
@@ -47,14 +49,21 @@ fn registry(
             .extend_from_slice(&input.get_ref()[out.copied..at]);
         encode_varint(legacy as i32, &mut out.bytes);
         out.copied = input.position() as usize;
-    } else if bcore_registry::registry_key(name, id).is_none() {
-        return Err(PacketError::Malformed("unknown predicted registry id"));
+    } else {
+        let source = match version {
+            ProtocolVersion::V26_2 => bcore_registry::vanilla(),
+            ProtocolVersion::V26_3 => bcore_registry::vanilla_26_3(),
+        };
+        if id as usize >= source.registries[name].len() {
+            return Err(PacketError::Malformed("unknown predicted registry id"));
+        }
     }
     Ok(id)
 }
 
 fn prediction(
     input: &mut Cursor<&[u8]>,
+    version: ProtocolVersion,
     mapping: &mut Option<&mut Translation>,
 ) -> Result<(), PacketError> {
     match bytes::<1>(input)?[0] {
@@ -62,7 +71,9 @@ fn prediction(
         1 => {}
         _ => return Err(PacketError::Malformed("invalid predicted stack flag")),
     }
-    registry(input, mapping, "ITEM")?;
+    if registry(input, version, mapping, "ITEM")? == 0 {
+        return Err(PacketError::Malformed("air in present predicted stack"));
+    }
     if bounded(input, 99, "invalid predicted stack count")? == 0 {
         return Err(PacketError::Malformed("zero count for present stack"));
     }
@@ -70,7 +81,7 @@ fn prediction(
     for added in [true, false] {
         let entries = bounded(input, 128, "too many predicted components")?;
         for _ in 0..entries {
-            if !ids.insert(registry(input, mapping, "DATA_COMPONENT_TYPE")?) {
+            if !ids.insert(registry(input, version, mapping, "DATA_COMPONENT_TYPE")?) {
                 return Err(PacketError::Malformed("duplicate predicted component"));
             }
             if added {
@@ -83,6 +94,7 @@ fn prediction(
 
 pub(super) fn decode(
     input: &mut Cursor<&[u8]>,
+    version: ProtocolVersion,
     mut mapping: Option<&mut Translation>,
 ) -> Result<Click, PacketError> {
     let window = bounded(input, i32::MAX, "invalid window id")?;
@@ -105,9 +117,9 @@ pub(super) fn decode(
         if index < 0 || !seen.insert(index) {
             return Err(PacketError::Malformed("invalid predicted slot"));
         }
-        prediction(input, &mut mapping)?;
+        prediction(input, version, &mut mapping)?;
     }
-    prediction(input, &mut mapping)?;
+    prediction(input, version, &mut mapping)?;
     Ok(Click {
         window,
         state,
@@ -120,7 +132,7 @@ pub(super) fn decode(
 pub(crate) fn remap_click_26_3(data: &[u8]) -> Option<Vec<u8>> {
     let mut input = Cursor::new(data);
     let mut mapping = Translation::default();
-    decode(&mut input, Some(&mut mapping)).ok()?;
+    decode(&mut input, ProtocolVersion::V26_3, Some(&mut mapping)).ok()?;
     if input.position() as usize != data.len() {
         return None;
     }

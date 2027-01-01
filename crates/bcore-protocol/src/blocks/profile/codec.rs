@@ -145,11 +145,16 @@ fn abilities(mode: GameMode) -> Nbt {
 }
 
 impl Inventory {
-    fn save(&self, fields: &mut Fields, extra: &mut Fields) -> io::Result<()> {
+    fn save(
+        &self,
+        fields: &mut Fields,
+        extra: &mut Fields,
+        version: ChunkStoreVersion,
+    ) -> io::Result<()> {
         let mut values = Vec::new();
         for slot in 0..36 {
             if let Some(stack) = self.get(slot) {
-                let mut item = stack_tag(stack)?;
+                let mut item = stack_tag(version, stack)?;
                 item.compound_mut()
                     .expect("item compound")
                     .insert("Slot".into(), Nbt::Byte(slot as i8));
@@ -158,10 +163,10 @@ impl Inventory {
         }
         let mut equipment = Fields::new();
         if let Some(item) = self.get(40) {
-            equipment.insert("offhand".into(), stack_tag(item)?);
+            equipment.insert("offhand".into(), stack_tag(version, item)?);
         }
         if let Some(item) = self.cursor() {
-            extra.insert("cursor".into(), stack_tag(item)?);
+            extra.insert("cursor".into(), stack_tag(version, item)?);
         }
         fields.insert("equipment".into(), Nbt::Compound(equipment));
         fields.insert("SelectedItemSlot".into(), Nbt::Int(self.selected.into()));
@@ -175,7 +180,7 @@ impl Inventory {
         Ok(())
     }
 
-    fn load(fields: &Fields, extra: &Fields) -> io::Result<Self> {
+    fn load(fields: &Fields, extra: &Fields, version: ChunkStoreVersion) -> io::Result<Self> {
         let mut inv = Self::default();
         let selected = fields.int("SelectedItemSlot")?;
         let rows = compound_list(fields.required("Inventory")?)?;
@@ -195,14 +200,15 @@ impl Inventory {
             if inv.get(slot).is_some() {
                 return Err(invalid("duplicate inventory Slot"));
             }
-            inv.set(slot, Some(read_stack(&Nbt::Compound(item))?));
+            inv.set(slot, Some(read_stack(version, &Nbt::Compound(item))?));
         }
         let equipment = fields
             .required("equipment")?
             .compound()
             .map_err(|_| invalid("expected equipment compound"))?;
-        inv.set(40, equipment.get("offhand").map(read_stack).transpose()?);
-        inv.restore_cursor(extra.get("cursor").map(read_stack).transpose()?);
+        let read = |tag: &Nbt| read_stack(version, tag);
+        inv.set(40, equipment.get("offhand").map(read).transpose()?);
+        inv.restore_cursor(extra.get("cursor").map(read).transpose()?);
         inv.take_dirty();
         Ok(inv)
     }
@@ -266,7 +272,7 @@ impl Snapshot {
         let mut extra = identity(version, seed);
         extra.insert("rise".into(), Nbt::Double(ctx.motion.rise));
         ctx.life.save(&mut fields, &mut extra, version);
-        self.inventory.save(&mut fields, &mut extra)?;
+        self.inventory.save(&mut fields, &mut extra, version)?;
         fields.insert("bcore".into(), Nbt::Compound(extra));
         Ok(Nbt::Compound(fields))
     }
@@ -312,7 +318,7 @@ impl Snapshot {
         }
         let snapshot = Self {
             context,
-            inventory: Inventory::load(fields, extra)?,
+            inventory: Inventory::load(fields, extra, version)?,
         };
         // Reject any unsupported field, component, type or ability combination
         // instead of silently stripping data the next time this player saves.

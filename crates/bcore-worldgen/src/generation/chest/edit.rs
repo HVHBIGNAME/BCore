@@ -5,7 +5,7 @@ use super::state::{relative, ChestState};
 use super::{
     block_entity_error, center, load_entity, local, loot_error, standard_chest, ChestEdit,
     ChestMember, ChestSlots, FeatureBlockEntity, GenerationError, LevelAccess, LootContext,
-    LootEngine, MaterializedBlockEntity,
+    MaterializedBlockEntity,
 };
 use crate::block_entity::PendingBlockEntity;
 use crate::block_predicate::Direction;
@@ -48,7 +48,11 @@ impl LevelAccess<'_> {
         let mut detached = None;
         let prepared = match action {
             ChestEdit::Place(_) => {
-                create = Some(empty_chest(pos, changes.blocks[0].after)?);
+                create = Some(empty_chest(
+                    self.generator.version(),
+                    pos,
+                    changes.blocks[0].after,
+                )?);
                 prepare(&changes.blocks, None)
             }
             ChestEdit::Break => {
@@ -98,7 +102,7 @@ impl LevelAccess<'_> {
 
     fn removed_chest(&self, pos: BlockPos) -> Result<Option<ChestMember>, GenerationError> {
         let key = pos.chunk();
-        let engine = LootEngine::vanilla().map_err(|e| loot_error(key, e))?;
+        let engine = self.chest_catalog(key)?;
         let Some(mut member) = ChestMember::load(&self.state, key, local(pos), engine, false)?
         else {
             return Ok(None);
@@ -167,8 +171,9 @@ impl LevelAccess<'_> {
                 .region
                 .owned_chunk_ref(p.chunk())
                 .expect("loaded neighbor");
-            let Some((entity, _, origin, _)) = load_entity(&chunk, local(p), false)
-                .map_err(|e| block_entity_error(p.chunk(), "chest connection", e))?
+            let Some((entity, _, origin, _)) =
+                load_entity(&chunk, local(p), false, self.generator.version())
+                    .map_err(|e| block_entity_error(p.chunk(), "chest connection", e))?
             else {
                 return Ok(None);
             };
@@ -189,10 +194,14 @@ impl LevelAccess<'_> {
     }
 }
 
-fn empty_chest(pos: BlockPos, state: u32) -> Result<FeatureBlockEntity, GenerationError> {
+fn empty_chest(
+    version: crate::WorldgenVersion,
+    pos: BlockPos,
+    state: u32,
+) -> Result<FeatureBlockEntity, GenerationError> {
     let xyz = (pos.x, pos.y, pos.z);
     let entity = PendingBlockEntity::dummy(xyz)
-        .materialize(state, xyz)
+        .materialize_for(version, state, xyz)
         .map_err(|e| block_entity_error(pos.chunk(), "chest placement", e))?;
     match entity {
         MaterializedBlockEntity::Feature(chest) => Ok(chest),

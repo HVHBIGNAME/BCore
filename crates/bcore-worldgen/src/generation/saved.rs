@@ -36,7 +36,10 @@ pub struct SavedChunkData {
 }
 
 impl SavedChunkData {
-    fn into_chunk(self) -> Result<GeneratedChunk, GenerationError> {
+    fn into_chunk(
+        self,
+        version: crate::WorldgenVersion,
+    ) -> Result<GeneratedChunk, GenerationError> {
         validate_generation_pos(self.pos)?;
         let invalid = |detail: &str| GenerationError::InvalidSavedChunk {
             pos: self.pos,
@@ -88,13 +91,15 @@ impl SavedChunkData {
                     .is_some_and(|state| entity.matches_state(state))
         }) || chunk.feature_block_entities.iter().any(|(&p, entity)| {
             chunk.pending_block_entities.contains_key(&p)
+                || !entity.items_valid_for(version)
                 || !chunk
                     .get(p.0, p.1, p.2)
                     .is_some_and(|state| entity.valid_for(state, world_pos(p)))
         }) || chunk.pending_block_entities.iter().any(|(&p, entity)| {
-            !chunk
-                .get(p.0, p.1, p.2)
-                .is_some_and(|state| entity.valid_for(state, world_pos(p)))
+            !entity.items_valid_for(version)
+                || !chunk
+                    .get(p.0, p.1, p.2)
+                    .is_some_and(|state| entity.valid_for(state, world_pos(p)))
         }) {
             return Err(invalid("block entity owner, state or typed data"));
         }
@@ -147,7 +152,7 @@ impl GenerationWorld {
                         detail: "duplicate admission position".into(),
                     });
                 }
-                data.into_chunk()
+                data.into_chunk(self.version())
             })
             .collect::<Result<Vec<_>, _>>()?;
         let mut state = self.state.lock().map_err(|_| GenerationError::Poisoned)?;

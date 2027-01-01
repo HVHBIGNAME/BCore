@@ -16,9 +16,9 @@ const CUTS: [&str; 6] = [
 ];
 const NEAR: [f64; 3] = [7.5, 65., 2.5];
 
-fn inventory(count: u8) -> Inventory {
+fn inventory(version: ChunkStoreVersion, count: u8) -> Inventory {
     let mut inv = Inventory::default();
-    inv.set(7, plain(item::BREAD, count));
+    inv.set(7, plain_for(version, item::BREAD, count));
     inv.detached()
 }
 
@@ -42,7 +42,7 @@ fn seed(store: &ChunkStore, block: &str, entity: &Nbt) {
     ]));
     let drops = DropSnapshot::decode(&file::encode(&root).unwrap(), v, SEED).unwrap();
     let builder = Snapshot {
-        inventory: inventory(10),
+        inventory: inventory(v, 10),
         ..Default::default()
     };
     let key = Key::offline(NAMES[0]);
@@ -116,9 +116,15 @@ pub(super) fn advance(store: ChunkStore, live: bool, ticks: usize) {
         );
         assert_eq!(owner.drops.is_empty(), tick == 1);
         if taken {
-            assert_eq!(owner.inventories[&player.id].detached(), inventory(13));
+            assert_eq!(
+                owner.inventories[&player.id].detached(),
+                inventory(world.version(), 13)
+            );
         } else {
-            assert_eq!(owner.inventories[&player.id], inventory(10));
+            assert_eq!(
+                owner.inventories[&player.id],
+                inventory(world.version(), 10)
+            );
         }
     }
     assert!(owner.drops.snapshot(false).is_some());
@@ -136,7 +142,7 @@ fn check(store: &ChunkStore, item: Option<&Nbt>, near: bool, count: u8) {
         .unwrap()
         .unwrap();
     assert_eq!(saved.context.position, if near { NEAR } else { [0.; 3] });
-    assert_eq!(saved.inventory, inventory(count));
+    assert_eq!(saved.inventory, inventory(store.version(), count));
     let file = fs::File::open(store.root().join("bcore-items.dat")).unwrap();
     let tag = file::read(file).unwrap();
     let entities = compound_list(tag.get("Entities").unwrap()).unwrap();

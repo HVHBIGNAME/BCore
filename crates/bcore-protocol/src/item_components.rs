@@ -24,6 +24,12 @@ pub(crate) enum CodecDirection {
 
 impl CodecDirection {
     fn registry_id(self, registry: &str, id: u32) -> Option<u32> {
+        if registry == "ITEM" {
+            return match self {
+                Self::To26_3 => bcore_registry::remap_gameplay_item_to_26_3(id),
+                Self::To26_2 => bcore_registry::remap_item_26_3_to_26_2(id),
+            };
+        }
         match self {
             Self::To26_3 => bcore_registry::remap_registry_id_26_2_to_26_3(registry, id),
             Self::To26_2 => bcore_registry::remap_registry_id_26_3_to_26_2(registry, id),
@@ -32,7 +38,7 @@ impl CodecDirection {
 
     fn block_state_id(self, id: u32) -> Option<u32> {
         match self {
-            Self::To26_3 => bcore_registry::remap_block_state_26_2_to_26_3(id),
+            Self::To26_3 => bcore_registry::remap_worldgen_state_to_26_3(id),
             Self::To26_2 => bcore_registry::remap_block_state_26_3_to_26_2(id),
         }
     }
@@ -107,11 +113,16 @@ fn remap_sound_id(direction: CodecDirection, id: u32) -> Option<u32> {
 struct Reader<'a> {
     data: &'a [u8],
     at: usize,
+    component_depth: u8,
 }
 
 impl<'a> Reader<'a> {
     fn new(data: &'a [u8], at: usize) -> Self {
-        Self { data, at }
+        Self {
+            data,
+            at,
+            component_depth: 0,
+        }
     }
 
     fn remaining(&self) -> usize {
@@ -342,10 +353,19 @@ fn copy_block_state(
     Some(())
 }
 
+/// Only the outer patch of a creative slot uses length-prefixed values.
+/// Nested ItemStackTemplate patches always use the ordinary inline codec.
+#[derive(Clone, Copy)]
+enum PatchEncoding {
+    Inline,
+    Creative,
+}
+
 fn copy_item_stack(
     reader: &mut Reader<'_>,
     out: &mut Vec<u8>,
     direction: CodecDirection,
+    encoding: PatchEncoding,
 ) -> Option<()> {
     let count = reader.varint()?;
     write_varint(count, out);
@@ -355,7 +375,7 @@ fn copy_item_stack(
     let item = reader.varint()?;
     let mapped = direction.registry_id("ITEM", u32::try_from(item).ok()?)?;
     write_varint(mapped as i32, out);
-    copy_component_patch(reader, out, direction)
+    copy_component_patch(reader, out, direction, encoding)
 }
 
 /// `ItemStackTemplate` wire order is item id, count, component patch.
@@ -369,13 +389,14 @@ fn copy_item_template(
     write_varint(mapped as i32, out);
     let count = reader.varint()?;
     write_varint(count, out);
-    copy_component_patch(reader, out, direction)
+    copy_component_patch(reader, out, direction, PatchEncoding::Inline)
 }
 
 fn copy_component_patch(
     reader: &mut Reader<'_>,
     out: &mut Vec<u8>,
     direction: CodecDirection,
+    encoding: PatchEncoding,
 ) -> Option<()> {
     let added = reader.varint()?;
     let removed = reader.varint()?;
@@ -390,7 +411,20 @@ fn copy_component_patch(
         let key = direction.component_key(id)?;
         let mapped = direction.registry_id("DATA_COMPONENT_TYPE", id)?;
         write_varint(mapped as i32, out);
-        copy_component_value(key, reader, out, direction)?;
+        match encoding {
+            PatchEncoding::Inline => copy_component_value(key, reader, out, direction)?,
+            PatchEncoding::Creative => {
+                let length = reader.varint()? as usize;
+                let mut value = Reader::new(reader.bytes(length)?, 0);
+                let mut translated = Vec::new();
+                copy_component_value(key, &mut value, &mut translated, direction)?;
+                if value.remaining() != 0 {
+                    return None;
+                }
+                write_varint(i32::try_from(translated.len()).ok()?, out);
+                out.extend_from_slice(&translated);
+            }
+        }
     }
     for _ in 0..removed {
         let id = reader.varint()?;
@@ -844,29 +878,20 @@ fn copy_pot_decorations(
         CodecDirection::To26_2 => {
             // 26.2 ordered() defaults absent slots to minecraft:brick and
             // encodes four registry Item ids with no count/components.
-            let brick = bcore_registry::registry_id_26_3("ITEM", "minecraft:brick")?;
-            let mut items = [0i32; 4];
-            for index in 0..4 {
-                if copy_bool(reader, out)? {
-                    // Undo the boolean write above; 26.2 will write the list at end.
-                    out.pop();
-                    let id = reader.varint()?;
-                    let mapped = direction.registry_id("ITEM", u32::try_from(id).ok()?)?;
-                    items[index] = mapped as i32;
-                    let count = reader.varint()?;
-                    if count < 0 {
-                        return None;
-                    }
-                    let mut scratch = Vec::new();
-                    copy_component_patch(reader, &mut scratch, direction)?;
-                } else {
-                    out.pop();
-                    items[index] = brick as i32;
-                }
-            }
             write_varint(4, out);
-            for item in items {
-                write_varint(item, out);
+            for _ in 0..4 {
+                match reader.u8()? {
+                    0 => write_varint(bcore_registry::item::BRICK as i32, out),
+                    1 => {
+                        copy_registry_id(reader, out, direction, "ITEM")?;
+                        // Counts other than one and patched templates have no
+                        // lossless representation in the old list of IDs.
+                        if reader.varint()? != 1 || reader.varint()? != 0 || reader.varint()? != 0 {
+                            return None;
+                        }
+                    }
+                    _ => return None,
+                }
             }
         }
     }
@@ -956,6 +981,21 @@ fn copy_death_protection(
 }
 
 fn copy_component_value(
+    key: &str,
+    reader: &mut Reader<'_>,
+    out: &mut Vec<u8>,
+    direction: CodecDirection,
+) -> Option<()> {
+    if reader.component_depth >= 32 {
+        return None;
+    }
+    reader.component_depth += 1;
+    let result = copy_component_body(key, reader, out, direction);
+    reader.component_depth -= 1;
+    result
+}
+
+fn copy_component_body(
     key: &str,
     reader: &mut Reader<'_>,
     out: &mut Vec<u8>,
@@ -1295,7 +1335,7 @@ pub(crate) fn remap_entity_metadata_payload(
                     copy_nbt(&mut reader, &mut out)?;
                 }
             }
-            7 => copy_item_stack(&mut reader, &mut out, direction)?,
+            7 => copy_item_stack(&mut reader, &mut out, direction, PatchEncoding::Inline)?,
             8 => {
                 copy_bool(&mut reader, &mut out)?;
             }
@@ -1402,6 +1442,14 @@ impl<'a> PacketReader<'a> {
         out: &mut Vec<u8>,
         direction: CodecDirection,
     ) -> Option<()> {
-        copy_item_stack(&mut self.0, out, direction)
+        copy_item_stack(&mut self.0, out, direction, PatchEncoding::Inline)
+    }
+
+    pub(crate) fn copy_creative_stack(
+        &mut self,
+        out: &mut Vec<u8>,
+        direction: CodecDirection,
+    ) -> Option<()> {
+        copy_item_stack(&mut self.0, out, direction, PatchEncoding::Creative)
     }
 }

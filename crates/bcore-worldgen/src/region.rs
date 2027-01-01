@@ -360,7 +360,12 @@ impl FeatureRegion {
                 .get_mut(&(owner.x, owner.z))
                 .expect("readable block entity chunk"),
         )
-        .materialize_block_entity((x & 15) as usize, y, (z & 15) as usize)
+        .materialize_block_entity_for(
+            self.version(),
+            (x & 15) as usize,
+            y,
+            (z & 15) as usize,
+        )
     }
 
     pub(crate) fn beehive_snapshots(&self) -> BTreeMap<(i32, i32, i32), Vec<i32>> {

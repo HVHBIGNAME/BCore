@@ -15,7 +15,8 @@ use std::sync::Arc;
 
 use bcore_protocol::chunk::{block_state, ChunkColumn, MIN_Y};
 use bcore_protocol::chunk_store::{
-    decode_chunk_at, encode_chunk, ChunkStore, ChunkStoreError, FORMAT_VERSION, MAGIC,
+    decode_chunk_at, decode_chunk_version, encode_chunk, encode_chunk_version, ChunkStore,
+    ChunkStoreError, ChunkStoreVersion, FORMAT_VERSION, MAGIC,
 };
 use bcore_protocol::shared::{open_shared_server, ServerState};
 use bcore_protocol::world_state::{ChunkOrigin, World, WorldError};
@@ -404,6 +405,131 @@ fn repair_checksum(bytes: &mut [u8]) {
     bytes[end..].copy_from_slice(&checksum.to_le_bytes());
 }
 
+fn chest_with_boat(state: u32, key: &str, count: i32) -> ChunkColumn {
+    use bcore_worldgen::block_entity::{ChestInventory, ChestKind, ChestSlots, PendingBlockEntity};
+    use bcore_worldgen::loot::LootEngine;
+    use bcore_worldgen::structure::template::Nbt;
+    let kind = ChestKind::from_state(state).unwrap();
+    let engine = LootEngine::vanilla_for(ChunkStoreVersion::V26_3.worldgen()).unwrap();
+    let mut slots = ChestSlots::default();
+    slots[26] = Some(engine.item_stack(key, count).unwrap());
+    let mut tag = Nbt::Compound(
+        [
+            ("id".into(), Nbt::String(kind.id().into())),
+            ("x".into(), Nbt::Int(3)),
+            ("y".into(), Nbt::Int(65)),
+            ("z".into(), Nbt::Int(4)),
+        ]
+        .into(),
+    );
+    ChestInventory::with_slots(engine, slots, None, 0)
+        .unwrap()
+        .write_nbt_for(&mut tag, kind)
+        .unwrap();
+    let mut column = ChunkColumn::flat();
+    assert!(column.set(3, 65, 4, state));
+    assert!(column.set_pending_block_entity(
+        bcore_core::ChunkPos::new(0, 0),
+        3,
+        65,
+        4,
+        PendingBlockEntity::from_nbt(&tag)
+    ));
+    column
+}
+
+fn replace_boat(mut bytes: Vec<u8>, key: &[u8]) -> Vec<u8> {
+    // Change the projected, typed and original load data together so the file
+    // remains internally consistent apart from its registry membership.
+    let from = b"minecraft:cherry_boat";
+    assert_eq!(key.len(), from.len());
+    let mut changed = 0;
+    for at in 0..=bytes.len() - from.len() {
+        let part = &mut bytes[at..at + from.len()];
+        if part == from {
+            part.copy_from_slice(key);
+            changed += 1;
+        }
+    }
+    assert!(changed > 0);
+    repair_checksum(&mut bytes);
+    bytes
+}
+
+#[test]
+fn catalog_bcc_and_level_admission_check_chest_items_without_promoting_pending_tags() {
+    use bcore_core::ChunkPos;
+    use bcore_worldgen::GenerationWorld;
+    let pos = ChunkPos::new(0, 0);
+    let good = ChunkPos::new(1, 0);
+    let new = ChunkStoreVersion::V26_3;
+    let old = ChunkStoreVersion::V26_2;
+    for state in [block_state::CHEST, block_state::TRAPPED_CHEST] {
+        let mut common = chest_with_boat(state, "cherry_boat", 1);
+        let mut exclusive = chest_with_boat(state, "poplar_boat", 1);
+        for live in [false, true] {
+            if live {
+                for col in [&mut common, &mut exclusive] {
+                    assert!(col
+                        .materialize_block_entity_for(new, pos, 3, 65, 4)
+                        .unwrap());
+                }
+            }
+            let current = encode_chunk_version(0, 0, &exclusive, new).unwrap();
+            assert_eq!(decode_chunk_version(&current, new).unwrap(), exclusive);
+            assert!(matches!(
+                encode_chunk_version(0, 0, &exclusive, old),
+                Err(ChunkStoreError::InvalidBlockEntity)
+            ));
+            let legacy = encode_chunk(0, 0, &common);
+            let foreign = replace_boat(legacy.clone(), b"minecraft:poplar_boat");
+            assert_refused_without_overwrite(&Scratch::new("chest-items"), &foreign, |e| {
+                matches!(e, ChunkStoreError::InvalidBlockEntity)
+            });
+            let world = GenerationWorld::new(SEED);
+            assert!(world
+                .admit_saved_chunks(vec![
+                    ChunkColumn::flat().into_saved_data(good),
+                    exclusive.clone().into_saved_data(pos)
+                ])
+                .is_err());
+            assert!(
+                world.progress(good).unwrap().is_none() && world.progress(pos).unwrap().is_none()
+            );
+            let world = GenerationWorld::new_26_3(SEED);
+            world
+                .admit_saved_chunks(vec![exclusive
+                    .clone()
+                    .into_saved_data_with_worldgen(pos, true)])
+                .unwrap();
+            assert_eq!(
+                world.prepare_chunk_save(pos, 0).unwrap().block_entity_tags[&(3, 65, 4)].to_json()
+                    ["Items"][0]["id"],
+                "minecraft:poplar_boat"
+            );
+            let unsupported = replace_boat(legacy, b"minecraft:future_boat");
+            if live {
+                assert!(matches!(
+                    decode_chunk_version(&unsupported, old),
+                    Err(ChunkStoreError::InvalidBlockEntity)
+                ));
+            } else {
+                let mut inert = decode_chunk_version(&unsupported, old).unwrap();
+                assert!(inert
+                    .materialize_block_entity_for(old, pos, 3, 65, 4)
+                    .is_err());
+                assert_eq!(encode_chunk(0, 0, &inert), unsupported);
+            }
+        }
+        let mut over = chest_with_boat(state, "poplar_boat", 2);
+        let before = over.clone();
+        assert!(over
+            .materialize_block_entity_for(new, pos, 3, 65, 4)
+            .is_err());
+        assert_eq!(over, before);
+    }
+}
+
 fn assert_refused_without_overwrite(
     scratch: &Scratch,
     bytes: &[u8],
@@ -573,6 +699,25 @@ fn admitted_servers_keep_operator_files_inside_their_explicit_world_root() {
     let reopened = open_shared_server(&root, SEED).unwrap();
     assert!(reopened.is_op("MigrationOperator"));
     assert!(!reopened.is_op("ExistingOperator"));
+}
+
+#[test]
+fn catalog_listener_mismatch_stops_before_creating_world_metadata_or_ticking() {
+    for version in [ChunkStoreVersion::V26_2, ChunkStoreVersion::V26_3] {
+        let scratch = Scratch::new("listener");
+        let store = ChunkStore::at_version(&scratch.path, version);
+        let state = Arc::new(ServerState::with_world(World::with_store(SEED, store)));
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let wrong_listener = match version {
+            ChunkStoreVersion::V26_2 => bcore_protocol::server::run_with_state_26_3,
+            ChunkStoreVersion::V26_3 => bcore_protocol::server::run_with_state,
+        };
+        wrong_listener(listener, Arc::clone(&state));
+        assert!(state.is_shutting_down());
+        assert_eq!(state.clock_snapshot().game_time, 0);
+        assert_eq!(state.world().pending_payloads(), 0);
+        assert_eq!(fs::read_dir(&scratch.path).unwrap().count(), 0);
+    }
 }
 
 #[test]

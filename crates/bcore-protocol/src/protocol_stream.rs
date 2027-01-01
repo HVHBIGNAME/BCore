@@ -46,10 +46,17 @@ pub(crate) fn decode_input(
     id: i32,
     payload: Vec<u8>,
 ) -> Result<PlayInput, PacketError> {
-    if id == Packet::PlayPlayerAction.id(version) {
-        return Ok(PlayInput::Action(
-            packets::player_action(&payload, version)?.into(),
-        ));
+    for packet in [
+        Packet::PlayPlayerAction,
+        Packet::PlaySetCreativeModeSlot,
+        Packet::PlayContainerClick,
+    ] {
+        if id == packet.id(version) {
+            let common = packet.id(ProtocolVersion::V26_2);
+            let action = packets::parse_for(version, common, &payload)?
+                .ok_or(PacketError::Malformed("missing player action"))?;
+            return Ok(PlayInput::Action(action.into()));
+        }
     }
     if id == Packet::PlayAcceptTeleportation.id(version) {
         let confirm = match version {
@@ -100,7 +107,7 @@ pub(crate) fn decode_input(
 }
 
 /// Read wire bytes directly into the shared incremental frame reader. Only
-/// outbound writes contain batches of complete, internally encoded 776 frames.
+/// outbound writes contain batches of complete frames with common gameplay IDs.
 pub struct Stream26_3<'a> {
     inner: &'a mut TcpStream,
 }

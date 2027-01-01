@@ -34,6 +34,9 @@ pub(crate) struct BlockOwner {
 impl BlockOwner {
     pub(crate) fn new(server: &ServerState) -> Result<Self, WorldError> {
         bcore_worldgen::loot::LootEngine::vanilla()
+            .and_then(|_| {
+                bcore_worldgen::loot::LootEngine::vanilla_for(server.world().version().worldgen())
+            })
             .map_err(|_| WorldError::Mutation("invalid gameplay item and loot catalog"))?;
         Ok(Self {
             owner: server.world().bind_mutations()?,
@@ -348,14 +351,18 @@ impl BlockOwner {
             }
             packets::BlockPacket::Creative { slot, stack } => {
                 let inventory = self.inventories.entry(player.id).or_default();
-                if context.ready()
-                    && context.game_mode == GameMode::Creative
-                    && stack.is_none_or(|stack| bindings::supported_item(stack.item, stack.count))
-                {
-                    inventory.set(
-                        slot,
-                        stack.and_then(|s| super::stack::plain(s.item, s.count)),
-                    );
+                if context.ready() && context.game_mode == GameMode::Creative {
+                    match stack {
+                        None => inventory.set(slot, None),
+                        Some(s) => {
+                            if let Some(stack) =
+                                super::stack::plain_for(server.world().version(), s.item, s.count)
+                                    .filter(bindings::creative_stack)
+                            {
+                                inventory.set(slot, Some(stack));
+                            }
+                        }
+                    }
                 }
                 server.send_to(
                     player.id,

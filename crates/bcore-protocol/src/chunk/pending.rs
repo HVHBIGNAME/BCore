@@ -55,6 +55,23 @@ impl ChunkColumn {
         y: i32,
         z: usize,
     ) -> Result<bool, FeatureError> {
+        self.materialize_block_entity_for(
+            crate::chunk_store::ChunkStoreVersion::V26_2,
+            owner,
+            x,
+            y,
+            z,
+        )
+    }
+
+    pub fn materialize_block_entity_for(
+        &mut self,
+        version: crate::chunk_store::ChunkStoreVersion,
+        owner: ChunkPos,
+        x: usize,
+        y: i32,
+        z: usize,
+    ) -> Result<bool, FeatureError> {
         let local = (x, y, z);
         if self.block_entities.contains_key(&local)
             || self.feature_block_entities.contains_key(&local)
@@ -67,8 +84,11 @@ impl ChunkColumn {
         let pos = pending_world_pos(owner, x, y, z).ok_or_else(|| {
             FeatureError::InvalidConfig("pending block entity owner overflow".into())
         })?;
-        let data =
-            pending.materialize(self.get(x, y, z).expect("validated pending position"), pos)?;
+        let data = pending.materialize_for(
+            version.worldgen(),
+            self.get(x, y, z).expect("validated pending position"),
+            pos,
+        )?;
         match data {
             MaterializedBlockEntity::Generated(data) => {
                 self.block_entities.insert(local, data);

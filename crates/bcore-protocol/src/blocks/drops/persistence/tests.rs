@@ -1,5 +1,5 @@
 use super::*;
-use crate::blocks::drops::native::{item, oracle, VERSIONS};
+use crate::blocks::drops::native::{item, item_for, oracle, VERSIONS};
 use crate::blocks::BlockOwner;
 use crate::chunk::ChunkColumn;
 use crate::chunk_store::{ChunkStore, SaveBatch};
@@ -43,7 +43,7 @@ fn both_versions_round_trip_the_native_typed_tags_without_allocating_session_sta
     for version in VERSIONS {
         let mut drops = Drops::default();
         for sample in &samples {
-            let mut drop = SavedItem::read(sample).unwrap().spawn();
+            let mut drop = SavedItem::read(version, sample).unwrap().spawn();
             drop.viewers.insert(81, 63);
             drop.ticks = 122;
             drops.add(drop);
@@ -56,7 +56,7 @@ fn both_versions_round_trip_the_native_typed_tags_without_allocating_session_sta
         let decoded = DropSnapshot::decode(&bytes, version, SEED).unwrap();
         assert_eq!(decoded.encode(version, SEED).unwrap(), bytes);
         for ((saved, tag), original) in decoded.0.into_iter().zip(&samples).zip(&drops.items) {
-            assert_eq!(&saved.tag().unwrap(), tag);
+            assert_eq!(&saved.tag(version).unwrap(), tag);
             let restored = saved.spawn();
             assert_eq!(restored.uuid, original.uuid);
             assert_ne!(restored.entity.id, original.entity.id);
@@ -76,7 +76,7 @@ fn damaged_entities_round_trip_the_java_tags_and_resume_after_loading() {
     for v in VERSIONS {
         let mut drops = Drops::default();
         for tag in &samples {
-            let saved = SavedItem::read(tag).unwrap();
+            let saved = SavedItem::read(v, tag).unwrap();
             let restored = saved.spawn();
             assert!(restored.waiting_for_chunk && restored.first_tick);
             assert!(!restored.burning && restored.last_move.is_none());
@@ -85,7 +85,7 @@ fn damaged_entities_round_trip_the_java_tags_and_resume_after_loading() {
         let bytes = drops.snapshot(true).unwrap().encode(v, SEED).unwrap();
         let after = DropSnapshot::decode(&bytes, v, SEED).unwrap();
         for (saved, tag) in after.0.iter().zip(&samples) {
-            assert_eq!(&saved.tag().unwrap(), tag);
+            assert_eq!(&saved.tag(v).unwrap(), tag);
         }
         let mut burned = after.0.into_iter().nth(3).unwrap().spawn();
         assert_eq!((burned.condition.fire, burned.condition.health), (300, 1));
@@ -99,7 +99,7 @@ fn damaged_entities_round_trip_the_java_tags_and_resume_after_loading() {
 fn admission_rejects_timer_overflow_wrong_types_invalid_stacks_and_duplicate_uuids() {
     let [old, new] = VERSIONS;
     let mut drops = Drops::default();
-    drops.add(item("bread", 3));
+    drops.add(item_for(new, "bread", 3));
     let bytes = drops.snapshot(false).unwrap().encode(new, SEED).unwrap();
     assert!(DropSnapshot::decode(&bytes, old, SEED).is_err());
     assert!(DropSnapshot::decode(&bytes, new, SEED + 1).is_err());
@@ -175,6 +175,43 @@ fn admission_rejects_timer_overflow_wrong_types_invalid_stacks_and_duplicate_uui
 }
 
 #[test]
+fn catalog_only_drops_survive_reload_and_foreign_or_oversized_stacks_fail_closed() {
+    let [old, new] = VERSIONS;
+    let mut drops = Drops::default();
+    for (name, count) in [
+        ("poplar_chest_boat", 1),
+        ("white_cushion", 16),
+        ("poplar_wood", 64),
+    ] {
+        drops.add(item_for(new, name, count));
+    }
+    let snapshot = drops.snapshot(false).unwrap();
+    let bytes = snapshot.encode(new, SEED).unwrap();
+    let copy = DropSnapshot::decode(&bytes, new, SEED).unwrap();
+    assert_eq!(copy.0.len(), 3);
+    for (restored, original) in copy.0.iter().zip(&drops.items) {
+        assert_eq!(restored.uuid, original.uuid);
+        assert_eq!(restored.stack, original.stack);
+        let tag = restored.tag(new).unwrap();
+        assert!(SavedItem::read(old, &tag).is_err());
+    }
+    assert!(copy.encode(old, SEED).is_err());
+    drops.add(item_for(new, "poplar_chest_boat", 2));
+    assert!(drops.snapshot(false).unwrap().encode(new, SEED).is_err());
+    let mut old_file = file::read(&DropSnapshot::default().encode(old, SEED).unwrap()[..]).unwrap();
+    let foreign = file::read(&bytes[..])
+        .unwrap()
+        .get("Entities")
+        .unwrap()
+        .clone();
+    old_file
+        .compound_mut()
+        .unwrap()
+        .insert("Entities".into(), foreign);
+    assert!(DropSnapshot::decode(&file::encode(&old_file).unwrap(), old, SEED).is_err());
+}
+
+#[test]
 fn invalid_or_foreign_item_file_blocks_world_open_and_cannot_be_replaced() {
     let [old, new] = VERSIONS;
     let dir = Scratch::new(new);
@@ -237,7 +274,7 @@ fn dormant_items_resume_without_generating_terrain_then_despawn_durably() {
         let dir = Scratch::new(version);
         let store = &dir.0;
         let mut drops = Drops::default();
-        let mut drop = item("bread", 3);
+        let mut drop = item_for(version, "bread", 3);
         let uuid = drop.uuid;
         drop.entity.age = ITEM_LIFETIME - 2;
         drop.fall = 7.5;
@@ -273,14 +310,14 @@ fn dormant_items_resume_without_generating_terrain_then_despawn_durably() {
 
 #[test]
 fn one_full_world_snapshot_fits_the_bounded_codec_in_insertion_order() {
-    let mut drops = Drops::default();
-    for n in 0..DROP_LIMIT {
-        let mut drop = item("bread", (n % 64) as i32 + 1);
-        drop.entity.position.x = n as f64 * 1.1 - 500.;
-        drops.add(drop);
-    }
-    let snapshot = drops.snapshot(false).unwrap();
     for v in VERSIONS {
+        let mut drops = Drops::default();
+        for n in 0..DROP_LIMIT {
+            let mut drop = item_for(v, "bread", (n % 64) as i32 + 1);
+            drop.entity.position.x = n as f64 * 1.1 - 500.;
+            drops.add(drop);
+        }
+        let snapshot = drops.snapshot(false).unwrap();
         let bytes = snapshot.encode(v, SEED).unwrap();
         let after = DropSnapshot::decode(&bytes, v, SEED).unwrap();
         assert_eq!(after.0.len(), DROP_LIMIT);

@@ -31,7 +31,7 @@ fn seed_column(store: &ChunkStore, pos: BlockPos, side: &str, count: i32) -> u32
         ("y".into(), Nbt::Int(pos.y)),
         ("z".into(), Nbt::Int(pos.z)),
     ]));
-    let engine = LootEngine::vanilla().unwrap();
+    let engine = LootEngine::vanilla_for(store.version().worldgen()).unwrap();
     let mut slots = ChestSlots::default();
     slots[12] = Some(engine.item_stack("minecraft:bread", count).unwrap());
     ChestInventory::with_slots(engine, slots, None, 0)
@@ -45,7 +45,9 @@ fn seed_column(store: &ChunkStore, pos: BlockPos, side: &str, count: i32) -> u32
         4,
         PendingBlockEntity::from_nbt(&tag)
     ));
-    assert!(col.materialize_block_entity(pos.chunk(), x, 65, 4).unwrap());
+    assert!(col
+        .materialize_block_entity_for(store.version(), pos.chunk(), x, 65, 4)
+        .unwrap());
     store.save(pos.chunk().x, 0, &col).unwrap();
     state
 }
@@ -67,7 +69,7 @@ fn full_drop_list_keeps_the_powered_window_both_saved_columns_and_rng_unchanged(
         ];
         let mut dormant = Drops::default();
         for _ in 0..DROP_LIMIT {
-            dormant.add(item("dirt", 1));
+            dormant.add(item_for(v, "dirt", 1));
         }
         save(store, &dormant);
         let read = || {

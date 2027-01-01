@@ -75,7 +75,7 @@ impl BlockOwner {
         let Some(before) = updates.loaded_block(pos) else {
             return Ok(());
         };
-        let edit = if let Some(kind) = bindings::chest_item(stack.numeric_id()) {
+        let edit = if let Some(kind) = bindings::chest_item(stack.gameplay_id()) {
             let request = ChestPlacement {
                 kind,
                 yaw: context.rotation[0],
@@ -85,7 +85,7 @@ impl BlockOwner {
             self.place_chest(server, updates, player, context, pos, before, request)?
         } else {
             let Some(after) =
-                bindings::placement_state(stack.numeric_id(), stack.count() as u8, hit.face)
+                bindings::placement_state(stack.gameplay_id(), stack.count() as u8, hit.face)
             else {
                 return Ok(());
             };

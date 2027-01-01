@@ -179,10 +179,16 @@ pub(super) fn block_item(item: u32, count: u8) -> Option<u32> {
     placement_state(item, count, 1)
 }
 
-pub(super) fn supported_item(item: u32, count: u8) -> bool {
-    block_item(item, count).is_some()
-        || ((1..=64).contains(&count)
-            && (chest_item(item).is_some() || super::life::food(item).is_some()))
+pub(super) fn creative_stack(stack: &bcore_worldgen::loot::ItemStack) -> bool {
+    let id = stack.gameplay_id();
+    if chest_item(id).is_some() {
+        return true;
+    }
+    match stack.definition().places_block_entity() {
+        Some(has_entity) => !has_entity,
+        // The legacy creative contract is limited to known block and food bindings.
+        None => block_item(id, stack.count() as u8).is_some() || super::life::food(id).is_some(),
+    }
 }
 
 pub(super) fn chest_item(item: u32) -> Option<ChestKind> {

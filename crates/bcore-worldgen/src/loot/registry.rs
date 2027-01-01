@@ -1,7 +1,10 @@
 use super::{enchant::Enchantment, item::ItemDefinition, json, CatalogSources, Result};
 use serde::Deserialize;
 use serde_json::Value;
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 /// Effect metadata admitted by the captured chest tables. Other effect classes
 /// need registry authority before they can participate in this subset.
@@ -27,6 +30,7 @@ struct Tag {
 pub(super) struct Registry {
     pub items: Vec<Arc<ItemDefinition>>,
     pub item_names: HashMap<String, usize>,
+    pub item_tags: HashMap<String, Vec<usize>>,
     pub enchantments: Vec<Enchantment>,
     pub enchantment_names: HashMap<String, usize>,
     pub enchantment_tags: HashMap<String, Vec<usize>>,
@@ -111,14 +115,43 @@ pub(super) fn holders(
 impl Registry {
     pub fn load(sources: &CatalogSources<'_>) -> Result<Self> {
         let item_data = json::parse(sources.items, "items")?;
+        let modern = item_data.get("minecraft").is_some();
+        let rows = json::array(&item_data["items_native_order"], "items")?;
+        let block_entities = if modern {
+            let registry = bcore_registry::vanilla_26_3();
+            if item_data["minecraft"] != registry.minecraft
+                || item_data["protocol"] != registry.protocol
+                || item_data["data_version"] != registry.data_version
+                || item_data["jar_sha256"] != registry.jar_sha256
+                || rows.len() != registry.registries["ITEM"].len()
+            {
+                return Err(json::invalid("items", "26.3 registry identity mismatch"));
+            }
+            Some(
+                serde_json::from_value::<HashSet<String>>(item_data["block_entity_items"].clone())
+                    .map_err(|e| json::invalid("block entity items", e.to_string()))?,
+            )
+        } else {
+            None
+        };
         let mut items = Vec::new();
-        for row in json::array(&item_data["items_native_order"], "items")? {
+        for row in rows {
             let key = json::identifier(&row["key"], "item key")?;
             let id = json::int(&row["id"], &key)?;
             let max_stack_size = json::int(&row["max_stack_size"], &key)?;
-            if id < 0 || max_stack_size < 1 {
+            if id as usize != items.len() || max_stack_size < 1 {
                 return Err(json::invalid(&key, "invalid item ID or stack size"));
             }
+            let gameplay_id = if modern {
+                let expected = &bcore_registry::vanilla_26_3().registries["ITEM"][items.len()];
+                if expected.key != key {
+                    return Err(json::invalid(&key, "26.3 native item order differs"));
+                }
+                bcore_registry::remap_26_3_item_to_gameplay(expected.id)
+                    .ok_or_else(|| json::invalid(&key, "unmapped 26.3 item"))?
+            } else {
+                id as u32
+            };
             let defaults = serde_json::from_value(row["components"]["persistent"].clone())
                 .map_err(|e| json::invalid(&key, format!("component defaults: {e}")))?;
             let transient_types = serde_json::from_value(
@@ -126,14 +159,19 @@ impl Registry {
             )
             .map_err(|e| json::invalid(&key, format!("transient component inventory: {e}")))?;
             items.push(Arc::new(ItemDefinition {
+                places_block_entity: block_entities.as_ref().map(|names| names.contains(&key)),
                 key,
                 numeric_id: id as u32,
+                gameplay_id,
                 defaults,
                 max_stack_size,
                 transient_types,
             }));
         }
         let item_names = names(items.iter().map(|v| v.id()), "items")?;
+        if block_entities.is_some_and(|keys| keys.iter().any(|key| !item_names.contains_key(key))) {
+            return Err(json::invalid("items", "unknown block entity item"));
+        }
         let item_tags = tags(&item_data["tags"], &item_names, "item tags")?;
         let book = *item_names
             .get("minecraft:enchanted_book")
@@ -184,6 +222,7 @@ impl Registry {
             enchanted_book: items[book].clone(),
             items,
             item_names,
+            item_tags,
             enchantments,
             enchantment_names,
             enchantment_tags,
@@ -201,10 +240,17 @@ impl Registry {
             .item_names
             .get(&key)
             .ok_or_else(|| json::invalid(&key, "unknown item"))?;
-        let item = &self.items[*index];
+        self.item_by_index(*index)
+    }
+
+    pub fn item_by_index(&self, index: usize) -> Result<Arc<ItemDefinition>> {
+        let item = self
+            .items
+            .get(index)
+            .ok_or_else(|| json::invalid("item", "unknown item ID"))?;
         if !item.transient_types.is_empty() {
             return Err(json::unsupported(
-                &key,
+                item.id(),
                 "unserialized transient item defaults",
             ));
         }

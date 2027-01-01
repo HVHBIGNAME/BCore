@@ -10,7 +10,7 @@ use crate::feature_world::{FeatureError, Pos};
 use crate::loot::{self, FillOutcome, ItemStack, LootContext, LootEngine, LootRng, LootWorld};
 use crate::structure::template::{Nbt, TemplateBlockEntity};
 use crate::structure::template_pool::StructureAssets;
-use crate::GeneratedChunk;
+use crate::{GeneratedChunk, WorldgenVersion};
 
 type LocalPos = (usize, i32, usize);
 const BOUNDARY: &str = "chest unpack";
@@ -50,7 +50,7 @@ impl GenerationWorld {
         pos: ChunkPos,
         local: LocalPos,
     ) -> Result<Option<ChestInventory>, GenerationError> {
-        let engine = LootEngine::vanilla().map_err(|e| loot_error(pos, e))?;
+        let engine = LootEngine::vanilla_for(self.version()).map_err(|e| loot_error(pos, e))?;
         self.access_chest(pos, local, engine, |inventory, world, origin| {
             inventory.unpack_with_context(
                 engine,
@@ -71,7 +71,7 @@ impl GenerationWorld {
         context: LootContext<'_>,
         rng: &mut dyn LootRng,
     ) -> Result<Option<ChestInventory>, GenerationError> {
-        let engine = LootEngine::vanilla().map_err(|e| loot_error(pos, e))?;
+        let engine = LootEngine::vanilla_for(self.version()).map_err(|e| loot_error(pos, e))?;
         self.access_chest(pos, local, engine, |inventory, world, origin| {
             inventory.unpack_with_rng(
                 engine,
@@ -121,6 +121,10 @@ impl GenerationWorld {
 }
 
 impl LevelAccess<'_> {
+    fn chest_catalog(&self, pos: ChunkPos) -> Result<&'static LootEngine, GenerationError> {
+        LootEngine::vanilla_for(self.generator.version()).map_err(|e| loot_error(pos, e))
+    }
+
     fn loot_world(&self) -> ChestLootWorld<'_> {
         ChestLootWorld {
             state: &self.state,
@@ -184,7 +188,7 @@ impl LevelAccess<'_> {
         admitted: impl Fn(&ItemStack) -> bool,
         changed: impl FnOnce(&[ChunkPos]),
     ) -> Result<Option<Vec<ChestInventory>>, GenerationError> {
-        let engine = LootEngine::vanilla().map_err(|e| loot_error(layout.first().chunk(), e))?;
+        let engine = self.chest_catalog(layout.first().chunk())?;
         let Some(mut members) = self.menu_members(layout, engine)? else {
             return Ok(None);
         };
@@ -247,7 +251,7 @@ impl LevelAccess<'_> {
         {
             return Ok(false);
         }
-        let engine = LootEngine::vanilla().map_err(|e| loot_error(layout.first().chunk(), e))?;
+        let engine = self.chest_catalog(layout.first().chunk())?;
         let Some(members) = self.menu_members(layout, engine)? else {
             return Ok(false);
         };
@@ -320,8 +324,9 @@ impl ChestMember {
         let Some(chunk) = state.region.owned_chunk_ref(pos) else {
             return Ok(None);
         };
-        let Some((entity, block_state, origin, was_core)) = load_entity(&chunk, local, single_only)
-            .map_err(|e| block_entity_error(pos, BOUNDARY, e))?
+        let Some((entity, block_state, origin, was_core)) =
+            load_entity(&chunk, local, single_only, state.region.version())
+                .map_err(|e| block_entity_error(pos, BOUNDARY, e))?
         else {
             return Ok(None);
         };
@@ -414,6 +419,7 @@ fn load_entity(
     chunk: &GeneratedChunk,
     (x, y, z): LocalPos,
     single_only: bool,
+    version: WorldgenVersion,
 ) -> Result<Option<(FeatureBlockEntity, u32, Pos, bool)>, FeatureError> {
     let Some(state) = chunk.get(x, y, z) else {
         return Ok(None);
@@ -450,7 +456,7 @@ fn load_entity(
         }
         entity.clone()
     } else if let Some(pending) = chunk.pending_block_entities.get(&local) {
-        match pending.materialize(state, pos)? {
+        match pending.materialize_for(version, state, pos)? {
             MaterializedBlockEntity::Feature(entity) => entity,
             _ => {
                 return Err(FeatureError::InvalidConfig(

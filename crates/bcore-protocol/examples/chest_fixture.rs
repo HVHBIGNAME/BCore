@@ -4,7 +4,7 @@ use std::path::Path;
 
 use bcore_core::{BlockPos, ChunkPos};
 use bcore_protocol::chunk::{block_state, ChunkColumn};
-use bcore_protocol::chunk_store::ChunkStore;
+use bcore_protocol::chunk_store::{ChunkStore, ChunkStoreVersion};
 use bcore_worldgen::block_entity::{ChestKind, PendingBlockEntity};
 use bcore_worldgen::lighting::GenerationLight;
 use bcore_worldgen::structure::template::Nbt;
@@ -58,7 +58,7 @@ fn install(column: &mut ChunkColumn, pos: BlockPos, kind: ChestKind, right: bool
         PendingBlockEntity::from_nbt(&tag)
     ));
     assert!(column
-        .materialize_block_entity(pos.chunk(), x, y, z)
+        .materialize_block_entity_for(ChunkStoreVersion::V26_3, pos.chunk(), x, y, z)
         .unwrap());
 }
 

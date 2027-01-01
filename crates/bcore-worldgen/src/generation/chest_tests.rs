@@ -227,6 +227,63 @@ fn deferred(table: &str, seed: i64) -> Nbt {
 const MENU_POS: BlockPos = BlockPos::new(8, 80, 8);
 
 #[test]
+fn modern_inventory_survives_pending_lookup_save_and_removal_without_legacy_coercion() {
+    let engine = LootEngine::vanilla_for(WorldgenVersion::V26_3).unwrap();
+    let mut slots = ChestSlots::default();
+    for (slot, key, count) in [
+        (0, "poplar_sign", 16),
+        (5, "poplar_boat", 1),
+        (26, "poplar_log", 64),
+    ] {
+        slots[slot] = Some(engine.item_stack(key, count).unwrap());
+    }
+    let mut tag = deferred("minecraft:chests/simple_dungeon", 42);
+    ChestInventory::with_slots(engine, slots.clone(), None, 0)
+        .unwrap()
+        .write_nbt(&mut tag)
+        .unwrap();
+    for pending in [true, false] {
+        let legacy = world(&tag, pending);
+        convert(&legacy);
+        let original = legacy.chunk_snapshot(POS).unwrap();
+        assert!(legacy.unpack_chest(POS, LOCAL).is_err());
+        assert_eq!(original, legacy.chunk_snapshot(POS).unwrap());
+        let modern = fixture_world(GenerationWorld::new_26_3(42), &tag, pending);
+        convert(&modern);
+        assert_eq!(read_again(&modern).slots(), &slots);
+        let saved = saved_tag(&modern);
+        let reopened = fixture_world(GenerationWorld::new_26_3(42), &saved, true);
+        convert(&reopened);
+        assert_eq!(saved_tag(&reopened), saved);
+        let mut access = reopened.level_access().unwrap();
+        let mut foreign = slots.clone();
+        foreign[2] = Some(
+            LootEngine::vanilla()
+                .unwrap()
+                .item_stack("stone", 1)
+                .unwrap(),
+        );
+        assert!(access
+            .replace_chest_slots(MENU_POS, &slots, foreign)
+            .is_err());
+        let mut over = slots.clone();
+        over[0] = Some(slots[0].as_ref().unwrap().with_count(17));
+        assert!(!access.replace_chest_slots(MENU_POS, &slots, over).unwrap());
+        let (_, dropped) = access
+            .edit_chest(
+                MENU_POS,
+                bcore_registry::block_state::CHEST,
+                ChestEdit::Break,
+                0,
+                |_, actual| actual.cloned(),
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(dropped, slots);
+    }
+}
+
+#[test]
 fn level_batch_commits_only_matching_slots_preserving_seed_and_component_widths() {
     for pending in [true, false] {
         let seed = -7254086727650229488;
@@ -284,7 +341,7 @@ fn level_batch_commits_only_matching_slots_preserving_seed_and_component_widths(
         let tag = saved_tag(&world);
         assert_eq!(tag.get("LootTableSeed"), None);
         assert_eq!(tag.get("LootTable"), None);
-        let reopened = self::world(&tag, true);
+        let reopened = fixture_world(GenerationWorld::new_26_3(3), &tag, true);
         convert(&reopened);
         assert_eq!(read_again(&reopened).slots(), &slots);
     }

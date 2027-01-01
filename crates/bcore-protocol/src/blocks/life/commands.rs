@@ -126,7 +126,8 @@ impl BlockOwner {
                 Ok(format!("Игрок {name} убит"))
             }
             PlayerCommand::Give { item, count } => {
-                let stack = stack::plain(item, 1).ok_or("Этот предмет пока не поддерживается")?;
+                let stack = stack::plain_for(server.world().version(), item, 1)
+                    .ok_or("Этот предмет пока не поддерживается")?;
                 let inventory = self.inventories.entry(player.id).or_default();
                 // Simulate the insertion first. The command is atomic even at
                 // the item-entity cap or when the last slot only partly fits.
@@ -142,7 +143,7 @@ impl BlockOwner {
                 }
                 *inventory = after;
                 inventory.sync_player_slots(player);
-                let key = bcore_registry::registry_key("ITEM", item).expect("admitted item");
+                let key = stack.id();
                 Ok(format!("{name}: выдано {count} × {key}"))
             }
             PlayerCommand::Clear { item, limit } => {

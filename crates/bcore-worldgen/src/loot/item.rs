@@ -12,6 +12,8 @@ static EMPTY_COMPONENTS: Components = BTreeMap::new();
 pub struct ItemDefinition {
     pub(super) key: String,
     pub(super) numeric_id: u32,
+    pub(super) gameplay_id: u32,
+    pub(super) places_block_entity: Option<bool>,
     pub(super) defaults: Components,
     pub(super) max_stack_size: i32,
     pub(super) transient_types: Vec<String>,
@@ -26,6 +28,10 @@ impl ItemDefinition {
     }
     pub fn defaults(&self) -> &Components {
         &self.defaults
+    }
+    /// Native BlockItem query; absent on historical catalogs without this observation.
+    pub fn places_block_entity(&self) -> Option<bool> {
+        self.places_block_entity
     }
 }
 
@@ -59,6 +65,15 @@ impl ItemStack {
             0
         } else {
             self.item.numeric_id()
+        }
+    }
+    /// Internal ID for shared placement, mining, food rules and outgoing frames.
+    /// Use `numeric_id` for the actual registry order of the source catalog.
+    pub fn gameplay_id(&self) -> u32 {
+        if self.is_empty() {
+            0
+        } else {
+            self.item.gameplay_id
         }
     }
     pub fn definition(&self) -> &Arc<ItemDefinition> {

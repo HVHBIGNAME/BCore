@@ -147,8 +147,8 @@ public final class ChestLootReference {
         return data;
     }
 
-    public static void main(String[] args) throws Exception {
-        load(args[0].equals("26.3"));
+    static Map<String,Object> capture(boolean modern) throws Exception {
+        load(modern);
         Map<String,Object> tables = new TreeMap<>(), fills = new TreeMap<>(), locations = new TreeMap<>();
         Set<String> skip = Set.of("abandoned_camp_common_chest", "abandoned_camp_secret_chest", "shipwreck_map",
             "underwater_ruin_big", "underwater_ruin_small");
@@ -181,7 +181,12 @@ public final class ChestLootReference {
         data.put("fills",fills);
         data.put("mineshaft",locations);
         data.put("samples",samples);
-        data.put("packets",SurvivalReference.packets);
+        data.put("packets",new TreeMap<>(SurvivalReference.packets));
+        return data;
+    }
+
+    public static void main(String[] args) throws Exception {
+        Map<String,Object> data = capture(args[0].equals("26.3"));
         Object gson = Class.forName("com.google.gson.Gson").getConstructor().newInstance();
         System.out.println("SURVIVAL="+call(gson,"toJson",data));
     }

@@ -303,7 +303,7 @@ impl Inventory {
         let mut removed = 0;
         for slot in self.slots.iter_mut().chain([&mut self.cursor]) {
             let Some(stack) = slot else { continue };
-            if filter.is_some_and(|id| stack.numeric_id() != id) {
+            if filter.is_some_and(|id| stack.gameplay_id() != id) {
                 continue;
             }
             if limit == 0 {

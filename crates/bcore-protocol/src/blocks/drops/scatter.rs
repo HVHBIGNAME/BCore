@@ -1,5 +1,6 @@
 //! Level draws determine slot positions, splits and scatter. Block rewards
 //! also need a separate source for the item constructor's lateral motion.
+use crate::chunk_store::ChunkStoreVersion;
 use bcore_worldgen::block_entity::ChestSlots;
 use bcore_worldgen::loot::{LegacyRandom, LootRng};
 
@@ -7,13 +8,14 @@ use super::{stack, BlockPos, Drop, Drops, ItemStack, Position, DROP_LIMIT};
 
 #[derive(Clone)]
 pub(super) struct Scatter {
+    version: ChunkStoreVersion,
     level: LegacyRandom,
     item: LegacyRandom,
 }
 
 impl Default for Scatter {
     fn default() -> Self {
-        Self::new(0)
+        Self::new(0, ChunkStoreVersion::V26_2)
     }
 }
 
@@ -41,8 +43,9 @@ impl Scatter {
         [self.level.state(), self.item.state()]
     }
 
-    pub(super) fn new(seed: i64) -> Self {
+    pub(super) fn new(seed: i64, version: ChunkStoreVersion) -> Self {
         Self {
+            version,
             level: LegacyRandom::new(seed ^ 0x44524f5053),
             item: LegacyRandom::new(seed ^ 0x4954454d),
         }
@@ -58,7 +61,7 @@ impl Scatter {
         Spawn {
             position,
             motion: [lateral(), 0.2, lateral()],
-            stack: stack::plain(item, 1).expect("validated mining binding"),
+            stack: stack::plain_for(self.version, item, 1).expect("validated mining binding"),
             delay: 10,
         }
     }
