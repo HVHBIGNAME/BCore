@@ -75,9 +75,7 @@ pub(super) fn respawn(seed_hash: i64, mode: GameMode, death: Option<[f64; 3]>) -
 }
 
 pub(super) fn entity_event(event: u8) -> Vec<u8> {
-    let mut data = PLAYER.to_be_bytes().to_vec();
-    data.push(event);
-    frame(Packet::PlayEntityEvent, &data)
+    crate::gameplay::encode_entity_event(PLAYER, event)
 }
 
 pub(super) fn held(slot: u8) -> Vec<u8> {

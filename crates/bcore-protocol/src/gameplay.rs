@@ -34,7 +34,7 @@ pub const CB_UPDATE_TIME: i32 = 0x71;
 /// Clientbound `player_info_update` (tab list / player list).
 pub const CB_PLAYER_INFO_UPDATE: i32 = 0x46;
 
-/// Dedicated server default. The setting is scoped to a running world.
+/// Dedicated server default. The setting is scoped to one world.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Difficulty {
@@ -70,10 +70,18 @@ impl Difficulty {
 /// Clientbound entity event, including the client's permission-level projection.
 pub fn encode_permission_level(entity_id: i32, level: u8) -> Vec<u8> {
     assert!(level <= 4);
+    encode_entity_event(entity_id, 24 + level)
+}
+
+pub(crate) fn encode_entity_event(entity_id: i32, event: u8) -> Vec<u8> {
     let mut data = entity_id.to_be_bytes().to_vec();
-    data.push(24 + level);
+    data.push(event);
     let mut packet = Vec::new();
-    write_packet(&mut packet, 0x22, &data);
+    write_packet(
+        &mut packet,
+        Packet::PlayEntityEvent.id(ProtocolVersion::V26_2),
+        &data,
+    );
     packet
 }
 
@@ -123,19 +131,32 @@ impl Default for WorldClock {
 
 impl WorldClock {
     pub fn advance(&mut self) {
+        self.tick(true);
+    }
+
+    pub(crate) fn tick(&mut self, advance_time: bool) {
         self.game_time = self.game_time.saturating_add(1);
-        self.overworld_time = self.overworld_time.saturating_add(1);
-        self.end_time = self.end_time.saturating_add(1);
+        if advance_time {
+            self.overworld_time = self.overworld_time.saturating_add(1);
+            self.end_time = self.end_time.saturating_add(1);
+        }
     }
 
     pub fn encode(self) -> Vec<u8> {
-        encode_update_time(
-            self.game_time,
-            &[
-                ClockUpdate::running(CLOCK_END, self.end_time),
-                ClockUpdate::running(CLOCK_OVERWORLD, self.overworld_time),
-            ],
-        )
+        self.sync(true, true)
+    }
+
+    pub(crate) fn sync(self, advance_time: bool, include_end: bool) -> Vec<u8> {
+        let mut updates = [
+            ClockUpdate::running(CLOCK_END, self.end_time),
+            ClockUpdate::running(CLOCK_OVERWORLD, self.overworld_time),
+        ];
+        if !advance_time {
+            for update in &mut updates {
+                update.rate = 0.;
+            }
+        }
+        encode_update_time(self.game_time, &updates[usize::from(!include_end)..])
     }
 }
 

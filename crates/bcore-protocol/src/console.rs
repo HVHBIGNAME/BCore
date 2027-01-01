@@ -3,6 +3,7 @@
 use std::io::{self, BufRead};
 use std::thread;
 
+use crate::blocks::WorldCommand;
 use crate::command::{self, CommandContext, Destination, Effect};
 use crate::shared::SharedServer;
 
@@ -24,7 +25,7 @@ pub fn start(server: SharedServer) {
 }
 
 fn execute_line(server: &SharedServer, line: &str) {
-    let command_text = line.trim().trim_start_matches('/').trim();
+    let command_text = line.trim_start().trim_start_matches('/').trim_start();
     if command_text.is_empty() {
         return;
     }
@@ -64,12 +65,8 @@ fn execute_line(server: &SharedServer, line: &str) {
                     eprintln!("[BCore] Игрок {name} вышел с сервера");
                 }
             }
-            Effect::Difficulty(mode) => {
-                if let Some(mode) = mode {
-                    server.set_difficulty(*mode);
-                }
-                println!("[BCore] Сложность: {:?}", server.difficulty());
-            }
+            Effect::Difficulty(mode) => queue(server, WorldCommand::Difficulty(*mode)),
+            Effect::GameRule(rule) => queue(server, WorldCommand::Rule(*rule)),
             Effect::BanList(page) => println!("[BCore] {}", server.ban_page(*page)),
             Effect::Whisper { target, message } => {
                 println!("[BCore] {}", server.whisper("Server", target, message))
@@ -82,7 +79,7 @@ fn execute_line(server: &SharedServer, line: &str) {
                     player.kick();
                 }
             }
-            Effect::Stop => server.request_shutdown(),
+            Effect::Stop => queue(server, WorldCommand::Stop),
             Effect::SetOp { name, op } => {
                 if *op {
                     server.add_op(name);
@@ -91,13 +88,47 @@ fn execute_line(server: &SharedServer, line: &str) {
                 }
                 server.save_ops();
             }
-            Effect::SetDayTime(ticks) => server.set_day_time(*ticks),
+            Effect::SetDayTime(ticks) => queue(server, WorldCommand::SetDayTime(*ticks)),
+        }
+    }
+}
+
+fn queue(server: &SharedServer, command: WorldCommand) {
+    if let Err(error) = server.blocks.console(command) {
+        eprintln!("[BCore] {error}");
+        if matches!(command, WorldCommand::Stop) {
+            server.request_shutdown();
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use crate::game_rules::Rule;
+
+    #[test]
+    fn stop_follows_accepted_world_commands_and_prevents_later_changes() {
+        let server = SharedServer::default();
+        let mut owner = crate::blocks::BlockOwner::new(&server).unwrap();
+        execute_line(&server, "/gamerule keep_inventory true");
+        execute_line(&server, "stop");
+        execute_line(&server, "gamerule keep_inventory false");
+        assert!(!server.is_shutting_down());
+        owner.tick(&server).unwrap();
+        assert!(server.is_shutting_down());
+        assert!(server.rule(Rule::KeepInventory));
+        owner.finish(&server).unwrap();
+    }
+
+    #[test]
+    fn a_full_queue_cannot_lock_the_console_out_of_shutdown() {
+        let server = SharedServer::default();
+        while server.blocks.console(WorldCommand::SetDayTime(1)).is_ok() {}
+        execute_line(&server, "stop");
+        assert!(server.is_shutting_down());
+    }
+
     #[test]
     fn slash_is_optional() {
         assert_eq!("help", "/help".trim_start_matches('/'));

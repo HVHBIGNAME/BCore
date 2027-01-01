@@ -866,7 +866,7 @@ fn clock_values(packet: &Packet) -> (i64, Vec<(i32, i64)>) {
 
 #[test]
 fn time_changes_survive_periodic_updates_and_future_joins() {
-    let server = start_server();
+    let server = start_server_with_ops(&["ClockSetter"]);
     let mut alpha = Client::join(server.addr, "ClockSetter", 0x61);
     alpha.clear();
     alpha.send_command("time set night");

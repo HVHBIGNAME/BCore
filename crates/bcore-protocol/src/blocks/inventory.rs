@@ -309,7 +309,8 @@ impl Inventory {
         if self.cursor.clone().is_some_and(spawn) {
             self.cursor = None;
         }
-        self.selected = 0;
+        // The selected hotbar index belongs to the old player until restoreFrom.
+        self.drag = None;
         self.dirty = true;
         self.advance();
     }

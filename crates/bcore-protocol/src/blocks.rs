@@ -26,7 +26,7 @@ use crate::gameplay::GameMode;
 pub(crate) use drops::DropSnapshot;
 pub use life::Status;
 pub(crate) use profile::{FirstInventory, Key as ProfileKey, Login, Reservations};
-pub(crate) use queue::{BlockQueue, GameAction, PendingActions};
+pub(crate) use queue::{BlockQueue, GameAction, PendingActions, WorldCommand};
 pub(crate) use runtime::BlockOwner;
 
 #[derive(Debug, Clone)]

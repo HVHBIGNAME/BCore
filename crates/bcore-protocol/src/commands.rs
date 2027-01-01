@@ -42,6 +42,7 @@
 
 use bcore_core::varint::encode_varint;
 
+use crate::game_rules::{Rule, Spec};
 use crate::packet::{write_packet, write_string};
 
 /// Clientbound `declare_commands`.
@@ -76,6 +77,11 @@ const FLAG_SUGGESTIONS: u8 = 0x10;
 /// The parser of an argument node, together with its properties.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Parser {
+    Bool,
+    Integer {
+        min: i32,
+        max: i32,
+    },
     /// A single unquoted word.
     Word,
     /// The rest of the line, spaces included.
@@ -91,6 +97,8 @@ pub enum Parser {
 impl Parser {
     fn id(self) -> i32 {
         match self {
+            Parser::Bool => 0,
+            Parser::Integer { .. } => 3,
             Parser::Word | Parser::Greedy => PARSER_STRING,
             Parser::Message => PARSER_MESSAGE,
             Parser::Double => PARSER_DOUBLE,
@@ -100,6 +108,16 @@ impl Parser {
 
     fn write_properties(self, out: &mut Vec<u8>) {
         match self {
+            Parser::Bool => {}
+            Parser::Integer { min, max } => {
+                out.push(u8::from(min != i32::MIN) | (u8::from(max != i32::MAX) << 1));
+                if min != i32::MIN {
+                    out.extend(min.to_be_bytes());
+                }
+                if max != i32::MAX {
+                    out.extend(max.to_be_bytes());
+                }
+            }
             Parser::Word => encode_varint(STRING_SINGLE_WORD, out),
             Parser::Greedy => encode_varint(STRING_GREEDY_PHRASE, out),
             // brigadier:double takes a flags byte; 0 means neither min nor max.
@@ -259,11 +277,26 @@ impl CommandTree {
     }
 }
 
-/// Build the command tree BCore advertises at join.
-///
-/// Mirrors exactly what [`crate::command`] can execute, so the client never
-/// autocompletes a command the server would reject.
+/// Complete tree for operators and native callers.
 pub fn bcore_command_tree() -> CommandTree {
+    command_tree_for(true)
+}
+
+fn add_rules(tree: &mut CommandTree) {
+    let root = tree.literal("gamerule", false);
+    for &rule in Rule::ALL {
+        let parser = match rule.spec() {
+            Spec::Bool(_) => Parser::Bool,
+            Spec::Int(_, min, max) => Parser::Integer { min, max },
+        };
+        for key in [rule.name(), rule.key()] {
+            let query = tree.child_literal(root, key, true);
+            tree.argument(query, "value", parser, true);
+        }
+    }
+}
+
+pub(crate) fn command_tree_for(operator: bool) -> CommandTree {
     let mut tree = CommandTree::new();
 
     // /help
@@ -288,6 +321,9 @@ pub fn bcore_command_tree() -> CommandTree {
     let gamemode = tree.literal("gamemode", false);
     for mode in ["survival", "creative", "adventure", "spectator"] {
         tree.child_literal(gamemode, mode, true);
+    }
+    if operator {
+        add_rules(&mut tree);
     }
 
     // /tp [player] <x> <y> <z> [yaw pitch]
@@ -574,6 +610,38 @@ mod tests {
     }
 
     #[test]
+    fn operator_tree_advertises_both_native_spellings_for_every_rule() {
+        let expected = &crate::game_rules::tests::capture()["rules"]["dispatcher"]["children"];
+        assert_eq!(expected.as_array().unwrap().len(), 116);
+        for operator in [true, false] {
+            let (_, body) = framed_payload(&command_tree_for(operator).encode());
+            let tree = decode_tree(&body);
+            let root = tree
+                .nodes
+                .iter()
+                .find(|node| node.name.as_deref() == Some("gamerule"));
+            assert_eq!(root.is_some(), operator);
+            if let Some(root) = root {
+                let mut names: Vec<_> = root
+                    .children
+                    .iter()
+                    .map(|&i| {
+                        let query = &tree.nodes[i as usize];
+                        assert!(query.executable);
+                        assert_eq!(query.children.len(), 1);
+                        let setter = &tree.nodes[query.children[0] as usize];
+                        assert!(setter.executable);
+                        assert!(matches!(setter.parser, Some(0 | 3)));
+                        query.name.as_deref().unwrap()
+                    })
+                    .collect();
+                names.sort_unstable();
+                assert_eq!(serde_json::json!(names), *expected);
+            }
+        }
+    }
+
+    #[test]
     fn the_bcore_tree_round_trips_and_declares_every_command() {
         let tree = bcore_command_tree();
         let (id, body) = framed_payload(&tree.encode());
@@ -609,6 +677,7 @@ mod tests {
                 "effect",
                 "experience",
                 "gamemode",
+                "gamerule",
                 "give",
                 "help",
                 "kick",

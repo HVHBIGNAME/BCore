@@ -241,7 +241,7 @@ fn per_profile_streams_ignore_session_ids_worldgen_and_failed_deaths() {
     assert_ne!(after, other.drop_random.unwrap().state());
     assert_ne!(drops.items[0].thrower, drops.items[1].thrower);
     while drops.has_room() {
-        drops.mined(bcore_core::BlockPos::ZERO, item::BREAD);
+        drops.mined(bcore_core::BlockPos::ZERO, item::BREAD, true);
     }
     assert!(!drops.on_death(&a, &mut ctx, stack));
     assert_eq!(after, ctx.drop_random.unwrap().state());

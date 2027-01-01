@@ -1,4 +1,4 @@
-//! Named-root, gzip-compressed NBT for player and item files. Bounds apply to both
+//! Named-root, gzip-compressed NBT for gameplay files. Bounds apply to both
 //! compressed input and the expanded data, before allocating collections.
 use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
@@ -6,13 +6,16 @@ use std::io::{self, Read, Write};
 use bcore_worldgen::structure::template::Nbt;
 use flate2::{bufread::GzDecoder, write::GzEncoder, Compression};
 
+mod fields;
+pub(crate) use fields::{identity, Fields, Tags};
+
 const MAX_EXPANDED: usize = 4 * 1024 * 1024;
 pub(crate) const MAX_COMPRESSED: usize = MAX_EXPANDED + 64 * 1024;
 // An effect can have a hidden instance for each weaker amplifier.
 const MAX_DEPTH: usize = 264;
 const MAX_NODES: usize = 200_000;
 
-fn invalid(detail: &'static str) -> io::Error {
+pub(crate) fn invalid(detail: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, detail)
 }
 

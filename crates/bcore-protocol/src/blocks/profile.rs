@@ -14,7 +14,8 @@ use super::{inventory::Inventory, life::Life, PlayerContext};
 use crate::shared::{PlayerHandle, PlayerId, ServerState};
 use crate::world::PlayerView;
 
-pub(super) use codec::{compound_list, doubles, identity, invalid, uuid_tag, vector, Fields, Tags};
+pub(super) use crate::nbt::file::{identity, invalid, Fields, Tags};
+pub(super) use codec::{compound_list, doubles, uuid_tag, vector};
 
 /// Java UUIDUtil.createOfflinePlayerUUID. The login-start UUID is echoed on
 /// the wire for compatibility, but can never select somebody else's file.
@@ -103,8 +104,8 @@ impl FirstInventory {
         self.inventory.clone()
     }
 
-    pub(crate) fn join_frames(&self, life: &Life, out: &mut Vec<u8>) {
-        life.join_frames(out, self.inventory.selected);
+    pub(crate) fn join_frames(&self, life: &Life, out: &mut Vec<u8>, show_death: bool) {
+        life.join_frames(out, self.inventory.selected, show_death);
         out.extend(crate::gameplay::encode_game_state_change(13, 0.));
         out.extend(self.inventory.content());
     }

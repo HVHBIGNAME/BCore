@@ -141,6 +141,7 @@ use bcore_worldgen::{
 
 use crate::chunk::ChunkColumn;
 use crate::chunk_store::{ChunkStore, ChunkStoreError};
+use crate::game_rules::LiveSettings;
 
 /// The default world seed. `/seed` reports this.
 pub const DEFAULT_SEED: i64 = 0x0BC0_0E00_1234_5678u64 as i64;
@@ -225,6 +226,7 @@ struct WorldInner {
     native_requests: OnceLock<Result<NativeChunkRequests, NativeRequestError>>,
     store: Option<ChunkStore>,
     version: crate::chunk_store::ChunkStoreVersion,
+    settings: Arc<LiveSettings>,
     /// Encoded `map_chunk` payloads, keyed by chunk position.
     payloads: [PayloadShard; PAYLOAD_SHARDS],
     /// Serialize canonical block edits with payload snapshot/subscription publication.
@@ -258,10 +260,12 @@ impl World {
     /// Admit an existing authenticated world or initialize an empty directory.
     /// Validation precedes generation, queue startup, and any chunk writes.
     pub fn open(seed: i64, store: ChunkStore) -> Result<Self, ChunkStoreError> {
-        store.prepare_world(seed)?;
+        let settings = store.prepare_settings(seed)?;
         let version = store.version();
         let store = ChunkStore::at_version(std::fs::canonicalize(store.root())?, version);
-        Ok(Self::with_store(seed, store))
+        let world = Self::with_store(seed, store);
+        world.settings().initialize(settings);
+        Ok(world)
     }
 
     /// Registry/wire identity of this world (26.2 by default, 26.3 for a 26.3 store).
@@ -271,9 +275,14 @@ impl World {
 
     pub fn prepare_store(&self) -> Result<(), ChunkStoreError> {
         if let Some(store) = self.store() {
-            store.prepare_world(self.seed())?;
+            self.settings()
+                .initialize(store.prepare_settings(self.seed())?);
         }
         Ok(())
+    }
+
+    pub(crate) fn settings(&self) -> &Arc<LiveSettings> {
+        &self.inner.settings
     }
 
     /// A world that never touches the disk (used by tests and benchmarks).
@@ -317,6 +326,7 @@ impl World {
                 native_requests: OnceLock::new(),
                 store,
                 version,
+                settings: Arc::default(),
                 payloads: std::array::from_fn(|_| RwLock::new(HashMap::new())),
                 publication: RwLock::new(()),
                 levels: RwLock::new(HashMap::new()),

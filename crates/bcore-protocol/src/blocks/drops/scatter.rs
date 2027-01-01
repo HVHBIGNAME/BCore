@@ -51,19 +51,24 @@ impl Scatter {
         }
     }
 
-    fn reward(&mut self, pos: BlockPos, item: u32) -> Spawn {
+    fn reward(&mut self, pos: BlockPos, item: u32, enabled: bool) -> Option<Spawn> {
         let position = Position {
             x: f64::from(pos.x) + 0.25 + self.level.next_double() * 0.5,
             y: f64::from(pos.y) + 0.125 + self.level.next_double() * 0.5,
             z: f64::from(pos.z) + 0.25 + self.level.next_double() * 0.5,
         };
+        // Block.popResource samples the location before the rule guard. Only
+        // constructing an item consumes its independent velocity draws.
+        if !enabled {
+            return None;
+        }
         let mut lateral = || self.item.next_double() * 0.2 - 0.1;
-        Spawn {
+        Some(Spawn {
             position,
             motion: [lateral(), 0.2, lateral()],
             stack: stack::plain_for(self.version, item, 1).expect("validated mining binding"),
             delay: 10,
-        }
+        })
     }
 
     fn container(&mut self, pos: BlockPos, slots: &ChestSlots, limit: usize) -> Option<Vec<Spawn>> {
@@ -102,9 +107,10 @@ impl Scatter {
 }
 
 impl Drops {
-    pub(in crate::blocks) fn mined(&mut self, pos: BlockPos, item: u32) {
-        let spawn = self.scatter.reward(pos, item);
-        self.add(spawn.into_drop());
+    pub(in crate::blocks) fn mined(&mut self, pos: BlockPos, item: u32, block_drops: bool) {
+        if let Some(spawn) = self.scatter.reward(pos, item, block_drops) {
+            self.add(spawn.into_drop());
+        }
     }
 
     /// No UUID, entity ID or live RNG draw escapes an unsuccessful Level edit.
@@ -113,12 +119,14 @@ impl Drops {
         pos: BlockPos,
         slots: &ChestSlots,
         reward: Option<u32>,
+        block_drops: bool,
     ) -> Option<ChestDrops> {
-        let capacity = DROP_LIMIT.checked_sub(self.items.len() + usize::from(reward.is_some()))?;
+        let capacity = DROP_LIMIT
+            .checked_sub(self.items.len() + usize::from(block_drops && reward.is_some()))?;
         let mut next = self.scatter.clone();
         let mut items = next.container(pos, slots, capacity)?;
-        if let Some(item) = reward {
-            items.push(next.reward(pos, item));
+        if let Some(spawn) = reward.and_then(|item| next.reward(pos, item, block_drops)) {
+            items.push(spawn);
         }
         Some(ChestDrops { next, items })
     }

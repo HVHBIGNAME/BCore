@@ -264,14 +264,15 @@ impl BlockOwner {
             return Ok(());
         }
         // Reserve capacity before world mutation so overload cannot lose loot.
-        if rule.drop.is_some() && !self.drops.has_room() {
+        let block_drops = server.rule(crate::game_rules::Rule::BlockDrops);
+        if block_drops && rule.drop.is_some() && !self.drops.has_room() {
             return Ok(());
         }
         if let Some(edit) = updates.edit_block(pos, state, bcore_registry::block_state::AIR)? {
             self.publish(server, player.id, &edit)?;
             if let Some(item) = rule.drop {
                 ctx.life.exhaust(0.005);
-                self.drops.mined(pos, item);
+                self.drops.mined(pos, item, block_drops);
             }
         }
         Ok(())

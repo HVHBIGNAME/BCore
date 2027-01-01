@@ -2,6 +2,8 @@
 //! halves of one chest and a dropped item. Each child uses the real writer.
 use super::*;
 use crate::chunk::ChunkColumn;
+use crate::game_rules::{tests::set, Rule};
+use crate::gameplay::{Difficulty, WorldClock};
 use bcore_core::BlockPos;
 use bcore_worldgen::block_entity::{ChestInventory, PendingBlockEntity};
 use bcore_worldgen::structure::template_pool::StructureAssets;
@@ -140,6 +142,12 @@ fn transfer(store: ChunkStore, live: bool, thrown: u8) {
         slots[27] = Some(item.with_count(AFTER[2]));
         slots[0] = Some(item.with_count(AFTER[3] - i32::from(thrown)));
         assert!(batch.replace_chest_slots(layout, &old, &slots).unwrap());
+    }
+    if thrown > 0 {
+        set(&server, Rule::AdvanceTime, false);
+        server.set_difficulty(Difficulty::Hard);
+        server.set_day_time(18000);
+        server.tick_clock();
     }
     if live {
         owner.tick(&server).unwrap();
@@ -282,6 +290,9 @@ fn pickup(store: ChunkStore, live: bool) {
     }
     assert!(owner.drops.is_empty());
     assert_eq!(owner.inventories[&player.id].get(7), Some(&expected));
+    set(&server, Rule::AdvanceTime, true);
+    server.set_difficulty(Difficulty::Normal);
+    server.tick_clock();
     if live {
         owner.tick(&server).unwrap();
     }
@@ -312,6 +323,34 @@ fn all_counts(store: &ChunkStore, id: u32) -> [i32; 5] {
 }
 
 const THROWN: [i32; 5] = [1, 2, 3, 3, 4];
+const COLLECTED: [i32; 5] = [5, 2, 3, 3, 0];
+
+fn check_settings(server: &ServerState, counts: [i32; 5]) {
+    let (advance, difficulty, clock) = match counts {
+        THROWN => (
+            false,
+            Difficulty::Hard,
+            WorldClock {
+                game_time: 1,
+                overworld_time: 18000,
+                end_time: 0,
+            },
+        ),
+        COLLECTED => (
+            true,
+            Difficulty::Normal,
+            WorldClock {
+                game_time: 2,
+                overworld_time: 18001,
+                end_time: 1,
+            },
+        ),
+        _ => (true, Difficulty::default(), WorldClock::default()),
+    };
+    assert_eq!(server.rule(Rule::AdvanceTime), advance);
+    assert_eq!(server.difficulty(), difficulty);
+    assert_eq!(server.clock_snapshot(), clock);
+}
 
 fn first_throw_checkpoint() -> u64 {
     use bcore_worldgen::loot::{LegacyRandom, LootRng};
@@ -346,6 +385,7 @@ fn check_interrupted_transfer(v: ChunkStoreVersion, id: u32) {
         "moved-4",
         "moved-0",
         "moved-1",
+        "moved-5",
         "retired",
     ];
     let take_cuts = [
@@ -354,6 +394,7 @@ fn check_interrupted_transfer(v: ChunkStoreVersion, id: u32) {
         "committed",
         "moved-1",
         "moved-0",
+        "moved-2",
         "retired",
     ];
     let all_counts = |store: &ChunkStore| all_counts(store, id);
@@ -364,12 +405,21 @@ fn check_interrupted_transfer(v: ChunkStoreVersion, id: u32) {
             initial_with_item(&store, id);
             let (before, after, operations) = if take {
                 transfer(store.clone(), false, 4);
-                (THROWN, [5, 2, 3, 3, 0], ["pickup", "pickup-stop"])
+                (THROWN, COLLECTED, ["pickup", "pickup-stop"])
             } else {
                 ([13, 0, 0, 0, 0], THROWN, ["throw", "throw-stop"])
             };
             assert_eq!(all_counts(&store), before);
+            let settings = dir.0.join("bcore-game-rules.dat");
+            let previous = fs::read(&settings).ok();
+            assert_eq!(previous.is_some(), take);
             crash(&store, point, operations[n % 2]);
+            // Settings are installed last, after both profiles and the item file.
+            if n < cuts.len() - 2 {
+                assert_eq!(fs::read(&settings).ok(), previous);
+            } else {
+                assert_ne!(Some(fs::read(&settings).unwrap()), previous);
+            }
             if n <= 2 {
                 assert_eq!(all_counts(&store), before);
             }
@@ -384,29 +434,61 @@ fn check_interrupted_transfer(v: ChunkStoreVersion, id: u32) {
                     crash(&store, cut, "recover");
                 }
             }
+            let expected_counts = if n < 2 { before } else { after };
             for _ in 0..2 {
-                World::open(SEED, store.clone()).unwrap();
+                let server = ServerState::with_world(World::open(SEED, store.clone()).unwrap());
+                let thrown = take || n >= 2;
+                assert_eq!(settings.exists(), thrown);
+                check_settings(&server, expected_counts);
                 let saved = storage::read(&store, SEED, Key::offline(NAMES[0]))
                     .unwrap()
                     .unwrap();
                 // The throw advances four native floats in the same revision as the
                 // ground item. Collecting it must never consume another draw.
-                let expected = (take || n >= 2).then(first_throw_checkpoint);
+                let expected = thrown.then(first_throw_checkpoint);
                 assert_eq!(
                     saved.context.drop_random.map(|rng| rng.state()),
                     expected,
                     "{v:?} {take} {point}"
                 );
-                assert_eq!(
-                    all_counts(&store),
-                    if n < 2 { before } else { after },
-                    "{v:?} {take} {point}"
-                );
+                assert_eq!(all_counts(&store), expected_counts, "{v:?} {take} {point}");
                 assert_eq!(all_counts(&store).into_iter().sum::<i32>(), 13);
                 assert!(!dir.0.join(".bcore-save-v1.pending").exists());
                 assert!(!dir.0.join(".bcore-save-v1.staging").exists());
             }
         }
+    }
+}
+
+#[test]
+fn conflicting_or_damaged_settings_block_the_entire_throw_until_repaired() {
+    for version in [OLD, NEW] {
+        let dir = Scratch::new();
+        let store = ChunkStore::at_version(&dir.0, version);
+        initial(&store);
+        crash(&store, "committed", "throw");
+        let staged = dir.0.join(".bcore-save-v1.pending/5.new");
+        let dest = dir.0.join("bcore-game-rules.dat");
+        let original = fs::read(&staged).unwrap();
+        let different = crate::game_rules::SettingsSnapshot::default()
+            .encode(version, SEED)
+            .unwrap();
+        let blocked = || {
+            assert!(World::open(SEED, store.clone()).is_err());
+            assert_eq!(counts(&store), BEFORE);
+            assert!(!dir.0.join("bcore-items.dat").exists());
+        };
+        fs::write(&dest, &different).unwrap();
+        blocked();
+        assert_eq!(fs::read(&dest).unwrap(), different);
+        fs::remove_file(&dest).unwrap();
+        fs::write(&staged, &original[..original.len() / 2]).unwrap();
+        blocked();
+        assert!(!dest.exists());
+        fs::write(staged, original).unwrap();
+        let server = ServerState::with_world(World::open(SEED, store.clone()).unwrap());
+        assert_eq!(all_counts(&store, item::BREAD), THROWN);
+        check_settings(&server, THROWN);
     }
 }
 

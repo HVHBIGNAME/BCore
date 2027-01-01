@@ -11,6 +11,7 @@ pub mod commands;
 pub mod console;
 pub mod control;
 pub mod entity;
+mod game_rules;
 pub mod gameplay;
 mod item_components;
 pub mod join;

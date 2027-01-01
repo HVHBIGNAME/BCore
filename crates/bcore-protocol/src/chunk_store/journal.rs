@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 
 use super::{ChunkColumn, ChunkStore, ChunkStoreError, WorldMetadata};
 use crate::blocks::{DropSnapshot, ProfileKey};
+use crate::game_rules::SettingsSnapshot;
 
 #[cfg(test)]
 mod tests;
@@ -85,6 +86,7 @@ enum Target {
     Chunk(i32, i32),
     Drops,
     Player(ProfileKey),
+    Settings,
 }
 
 impl Target {
@@ -96,6 +98,7 @@ impl Target {
             }
             Self::Drops => Ok(store.root().join("bcore-items.dat")),
             Self::Player(key) => key.path(store, create),
+            Self::Settings => Ok(store.root().join("bcore-game-rules.dat")),
         }
     }
 
@@ -103,6 +106,7 @@ impl Target {
         match self {
             Self::Chunk(..) => MAX_COLUMN,
             Self::Drops | Self::Player(_) => crate::nbt::file::MAX_COMPRESSED,
+            Self::Settings => 64 * 1024,
         }
     }
 
@@ -116,12 +120,23 @@ impl Target {
             }
             Self::Drops => drop(DropSnapshot::decode(bytes, store.version(), seed)?),
             Self::Player(key) => key.validate(store, seed, bytes)?,
+            Self::Settings => {
+                SettingsSnapshot::decode(bytes, store.version(), seed)?;
+            }
         }
         Ok(())
     }
 }
 
 impl ChunkStore {
+    pub(super) fn load_settings(&self, seed: i64) -> Result<SettingsSnapshot> {
+        let path = Target::Settings.path(self, false)?;
+        let Some(bytes) = read_file(&path, Target::Settings.limit())? else {
+            return Ok(SettingsSnapshot::default());
+        };
+        Ok(SettingsSnapshot::decode(&bytes, self.version(), seed)?)
+    }
+
     pub(crate) fn load_drops(&self, seed: i64) -> Result<DropSnapshot> {
         let path = Target::Drops.path(self, false)?;
         let Some(bytes) = read_file(&path, Target::Drops.limit())? else {
@@ -267,6 +282,11 @@ impl<'a> SaveBatch<'a> {
         self.stage(Target::Drops, &bytes)
     }
 
+    pub(crate) fn settings(&mut self, snapshot: &SettingsSnapshot) -> Result<()> {
+        let bytes = snapshot.encode(self.store.version(), self.manifest.world.seed)?;
+        self.stage(Target::Settings, &bytes)
+    }
+
     fn stage(&mut self, target: Target, bytes: &[u8]) -> Result<()> {
         let root = self.store.root();
         let seed = self.manifest.world.seed;
@@ -352,7 +372,7 @@ impl Plan {
             moves: Vec::new(),
             parents: BTreeSet::new(),
         };
-        // Preflight and install in the same order: BCC, dropped items, players.
+        // Preflight and install in the same order: BCC, items, players, settings.
         let mut targets = BTreeMap::new();
         for (i, entry) in manifest.entries.iter().enumerate() {
             if targets.insert(entry.target, (i, entry)).is_some()

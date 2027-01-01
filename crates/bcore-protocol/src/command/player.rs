@@ -21,7 +21,6 @@ pub enum XpChange {
 pub enum PlayerCommand {
     Spawn,
     Mode(GameMode),
-    Difficulty(Option<Difficulty>),
     Teleport([f64; 3]),
     TeleportFacing([f64; 3], [f32; 2]),
     Inspect(Option<&'static str>),

@@ -6,12 +6,14 @@ use std::thread::{self, JoinHandle};
 use super::profile::SaveProfiles;
 use super::DropSnapshot;
 use crate::chunk_store::ChunkStore;
+use crate::game_rules::SettingsSnapshot;
 use crate::shared::PlayerId;
 use crate::world_state::{DirtyBatch, WorldError};
 
 pub(super) struct SaveJob {
     pub batch: DirtyBatch,
     pub drops: Option<DropSnapshot>,
+    pub settings: Option<SettingsSnapshot>,
     pub profiles: SaveProfiles,
     pub acks: BTreeMap<PlayerId, i32>,
 }
@@ -22,6 +24,9 @@ impl SaveJob {
             self.batch.stage(save)?;
             if let Some(drops) = &self.drops {
                 save.drops(drops)?;
+            }
+            if let Some(settings) = &self.settings {
+                save.settings(settings)?;
             }
             Ok(())
         })
@@ -142,6 +147,7 @@ mod tests {
             .start(SaveJob {
                 batch: DirtyBatch::default(),
                 drops: None,
+                settings: None,
                 profiles: SaveProfiles::default(),
                 acks: BTreeMap::from([(1, 42)]),
             })

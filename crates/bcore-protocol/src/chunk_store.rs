@@ -491,13 +491,24 @@ impl ChunkStore {
     /// Validate the existing world and finish any committed gameplay save before
     /// admitting it. Only an absent or empty root may acquire new metadata.
     pub fn prepare_world(&self, seed: i64) -> Result<(), ChunkStoreError> {
+        self.prepare_settings(seed).map(|_| ())
+    }
+
+    pub(crate) fn prepare_settings(
+        &self,
+        seed: i64,
+    ) -> Result<crate::game_rules::SettingsSnapshot, ChunkStoreError> {
         match self.metadata_file() {
             Ok(file) => {
                 file.lock()?;
                 let metadata = self.identity(&file, seed)?;
                 self.validate_existing_chunks()?;
                 self.load_drops(seed)?;
-                journal::recover(self, &metadata)
+                self.load_settings(seed)?;
+                journal::recover(self, &metadata)?;
+                // A committed replacement is now installed. Read it before
+                // releasing the metadata file lock to other gameplay writers.
+                self.load_settings(seed)
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 match fs::read_dir(&self.root) {
@@ -528,7 +539,7 @@ impl ChunkStore {
                 file.write_all(&bytes)?;
                 file.sync_all()?;
                 journal::sync_dir(self.root())?;
-                Ok(())
+                Ok(Default::default())
             }
             Err(error) => Err(error.into()),
         }

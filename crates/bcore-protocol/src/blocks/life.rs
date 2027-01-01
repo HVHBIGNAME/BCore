@@ -9,6 +9,7 @@ mod persistence;
 mod wire;
 
 use super::{movement::PlayerMotion, runtime::BlockOwner, PlayerContext};
+use crate::game_rules::Rule;
 use crate::gameplay::{encode_abilities_for, encode_game_state_change, Difficulty, GameMode};
 use crate::shared::{PlayerHandle, ServerState};
 
@@ -39,6 +40,17 @@ pub(super) enum Damage {
 }
 
 impl Damage {
+    fn enabled(self, player: &PlayerHandle) -> bool {
+        let guard = match self {
+            Self::Fall => Rule::FallDamage,
+            Self::Drown => Rule::DrowningDamage,
+            Self::Freeze => Rule::FreezeDamage,
+            kind if kind.is_fire() => Rule::FireDamage,
+            _ => return true,
+        };
+        player.settings.enabled(guard)
+    }
+
     fn is_fire(self) -> bool {
         matches!(
             self,
@@ -91,6 +103,9 @@ pub(crate) struct Life {
     cooldown: u8,
     last_hit: f32,
     death: Option<Damage>,
+    /// Distinguish a kept inventory from stacks that could not be spawned at
+    /// the entity limit. The latter must survive a respawn with the rule off.
+    kept_at_death: bool,
 }
 
 impl Life {
@@ -113,10 +128,11 @@ impl Life {
         if !self.alive() {
             return;
         }
-        if difficulty == Difficulty::Peaceful {
+        let regenerate = player.settings.enabled(Rule::NaturalHealthRegeneration);
+        if regenerate && difficulty == Difficulty::Peaceful {
             self.vitals.peaceful(self.age);
         }
-        if self.vitals.tick_food(difficulty) {
+        if self.vitals.tick_food(difficulty, regenerate) {
             self.hurt(mode, Damage::Starve, 1., player);
         }
     }
@@ -131,7 +147,11 @@ impl Life {
         player: &PlayerHandle,
     ) {
         let bypass = matches!(kind, Damage::Kill | Damage::Void);
-        if !self.alive() || amount <= 0. || (!mode.takes_damage() && !bypass) {
+        if !self.alive()
+            || amount <= 0.
+            || (!mode.takes_damage() && !bypass)
+            || !kind.enabled(player)
+        {
             return;
         }
         if kind.is_fire() && self.effects.amplifier(Status::FireResistance).is_some() {
@@ -208,15 +228,23 @@ impl BlockOwner {
             context.pending_teleport = None;
             context.life.environment.clear_on_death(player);
             let inventory = self.inventories.entry(player.id).or_default();
-            if context.game_mode != GameMode::Spectator {
+            context.life.kept_at_death = server.rule(Rule::KeepInventory);
+            if context.game_mode == GameMode::Spectator || context.life.kept_at_death {
+                inventory.close();
+                inventory.mark_profile_dirty();
+            } else {
                 inventory.drop_on_death(|stack| self.drops.on_death(player, &mut context, stack));
             }
             context.motion = PlayerMotion::default();
             player.outbox.push(&inventory.content());
-            let message = kind.message(&player.name);
             player.outbox.push(&wire::entity_event(3));
-            player.outbox.push(&wire::death(&message));
-            server.broadcast(&crate::chat::encode_system_message(&message));
+            if server.rule(Rule::ShowDeathMessages) {
+                let message = kind.message(&player.name);
+                player.outbox.push(&wire::death(&message));
+                server.broadcast(&crate::chat::encode_system_message(&message));
+            } else {
+                player.outbox.push(&wire::death(""));
+            }
         }
         player.publish_context(context);
     }
@@ -239,7 +267,17 @@ impl BlockOwner {
         if context.life.environment.air != environment::Exposure::default().air {
             frames.extend(wire::air(environment::Exposure::default().air));
         }
-        context.life = Life::default();
+        let mut next = Life::default();
+        if context.game_mode == GameMode::Spectator || server.rule(Rule::KeepInventory) {
+            next.xp = context.life.xp;
+        } else {
+            if context.life.kept_at_death {
+                inventory.clear(None, u32::MAX);
+            }
+            inventory.select(0);
+        }
+        inventory.mark_profile_dirty();
+        context.life = next;
         context.player_loaded = false;
         context.rotation = [0.; 2];
         frames.extend(context.teleport(context.spawn));

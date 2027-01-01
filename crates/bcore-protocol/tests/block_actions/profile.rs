@@ -307,6 +307,43 @@ fn open_chest_disconnect_and_shutdown_preserve_enchanted_cursor_exactly_once() {
 }
 
 #[test]
+fn game_rules_recheck_keep_inventory_after_restart_before_respawn() {
+    for v in ProtocolVersion::ALL {
+        let fixture = Fixture::with_layout(v, |_, _| {});
+        let live = fixture.live();
+        let mut c = Client::join_version(live.address, "Builder", 1, true, v);
+        c.command("gamerule keep_inventory true");
+        c.command("gamerule show_death_messages false");
+        c.command("give @s bread 4");
+        c.command("xp set @s 5 levels");
+        c.command("kill");
+        let empty = [0x88, 3, 8, 0, 0];
+        wait(&mut c, Wire::PlayPlayerCombatKill, |p| p == empty);
+        let dead = snapshot(&mut c, "@s");
+        assert_eq!(dead["Inventory"][0]["count"], 4);
+        assert_eq!(dead["Health"], 0.);
+        live.stop();
+
+        let live = fixture.live();
+        let mut c = Client::join_version(live.address, "Builder", 2, true, v);
+        wait(&mut c, Wire::PlayPlayerCombatKill, |p| p == empty);
+        let restored = snapshot(&mut c, "@s");
+        assert_eq!(restored["Inventory"], dead["Inventory"]);
+        assert_eq!(restored["XpLevel"], 5);
+        c.command("gamerule keep_inventory false");
+        c.clear();
+        c.send(SB_CLIENT_COMMAND, &[0]);
+        wait(&mut c, Wire::PlaySetHealth, |p| health(p) == (20., 20, 5.));
+        c.send(SB_PLAYER_LOADED, &[]);
+        let alive = snapshot(&mut c, "@s");
+        assert_eq!(alive["Inventory"], json!([]));
+        assert_eq!(alive["XpLevel"], 0);
+        assert_eq!(frames(&c.seen, Wire::PlayAddEntity.id(v)).count(), 0);
+        live.stop();
+    }
+}
+
+#[test]
 fn reconnect_after_death_shows_respawn_without_duplicate_death_or_items() {
     for v in ProtocolVersion::ALL {
         let fixture = Fixture::with_layout(v, |_, _| {});

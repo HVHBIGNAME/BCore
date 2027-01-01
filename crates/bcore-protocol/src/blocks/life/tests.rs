@@ -11,6 +11,8 @@ use crate::protocol_26_3::{
 use crate::world::Movement;
 use serde_json::{from_value, Value};
 
+mod game_rules;
+
 const OLD: ProtocolVersion = ProtocolVersion::V26_2;
 const NEW: ProtocolVersion = ProtocolVersion::V26_3;
 
@@ -45,7 +47,7 @@ fn hunger_regeneration_and_starvation_match_both_servers() {
         v.exhaust(exhaustion);
         let mut damage = 0.;
         for _ in 0..row[2].as_u64().unwrap() {
-            if v.tick_food(mode) {
+            if v.tick_food(mode, true) {
                 damage += 1.;
             }
         }
@@ -383,18 +385,18 @@ fn health_sync_observes_saturation_crossings_and_exhaustion_cap() {
     v.exhaust(41.);
     assert_eq!(v.exhaustion, 40.);
     for _ in 0..4 {
-        v.tick_food(Difficulty::Normal);
+        v.tick_food(Difficulty::Normal, true);
         v.sync(&player);
     }
     assert!(player.outbox.is_empty());
-    v.tick_food(Difficulty::Normal);
+    v.tick_food(Difficulty::Normal, true);
     v.sync(&player);
     v.sync(&player);
     assert_eq!(
         player.outbox.drain(),
         crate::gameplay::encode_update_health(20., 20, 0.)
     );
-    v.tick_food(Difficulty::Normal);
+    v.tick_food(Difficulty::Normal, true);
     v.sync(&player);
     assert_eq!(
         player.outbox.drain(),

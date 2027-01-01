@@ -4,7 +4,8 @@ use std::sync::mpsc::{self, Receiver, Sender, SyncSender, TryRecvError, TrySendE
 use std::sync::Mutex;
 
 use super::packets::BlockPacket;
-use crate::gameplay::GameMode;
+use crate::command::RuleCommand;
+use crate::gameplay::{Difficulty, GameMode};
 use crate::packet::PacketError;
 use crate::shared::{PlayerHandle, ServerState};
 use crate::world::Movement;
@@ -13,6 +14,14 @@ use crate::world_state::WorldError;
 pub(super) const MAX_PENDING_ACTIONS: usize = 512;
 const PER_CONNECTION: usize = 128;
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum WorldCommand {
+    Rule(RuleCommand),
+    SetDayTime(i64),
+    Difficulty(Option<Difficulty>),
+    Stop,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) enum GameAction {
     Block(BlockPacket),
@@ -20,6 +29,7 @@ pub(crate) enum GameAction {
     Mode(GameMode),
     Confirm(i32, Option<Movement>),
     Loaded,
+    World(WorldCommand),
     Command {
         source: Option<crate::shared::PlayerId>,
         command: crate::command::PlayerCommand,
@@ -40,9 +50,15 @@ pub(super) struct QueuedAction {
 }
 
 #[derive(Debug)]
+pub(super) enum Work {
+    Player(QueuedAction),
+    Console(WorldCommand),
+}
+
+#[derive(Debug)]
 pub(crate) struct BlockQueue {
-    tx: SyncSender<QueuedAction>,
-    rx: Mutex<Receiver<QueuedAction>>,
+    tx: SyncSender<Work>,
+    rx: Mutex<Receiver<Work>>,
 }
 
 /// Connection-local completions; receiving another frame never waits for a tick.
@@ -110,19 +126,22 @@ impl BlockQueue {
             action: action.into(),
             reply: tx,
         };
-        match self.tx.try_send(work) {
-            Ok(()) => {}
-            Err(TrySendError::Full(_)) => {
-                return Err(PacketError::Malformed("gameplay action queue full"))
-            }
-            Err(TrySendError::Disconnected(_)) => {
-                return Err(PacketError::Malformed("gameplay owner stopped"))
-            }
-        }
+        self.enqueue(Work::Player(work))?;
         Ok(rx)
     }
 
-    pub(super) fn pop(&self) -> Option<QueuedAction> {
+    pub(crate) fn console(&self, command: WorldCommand) -> Result<(), PacketError> {
+        self.enqueue(Work::Console(command))
+    }
+
+    fn enqueue(&self, work: Work) -> Result<(), PacketError> {
+        self.tx.try_send(work).map_err(|e| match e {
+            TrySendError::Full(_) => PacketError::Malformed("gameplay action queue full"),
+            TrySendError::Disconnected(_) => PacketError::Malformed("gameplay owner stopped"),
+        })
+    }
+
+    pub(super) fn pop(&self) -> Option<Work> {
         match self.rx.lock().expect("gameplay queue lock").try_recv() {
             Ok(work) => Some(work),
             Err(TryRecvError::Empty | TryRecvError::Disconnected) => None,
@@ -131,6 +150,7 @@ impl BlockQueue {
 
     pub(crate) fn cancel_pending(&self) {
         while let Some(work) = self.pop() {
+            let Work::Player(work) = work else { continue };
             // The socket may have closed while it was waiting for the owner.
             let _ = work
                 .reply

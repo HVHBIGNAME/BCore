@@ -18,13 +18,14 @@ use sha2::Digest;
 
 use bcore_core::varint::encode_varint;
 
-use crate::blocks::{GameAction, Login, PendingActions};
+use crate::blocks::{GameAction, Login, PendingActions, WorldCommand};
 use crate::chat::{
-    encode_player_chat, encode_profileless_chat, encode_system_chat, encode_system_message,
-    parse_chat_input, parse_gamemode, ChatInput, CHAT_TYPE_SAY_COMMAND, SB_CHANGE_GAMEMODE,
+    encode_player_chat, encode_system_chat, encode_system_message, parse_chat_input,
+    parse_gamemode, ChatInput, SB_CHANGE_GAMEMODE,
 };
 use crate::command::{self, CommandContext, Destination, Effect};
-use crate::commands::{bcore_command_tree, CB_DECLARE_COMMANDS};
+use crate::commands::{command_tree_for, CB_DECLARE_COMMANDS};
+use crate::game_rules::{LoginRules, Rule};
 use crate::gameplay::{
     encode_abilities_for, encode_player_info_add, encode_player_info_remove, CB_ABILITIES,
     CB_GAME_STATE_CHANGE, CB_UPDATE_HEALTH, CB_UPDATE_TIME,
@@ -106,7 +107,12 @@ pub fn encode_login_success(uuid: &[u8; 16], name: &str, session_id: &[u8; 16]) 
     out
 }
 
-fn encode_play_login(view: &PlayerView, seed: i64, view_distance: i32) -> Vec<u8> {
+fn encode_play_login(
+    view: &PlayerView,
+    seed: i64,
+    view_distance: i32,
+    rules: LoginRules,
+) -> Vec<u8> {
     let mut data = Vec::new();
     data.extend_from_slice(&PLAY_LOGIN_ENTITY_ID.to_be_bytes());
     data.push(0); // hardcore
@@ -121,7 +127,11 @@ fn encode_play_login(view: &PlayerView, seed: i64, view_distance: i32) -> Vec<u8
     encode_varint(MAX_PLAYERS as i32, &mut data);
     encode_varint(view_distance, &mut data);
     encode_varint(view_distance, &mut data);
-    data.extend_from_slice(&[0, 1, 0]); // reducedDebugInfo, respawnScreen, limitedCrafting
+    data.extend([
+        u8::from(rules.reduced_debug_info),
+        u8::from(rules.show_death_screen),
+        u8::from(rules.limited_crafting),
+    ]);
     encode_varint(0, &mut data); // overworld dimension
     write_string("minecraft:overworld", &mut data);
     data.extend_from_slice(&hashed_seed(seed).to_be_bytes());
@@ -233,14 +243,14 @@ pub fn run_login_and_join(
     eprintln!("[BCore] config replay done");
     // Non-blocking reads for the play phase: teleport confirm may lag the chunks.
     stream.set_read_timeout(Some(Duration::from_millis(50)))?;
-    let mut view = play_replay(stream, &uuid, &name, server, &profile)?;
+    let (mut view, rules) = play_replay(stream, &uuid, &name, server, &profile)?;
 
     // Register only once the player is really in the world, so a failed join
     // never leaves a ghost in `/list`.
     let Some(handle) = server.admit(&name, || profile.register(uuid, &view)) else {
         return Ok(());
     };
-    let result = send_join_state(stream, &view, server, &handle).and_then(|_| {
+    let result = send_join_state(stream, &view, server, &handle, rules).and_then(|_| {
         announce_join(server, &handle);
         let requests = server.world().payload_stream();
         let sent = stream_initial_chunks(stream, &mut view, server, &handle, &requests)?;
@@ -263,20 +273,26 @@ pub(crate) fn send_join_state<S: GameStream>(
     view: &PlayerView,
     server: &SharedServer,
     handle: &PlayerHandle,
+    rules: LoginRules,
 ) -> Result<(), PacketError> {
     let mut out = Vec::new();
     out.extend_from_slice(&server.difficulty().packet());
     out.extend_from_slice(&encode_abilities_for(view.game_mode));
+    let operator = server.is_op(&handle.name);
     out.extend_from_slice(&crate::gameplay::encode_permission_level(
         PLAY_LOGIN_ENTITY_ID,
-        if server.is_op(&handle.name) { 4 } else { 0 },
+        if operator { 4 } else { 0 },
     ));
-    out.extend_from_slice(&bcore_command_tree().encode());
+    out.extend_from_slice(&command_tree_for(operator).encode());
     handle
         .first_inventory
         .as_ref()
         .expect("registered login")
-        .join_frames(&handle.context().life, &mut out);
+        .join_frames(
+            &handle.context().life,
+            &mut out,
+            server.rule(Rule::ShowDeathMessages),
+        );
     // Include the current mode of every player already on the server.
     for player in server.players() {
         let mode = if player.id == handle.id {
@@ -287,7 +303,7 @@ pub(crate) fn send_join_state<S: GameStream>(
         out.extend_from_slice(&encode_player_info_add(&player.uuid, &player.name, mode, 0));
     }
     stream.write_all(&out)?;
-    server.send_clock(handle.id);
+    server.sync_login_rules(handle.id, rules);
     stream.write_all(&handle.outbox.drain())?;
     Ok(())
 }
@@ -412,7 +428,7 @@ fn play_replay(
     name: &str,
     server: &SharedServer,
     profile: &Login<'_>,
-) -> Result<PlayerView, PacketError> {
+) -> Result<(PlayerView, LoginRules), PacketError> {
     let packets = parse_captured(PLAY_PACKETS);
     let (x, _, z) = packets
         .items
@@ -421,10 +437,12 @@ fn play_replay(
         .and_then(|(_, data)| parse_spawn_position(data))
         .expect("legacy spawn hint");
     let view = profile.view(x.floor() as i32, z.floor() as i32)?;
+    let rules = server.login_rules();
     stream.write_all(&encode_play_login(
         &view,
         server.world().seed(),
         server.view_distance(),
+        rules,
     ))?;
     eprintln!("[BCore] play/login sent");
     for (pid, data) in &packets.items {
@@ -447,7 +465,7 @@ fn play_replay(
             stream.write_all(&out)?;
         }
     }
-    Ok(view)
+    Ok((view, rules))
 }
 
 /// Read the spawn `(x, y, z)` out of a clientbound `position` payload
@@ -728,18 +746,19 @@ fn apply_effect(
                 },
             )
         }
+        Effect::GameRule(rule) => {
+            actions.submit(server, handle, GameAction::World(WorldCommand::Rule(*rule)))
+        }
         Effect::Difficulty(mode) => actions.submit(
             server,
             handle,
-            GameAction::Command {
-                source: Some(handle.id),
-                command: command::PlayerCommand::Difficulty(*mode),
-            },
+            GameAction::World(WorldCommand::Difficulty(*mode)),
         ),
-        Effect::SetDayTime(ticks) => {
-            server.set_day_time(*ticks);
-            Ok(())
-        }
+        Effect::SetDayTime(ticks) => actions.submit(
+            server,
+            handle,
+            GameAction::World(WorldCommand::SetDayTime(*ticks)),
+        ),
         Effect::BanList(page) => {
             handle
                 .outbox
@@ -781,17 +800,7 @@ fn apply_effect(
             server.save_ops();
             Ok(())
         }
-        Effect::Stop => {
-            let notice = encode_profileless_chat(
-                "Server shutting down",
-                CHAT_TYPE_SAY_COMMAND,
-                &handle.name,
-            );
-            server.broadcast(&notice);
-            server.request_shutdown();
-            println!("[BCore] /stop issued by {}", handle.name);
-            Ok(())
-        }
+        Effect::Stop => actions.submit(server, handle, GameAction::World(WorldCommand::Stop)),
     }
 }
 
@@ -938,7 +947,7 @@ mod tests {
             .find(|(pid, _)| *pid == CB_DECLARE_COMMANDS)
             .map(|(_, data)| data.clone())
             .expect("capture has a command tree");
-        let ours = bcore_command_tree().encode();
+        let ours = crate::commands::bcore_command_tree().encode();
         assert!(
             !ours.ends_with(&captured_tree),
             "BCore must send its own tree, not vanilla's"

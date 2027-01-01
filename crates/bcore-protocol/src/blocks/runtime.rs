@@ -6,6 +6,7 @@ use bcore_core::BlockPos;
 use bcore_worldgen::generation::LevelBlockEdit;
 
 use super::inventory::Inventory;
+use super::queue::{Work, WorldCommand};
 use super::saving::{SaveCompletion, SaveJob, SaveWorker};
 use super::{bindings, packets, GameAction, PlayerContext};
 use super::{drops::Drops, mining::Mining};
@@ -99,8 +100,20 @@ impl BlockOwner {
             if index != 0 && started.elapsed() >= Duration::from_millis(10) {
                 break;
             }
-            let Some(work) = self.deferred.take().or_else(|| server.blocks.pop()) else {
-                break;
+            let work = match self
+                .deferred
+                .take()
+                .map(Work::Player)
+                .or_else(|| server.blocks.pop())
+            {
+                Some(Work::Player(work)) => work,
+                Some(Work::Console(command)) => {
+                    if !server.is_shutting_down() {
+                        Self::world_command(server, None, command);
+                    }
+                    continue;
+                }
+                None => break,
             };
             let player = &work.player;
             let outcome = if server.is_shutting_down()
@@ -113,6 +126,9 @@ impl BlockOwner {
                 } else {
                     Err(WorldError::Mutation("inactive gameplay connection"))
                 }
+            } else if let GameAction::World(command) = work.action {
+                Self::world_command(server, Some(player), command);
+                Ok(())
             } else {
                 // Resolve state in FIFO order. A queued edit sees the preceding
                 // accepted move and never a later mode change or client prediction.
@@ -179,13 +195,15 @@ impl BlockOwner {
                 Default::default()
             };
             let drops = world.store().and_then(|_| self.drops.snapshot(false));
-            if batch.is_none() && profiles.is_empty() && drops.is_none() {
+            let settings = world.store().and_then(|_| world.settings().snapshot(false));
+            if batch.is_none() && profiles.is_empty() && drops.is_none() && settings.is_none() {
                 self.flush_acks(server);
             } else {
                 let saving_drops = drops.is_some();
                 self.saver.start(SaveJob {
                     batch: batch.unwrap_or_default(),
                     drops,
+                    settings,
                     profiles,
                     acks: std::mem::take(&mut self.acks),
                 })?;
@@ -206,6 +224,7 @@ impl BlockOwner {
         let job = SaveJob {
             batch: world.final_dirty_snapshot(&self.owner)?,
             drops: world.store().and_then(|_| self.drops.snapshot(true)),
+            settings: world.store().and_then(|_| world.settings().snapshot(true)),
             profiles: server
                 .profiles
                 .batch(&self.inventories, &BTreeSet::new(), true),
@@ -227,6 +246,9 @@ impl BlockOwner {
             .complete_dirty_save(&self.owner, &done.job.batch)?;
         if server.world().store().is_some() {
             server.profiles.saved(&done.job.profiles);
+            if let Some(settings) = &done.job.settings {
+                server.world().settings().saved(settings);
+            }
         }
         for (player, sequence) in done.job.acks {
             server.send_to(player, &packets::encode_ack(sequence));
@@ -240,6 +262,37 @@ impl BlockOwner {
         }
     }
 
+    fn world_command(server: &ServerState, sender: Option<&PlayerHandle>, command: WorldCommand) {
+        let source = sender.map(|p| p.id);
+        if sender.is_some_and(|p| !server.is_op(&p.name)) {
+            return Self::command_reply(server, source, Err("Требуются права оператора"));
+        }
+        let text = match command {
+            WorldCommand::Rule(rule) => return server.apply_rule(source, rule),
+            WorldCommand::SetDayTime(ticks) => {
+                server.set_day_time(ticks);
+                format!("Set the time to {ticks}")
+            }
+            WorldCommand::Difficulty(setting) => {
+                if let Some(mode) = setting {
+                    server.set_difficulty(mode);
+                }
+                format!("Сложность: {:?}", server.difficulty())
+            }
+            WorldCommand::Stop => {
+                if let Some(player) = sender {
+                    server.broadcast(&crate::chat::encode_profileless_chat(
+                        "Server shutting down",
+                        crate::chat::CHAT_TYPE_SAY_COMMAND,
+                        &player.name,
+                    ));
+                }
+                return server.request_shutdown();
+            }
+        };
+        Self::command_reply(server, source, Ok(text));
+    }
+
     fn apply(
         &mut self,
         server: &ServerState,
@@ -248,6 +301,7 @@ impl BlockOwner {
         action: GameAction,
     ) {
         match action {
+            GameAction::World(_) => unreachable!("world commands have no player target"),
             GameAction::Confirm(id, movement) => {
                 if context.pending_teleport == Some(id) {
                     context.pending_teleport = None;

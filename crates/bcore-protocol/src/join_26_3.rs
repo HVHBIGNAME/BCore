@@ -99,6 +99,7 @@ pub fn run_login_and_join(
 
     let world = server.world();
     let mut view = profile.view(0, 0)?;
+    let rules = server.login_rules();
     let login = PlayLogin {
         entity_id: crate::join::PLAY_LOGIN_ENTITY_ID,
         hardcore: false,
@@ -110,9 +111,9 @@ pub fn run_login_and_join(
         max_players: crate::join::MAX_PLAYERS as i32,
         chunk_radius: server.view_distance(),
         simulation_distance: server.view_distance(),
-        reduced_debug_info: false,
-        show_death_screen: true,
-        limited_crafting: false,
+        reduced_debug_info: rules.reduced_debug_info,
+        show_death_screen: rules.show_death_screen,
+        limited_crafting: rules.limited_crafting,
         dimension_type: 0,
         dimension_name: "minecraft:overworld".to_owned(),
         hashed_seed: crate::join::hashed_seed(world.seed()),
@@ -146,7 +147,7 @@ pub fn run_login_and_join(
         return Ok(());
     };
     let result = (|| -> Result<(), PacketError> {
-        crate::join::send_join_state(&mut wrapped, &view, server, &handle)?;
+        crate::join::send_join_state(&mut wrapped, &view, server, &handle, rules)?;
         crate::join::announce_join(server, &handle);
         let requests = server.world().payload_stream();
         let sent = crate::join::stream_initial_chunks(

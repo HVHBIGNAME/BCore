@@ -50,6 +50,9 @@ impl Life {
         timers.insert("invulnerable_time".into(), Nbt::Int(self.cooldown.into()));
         extra.insert("last_hit".into(), Nbt::Float(self.last_hit));
         extra.insert("age".into(), Nbt::Long(self.age as i64));
+        if self.kept_at_death {
+            extra.insert("kept_at_death".into(), Nbt::Byte(1));
+        }
         if self.environment.fire > i32::from(i16::MAX) {
             extra.insert("fire_ticks".into(), Nbt::Int(self.environment.fire));
         }
@@ -89,7 +92,10 @@ impl Life {
         let cooldown = timers.int("invulnerable_time")?;
         let last_hit = extra.float("last_hit")?;
         let age = u64::try_from(extra.long("age")?).map_err(|_| invalid("negative player age"))?;
+        let kept_at_death =
+            extra.contains_key("kept_at_death") && extra.boolean("kept_at_death")?;
         if !(0.0..=20.).contains(&health)
+            || kept_at_death && health > 0.
             || !(0..=20).contains(&food)
             || !(0.0..=21.).contains(&saturation)
             || !(0.0..=40.).contains(&exhaustion)
@@ -120,11 +126,12 @@ impl Life {
             age,
             cooldown: cooldown as u8,
             last_hit,
+            kept_at_death,
             ..Default::default()
         })
     }
 
-    pub(in crate::blocks) fn join_frames(&self, out: &mut Vec<u8>, selected: u8) {
+    pub(in crate::blocks) fn join_frames(&self, out: &mut Vec<u8>, selected: u8, show_death: bool) {
         let v = &self.vitals;
         out.extend(crate::gameplay::encode_update_health(
             v.health,
@@ -136,7 +143,7 @@ impl Life {
         self.environment.join_frames(out);
         self.effects.join_frames(out);
         if !self.alive() {
-            out.extend(wire::death("You died"));
+            out.extend(wire::death(if show_death { "You died" } else { "" }));
         }
     }
 }

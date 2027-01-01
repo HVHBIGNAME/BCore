@@ -118,7 +118,7 @@ impl Vitals {
 
     /// Advance the shared regeneration/starvation timer. A true result requests
     /// one point of starvation damage, subject to the usual player damage rules.
-    pub fn tick_food(&mut self, difficulty: Difficulty) -> bool {
+    pub fn tick_food(&mut self, difficulty: Difficulty, regenerate: bool) -> bool {
         if self.exhaustion > 4. {
             self.exhaustion -= 4.;
             if self.saturation > 0. {
@@ -127,7 +127,7 @@ impl Vitals {
                 self.food = (self.food - 1).max(0);
             }
         }
-        let hurt = self.health > 0. && self.health < 20.;
+        let hurt = regenerate && self.health > 0. && self.health < 20.;
         let fast = hurt && self.food == 20 && self.saturation > 0.;
         if self.food != 0 && !(hurt && self.food >= 18) {
             self.timer = 0;

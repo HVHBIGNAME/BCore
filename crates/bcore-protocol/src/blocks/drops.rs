@@ -419,7 +419,7 @@ mod tests {
         use crate::blocks::packets::{Click, ClickKind};
         let mut drops = Drops::default();
         for _ in 1..DROP_LIMIT {
-            drops.mined(BlockPos::new(1, 65, 1), 1);
+            drops.mined(BlockPos::new(1, 65, 1), 1, true);
         }
         let mut inv = Inventory::default();
         for (slot, count) in [(0, 3), (1, 7), (40, 9)] {
@@ -455,7 +455,7 @@ mod tests {
         let server = ServerState::default();
         let world = server.world();
         let mut drops = Drops::default();
-        drops.mined(BlockPos::new(1, 65, 1), 1);
+        drops.mined(BlockPos::new(1, 65, 1), 1, true);
         drops.items[0].entity.age = ITEM_LIFETIME - 1;
         {
             let updates = world.blocks();

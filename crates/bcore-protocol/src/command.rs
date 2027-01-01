@@ -16,6 +16,7 @@ use crate::gameplay::{TIME_DAY, TIME_MIDNIGHT, TIME_NIGHT, TIME_NOON};
 use crate::nbt::Component;
 
 mod player;
+pub use crate::game_rules::RuleCommand;
 pub use player::{PlayerCommand, XpChange, XpUnit};
 
 /// Vanilla's colour for command errors.
@@ -56,6 +57,7 @@ impl OutboundPacket {
 /// A state change the play loop must apply after running a command.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
+    GameRule(RuleCommand),
     /// Set the world's day time and tell everyone.
     SetDayTime(i64),
     Difficulty(Option<crate::gameplay::Difficulty>),
@@ -150,6 +152,7 @@ pub const HELP_LINES: &[&str] = &[
     "/say <сообщение> — сообщение от сервера",
     "/spawn — телепорт на точку появления",
     "/gamemode <режим> [игрок] — сменить режим игры",
+    "/gamerule <правило> [значение] — узнать или изменить правило мира",
     "/tp [игрок] <x> <y> <z> [yaw pitch] — телепорт",
     "/data get entity <игрок> [поле] — прочитать состояние игрока",
     "/give <игрок> <предмет> [число] — выдать предмет",
@@ -196,7 +199,16 @@ pub fn execute(command: &str, ctx: &CommandContext<'_>) -> CommandOutcome {
         "say" => say(rest, ctx),
         "spawn" => player::parse(&name, rest, ctx),
         "seed" => seed(ctx),
-        "time" => time(rest),
+        "time" => require_op(ctx).unwrap_or_else(|| time(rest)),
+        "gamerule" => require_op(ctx).unwrap_or_else(|| {
+            // Brigadier consumes exactly one delimiter. Keep trailing spaces
+            // and empty arguments for the rule parser to reject.
+            let raw = command.strip_prefix("gamerule ").unwrap_or("");
+            match RuleCommand::parse(raw) {
+                Ok(rule) => CommandOutcome::default().with_effect(Effect::GameRule(rule)),
+                Err(reason) => CommandOutcome::error(reason),
+            }
+        }),
         "kick" => require_op(ctx).unwrap_or_else(|| kick(rest, ctx)),
         "ban" | "unban" | "pardon" => {
             require_op(ctx).unwrap_or_else(|| ban_command(rest, name == "ban"))
@@ -322,7 +334,10 @@ fn time(argument: &str) -> CommandOutcome {
             _ => return CommandOutcome::error(&format!("Invalid time: {when}")),
         },
     };
-    CommandOutcome::info(&format!("Set the time to {ticks}")).with_effect(Effect::SetDayTime(ticks))
+    if parts.next().is_some() {
+        return CommandOutcome::error("Использование: /time set <время>");
+    }
+    CommandOutcome::default().with_effect(Effect::SetDayTime(ticks))
 }
 
 fn kick(argument: &str, ctx: &CommandContext<'_>) -> CommandOutcome {

@@ -47,7 +47,7 @@ fn native_removal_includes_empty_slot_draws_item_splits_damage_and_rng_continuat
             ChestSlots::default()
         };
         let expected = row[3].as_array().unwrap();
-        let batch = drops.prepare_chest(POS, &slots, None).unwrap();
+        let batch = drops.prepare_chest(POS, &slots, None, true).unwrap();
         drops.commit_chest(batch);
         assert_eq!(drops.scatter.level.next_long().to_string(), row[4]);
         assert_eq!(drops.items.len(), expected.len());
@@ -87,7 +87,7 @@ fn block_reward_samples_have_a_separate_velocity_source_and_ten_tick_delay() {
         } else {
             item::TRAPPED_CHEST
         };
-        drops.mined(POS, id);
+        drops.mined(POS, id, true);
         let drop = &drops.items[0];
         check_position(drop.entity.position, row[2].as_array().unwrap());
         assert_eq!(drop.motion[1], row[3].as_f64().unwrap());
@@ -98,24 +98,73 @@ fn block_reward_samples_have_a_separate_velocity_source_and_ten_tick_delay() {
 }
 
 #[test]
+fn block_drops_preserves_container_splits_capacity_and_level_random() {
+    let rules = &crate::game_rules::tests::capture()["rules"];
+    for version in crate::game_rules::tests::VERSIONS {
+        let fresh = || {
+            let mut scatter = Scatter::new(0, version);
+            scatter.level = LegacyRandom::new(42);
+            Drops {
+                scatter,
+                ..Default::default()
+            }
+        };
+        for row in rules["block_drops"].as_array().unwrap() {
+            if row[1] == true {
+                continue; // Single-slot Containers.dropItemStack, covered below via full removal.
+            }
+            let mut drops = fresh();
+            drops.mined(POS, item::BREAD, row[0].as_bool().unwrap());
+            assert_eq!(row[2], drops.items.len());
+            assert_eq!(row[4], drops.scatter.level.next_long().to_string());
+        }
+        let mut slots = ChestSlots::default();
+        slots[0] = stack::plain(item::BREAD, 37);
+        for row in rules["chests"].as_array().unwrap() {
+            let mut drops = fresh();
+            let id = match row[0].as_str().unwrap() {
+                "CHEST" => item::CHEST,
+                "TRAPPED_CHEST" => item::TRAPPED_CHEST,
+                _ => unreachable!(),
+            };
+            let enabled = row[1].as_bool().unwrap();
+            let before = drops.scatter.item.state();
+            let batch = drops.prepare_chest(POS, &slots, Some(id), enabled).unwrap();
+            drops.commit_chest(batch);
+            let counts: Vec<_> = drops.items.iter().map(|d| d.stack.count()).collect();
+            assert_eq!(row[3], json!(counts));
+            assert_eq!(row[4], drops.scatter.level.next_long().to_string());
+            assert_eq!(enabled, drops.scatter.item.state() != before);
+        }
+    }
+}
+
+#[test]
 fn allocation_reserves_the_block_reward_and_preserves_both_sources_on_rejection() {
     let slots = slots();
     let mut drops = Drops::default();
-    let expected = drops.prepare_chest(POS, &slots, Some(item::CHEST)).unwrap();
+    let expected = drops
+        .prepare_chest(POS, &slots, Some(item::CHEST), true)
+        .unwrap();
     let limit = DROP_LIMIT - expected.items.len();
     for _ in 0..=limit {
         drops.add(super::super::native::item("dirt", 1));
     }
     let before = drops.scatter.clone();
     assert!(drops
-        .prepare_chest(POS, &slots, Some(item::CHEST))
+        .prepare_chest(POS, &slots, Some(item::CHEST), true)
         .is_none());
     assert_eq!(drops.items.len(), limit + 1);
     assert_eq!(drops.scatter.item.state(), before.item.state());
     assert_eq!(drops.scatter.level.state(), before.level.state());
-    assert!(drops.prepare_chest(POS, &slots, None).is_some());
+    assert!(drops.prepare_chest(POS, &slots, None, true).is_some());
+    assert!(drops
+        .prepare_chest(POS, &slots, Some(item::CHEST), false)
+        .is_some());
     drops.items.pop();
-    let accepted = drops.prepare_chest(POS, &slots, Some(item::CHEST)).unwrap();
+    let accepted = drops
+        .prepare_chest(POS, &slots, Some(item::CHEST), true)
+        .unwrap();
     drops.commit_chest(accepted);
     assert_eq!(drops.scatter.level.state(), expected.next.level.state());
     assert_eq!(drops.scatter.item.state(), expected.next.item.state());

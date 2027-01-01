@@ -27,7 +27,6 @@ use bcore_worldgen::block_predicate::Direction;
 use bcore_worldgen::generation::ChestLayout;
 
 use crate::chunk_store::{ChunkStore, ChunkStoreError};
-use crate::gameplay::{encode_set_day_time, Difficulty, WorldClock};
 use crate::world_state::{World, DEFAULT_SEED};
 
 const OUTBOX_MAX_BYTES: usize = 8 * 1024 * 1024;
@@ -129,6 +128,7 @@ pub struct PlayerHandle {
     pub kicked: Arc<AtomicBool>,
     interaction: Arc<Mutex<crate::blocks::PlayerContext>>,
     pub(crate) first_inventory: Option<Arc<crate::blocks::FirstInventory>>,
+    pub(crate) settings: Arc<crate::game_rules::LiveSettings>,
 }
 
 impl PlayerHandle {
@@ -184,8 +184,6 @@ pub struct ServerState {
     world: World,
     session_id: [u8; 16],
     pub(crate) ticks: Arc<crate::tick::TickState>,
-    clock: Mutex<WorldClock>,
-    difficulty: Mutex<Difficulty>,
     view_distance: i32,
     state_directory: Option<PathBuf>,
     players: RwLock<BTreeMap<PlayerId, PlayerHandle>>,
@@ -284,8 +282,6 @@ impl ServerState {
             world,
             session_id: new_uuid(),
             ticks: Arc::default(),
-            clock: Mutex::new(WorldClock::default()),
-            difficulty: Mutex::new(Difficulty::default()),
             view_distance: crate::world::default_view_distance(),
             state_directory: None,
             players: RwLock::new(BTreeMap::new()),
@@ -359,40 +355,6 @@ impl ServerState {
         self.view_distance
     }
 
-    pub fn clock_snapshot(&self) -> WorldClock {
-        *self.clock.lock().expect("world clock lock")
-    }
-
-    pub fn difficulty(&self) -> Difficulty {
-        *self.difficulty.lock().expect("world difficulty lock")
-    }
-
-    pub fn set_difficulty(&self, difficulty: Difficulty) {
-        let mut current = self.difficulty.lock().expect("world difficulty lock");
-        *current = difficulty;
-        self.broadcast(&current.packet());
-    }
-
-    /// Queue the snapshot while holding the clock lock so a tick/time command
-    /// cannot enqueue an older update after it.
-    pub fn send_clock(&self, player: PlayerId) {
-        let clock = self.clock.lock().expect("world clock lock");
-        self.send_to(player, &clock.encode());
-    }
-
-    pub fn tick_clock(&self) -> WorldClock {
-        let mut clock = self.clock.lock().expect("world clock lock");
-        clock.advance();
-        self.broadcast(&clock.encode());
-        *clock
-    }
-
-    pub fn set_day_time(&self, ticks: i64) {
-        let mut clock = self.clock.lock().expect("world clock lock");
-        clock.overworld_time = ticks;
-        self.broadcast(&encode_set_day_time(clock.game_time, ticks));
-    }
-
     /// Register a transient player for embedding without opening a disk profile.
     pub fn join(&self, name: &str, uuid: [u8; 16]) -> PlayerHandle {
         self.register(name, uuid, Default::default(), None)
@@ -425,6 +387,7 @@ impl ServerState {
             kicked: Arc::new(AtomicBool::new(false)),
             interaction: Arc::new(Mutex::new(context)),
             first_inventory: None,
+            settings: Arc::clone(self.world().settings()),
         };
         let mut players = self.players.write().expect("player registry lock");
         if let Some((first, view)) = profile {
@@ -583,12 +546,10 @@ impl ServerState {
 
     fn send_permission_level(&self, name: &str, level: u8) {
         if let Some(player) = self.find_by_name(name) {
-            player
-                .outbox
-                .push(&crate::gameplay::encode_permission_level(
-                    crate::join::PLAY_LOGIN_ENTITY_ID,
-                    level,
-                ));
+            let mut frames =
+                crate::gameplay::encode_permission_level(crate::join::PLAY_LOGIN_ENTITY_ID, level);
+            frames.extend(crate::commands::command_tree_for(level >= 2).encode());
+            player.outbox.push(&frames);
         }
     }
 

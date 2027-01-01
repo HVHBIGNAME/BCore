@@ -79,7 +79,12 @@ impl BlockOwner {
             if !delivered(ctx, changes) {
                 return None;
             }
-            self.drops.prepare_chest(pos, slots?, reward)
+            self.drops.prepare_chest(
+                pos,
+                slots?,
+                reward,
+                server.rule(crate::game_rules::Rule::BlockDrops),
+            )
         });
         let Some((edit, drops)) = supported(pos, result)? else {
             return Ok(false);

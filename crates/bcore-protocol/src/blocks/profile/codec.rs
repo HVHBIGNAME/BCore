@@ -1,83 +1,13 @@
 //! Typed player fields shared by the two vanilla codecs. The extension holds
 //! BCore's admission data and state without an equivalent vanilla field.
-use std::collections::BTreeMap;
 use std::io;
 
 use bcore_worldgen::structure::template::Nbt;
 
-use super::{Inventory, Key, Life, PlayerContext, Snapshot};
+use super::{identity, invalid, Fields, Inventory, Key, Life, PlayerContext, Snapshot, Tags};
 use crate::blocks::stack::{read_stack, stack_tag};
 use crate::chunk_store::ChunkStoreVersion;
 use crate::gameplay::{GameMode, DEFAULT_FLYING_SPEED, DEFAULT_WALKING_SPEED};
-
-pub(in crate::blocks) type Fields = BTreeMap<String, Nbt>;
-
-pub(in crate::blocks) fn invalid(reason: &'static str) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, reason)
-}
-
-pub(in crate::blocks) trait Tags {
-    fn required(&self, name: &str) -> io::Result<&Nbt>;
-    fn int(&self, name: &str) -> io::Result<i32>;
-    fn short(&self, name: &str) -> io::Result<i32>;
-    fn long(&self, name: &str) -> io::Result<i64>;
-    fn float(&self, name: &str) -> io::Result<f32>;
-    fn boolean(&self, name: &str) -> io::Result<bool>;
-    fn double(&self, name: &str) -> io::Result<f64>;
-}
-
-impl Tags for Fields {
-    fn required(&self, name: &str) -> io::Result<&Nbt> {
-        self.get(name).ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidData,
-                format!("missing NBT field {name}"),
-            )
-        })
-    }
-
-    fn int(&self, name: &str) -> io::Result<i32> {
-        match self.required(name)? {
-            Nbt::Int(v) => Ok(*v),
-            _ => Err(invalid("expected Int field")),
-        }
-    }
-
-    fn short(&self, name: &str) -> io::Result<i32> {
-        match self.required(name)? {
-            Nbt::Short(v) => Ok(i32::from(*v)),
-            _ => Err(invalid("expected Short field")),
-        }
-    }
-
-    fn long(&self, name: &str) -> io::Result<i64> {
-        match self.required(name)? {
-            Nbt::Long(v) => Ok(*v),
-            _ => Err(invalid("expected Long field")),
-        }
-    }
-
-    fn float(&self, name: &str) -> io::Result<f32> {
-        match self.required(name)? {
-            Nbt::Float(v) if v.is_finite() => Ok(*v),
-            _ => Err(invalid("expected finite Float field")),
-        }
-    }
-
-    fn boolean(&self, name: &str) -> io::Result<bool> {
-        match self.required(name)? {
-            Nbt::Byte(v @ 0..=1) => Ok(*v == 1),
-            _ => Err(invalid("expected boolean Byte field")),
-        }
-    }
-
-    fn double(&self, name: &str) -> io::Result<f64> {
-        match self.required(name)? {
-            Nbt::Double(v) if v.is_finite() => Ok(*v),
-            _ => Err(invalid("expected finite Double field")),
-        }
-    }
-}
 
 pub(in crate::blocks) fn compound_list(tag: &Nbt) -> io::Result<&[Nbt]> {
     match tag {
@@ -221,23 +151,6 @@ pub(in crate::blocks) fn uuid_tag(bytes: [u8; 16]) -> Nbt {
             .map(|word| i32::from_be_bytes(word.try_into().unwrap()))
             .collect(),
     )
-}
-
-pub(in crate::blocks) fn identity(version: ChunkStoreVersion, seed: i64) -> Fields {
-    Fields::from([
-        ("schema".into(), Nbt::Int(1)),
-        ("seed".into(), Nbt::Long(seed)),
-        (
-            "registry".into(),
-            Nbt::ByteArray(
-                version
-                    .registry_fingerprint()
-                    .into_iter()
-                    .map(|b| b as i8)
-                    .collect(),
-            ),
-        ),
-    ])
 }
 
 impl Snapshot {

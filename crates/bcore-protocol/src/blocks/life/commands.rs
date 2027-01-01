@@ -101,12 +101,6 @@ impl BlockOwner {
         let name = &player.name;
         match command {
             PlayerCommand::Inspect(key) => self.inspect(player, context, key),
-            PlayerCommand::Difficulty(setting) => {
-                if let Some(mode) = setting {
-                    server.set_difficulty(mode);
-                }
-                Ok(format!("Сложность: {:?}", server.difficulty()))
-            }
             _ if !context.life.alive() => Err("Игрок мёртв"),
             PlayerCommand::TeleportFacing(to, rotation) => {
                 context.rotation = rotation;

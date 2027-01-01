@@ -1,6 +1,8 @@
 //! Actual 26.2 packets drive tick-owned mutations, viewer replies and BCC restart.
 #[path = "support/block_client.rs"]
 mod client;
+#[path = "block_actions/game_rules.rs"]
+mod game_rules;
 #[path = "block_actions/player.rs"]
 mod player;
 #[path = "support/block_server.rs"]
