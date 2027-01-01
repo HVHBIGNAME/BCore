@@ -158,7 +158,12 @@ fn all_native_combinations_check_partner_order_obstruction_and_missing_entities(
     assert_eq!(checked, 416);
 }
 
-fn pair(positions: [BlockPos; 2], name: &str, table: &str, seed: i64) -> GenerationWorld {
+pub(super) fn pair(
+    positions: [BlockPos; 2],
+    name: &str,
+    table: &str,
+    seed: i64,
+) -> GenerationWorld {
     let world = GenerationWorld::new_26_3(42);
     let mut s = world.state.lock().unwrap();
     for (i, pos) in positions.into_iter().enumerate() {

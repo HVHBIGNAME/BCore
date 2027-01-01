@@ -9,6 +9,8 @@ use std::sync::{Arc, Barrier};
 const POS: ChunkPos = ChunkPos::new(0, 0);
 const LOCAL: LocalPos = (8, 80, 8);
 
+#[path = "chest/edit_tests.rs"]
+mod edits;
 #[path = "chest/pair_tests.rs"]
 mod pair;
 
@@ -28,6 +30,15 @@ fn world(tag: &Nbt, pending: bool) -> Arc<GenerationWorld> {
 }
 
 fn fixture_world(generator: GenerationWorld, tag: &Nbt, pending: bool) -> Arc<GenerationWorld> {
+    chest_world(generator, tag, pending, ChestKind::Normal)
+}
+
+fn chest_world(
+    generator: GenerationWorld,
+    tag: &Nbt,
+    pending: bool,
+    kind: ChestKind,
+) -> Arc<GenerationWorld> {
     let world = Arc::new(generator);
     let mut state = world.state.lock().unwrap();
     let mut holder = ChunkHolder::new(POS);
@@ -38,7 +49,7 @@ fn fixture_world(generator: GenerationWorld, tag: &Nbt, pending: bool) -> Arc<Ge
     state.holders.insert((POS.x, POS.z), holder);
     let chunk = state.region.owned_chunk_mut(POS);
     let blocks = &StructureAssets::bundled().blocks;
-    let chest = blocks.default_state("chest").unwrap();
+    let chest = blocks.default_state(kind.id()).unwrap();
     chunk.set(LOCAL.0, LOCAL.1, LOCAL.2, chest);
     if pending {
         assert!(chunk.set_pending_block_entity(

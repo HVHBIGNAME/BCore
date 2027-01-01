@@ -8,7 +8,7 @@ use crate::block_entity::BlockEntity;
 use crate::feature_world::{FeatureError, FeatureHeightmap};
 use crate::structure::template::Nbt;
 use crate::tick_queue::{LevelTickQueue, PreparedTickQueues, SavedTick, TickPriority};
-use crate::tick_request::TickTarget;
+use crate::tick_request::{TickRequest, TickTarget};
 use crate::{GeneratedChunk, RuntimeHeightmaps, WorldgenHeightmaps};
 
 pub(super) enum ChunkLifecycle {
@@ -279,6 +279,41 @@ impl GenerationWorld {
 }
 
 impl GenerationState {
+    pub(super) fn level_mut(&mut self, pos: ChunkPos) -> &mut LevelChunkState {
+        let holder = self
+            .holders
+            .get_mut(&(pos.x, pos.z))
+            .expect("retained level");
+        let ChunkLifecycle::Level(level) = &mut holder.lifecycle else {
+            unreachable!("conversion checked under the same lock")
+        };
+        level
+    }
+
+    /// Keep a newly scheduled fluid update in both the runtime queue and BCC.
+    /// Existing loaded requests retain their original delay and order.
+    pub(super) fn schedule_water(&mut self, pos: bcore_core::BlockPos, now: i64) -> bool {
+        let queue = &mut self.level_mut(pos.chunk()).fluid_ticks;
+        let tick = SavedTick {
+            block_pos: [pos.x, pos.y, pos.z],
+            target: crate::block_predicate::catalog().fluids["minecraft:water"],
+            delay: 5,
+            priority: TickPriority::Normal,
+        };
+        if !queue.schedule(tick.unpack(now, queue.count() as i64)) {
+            return false;
+        }
+        assert!(self
+            .region
+            .owned_chunk_mut(pos.chunk())
+            .add_tick_request(TickRequest {
+                block_pos: tick.block_pos,
+                target: TickTarget::Fluid(tick.target),
+                delay: tick.delay,
+            }));
+        true
+    }
+
     pub(super) fn level(&self, pos: ChunkPos) -> Result<&LevelChunkState, GenerationError> {
         match self
             .holders

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use bcore_core::ChunkPos;
 
 use super::full::{block_entity_error, live_block_entity_tags, ChunkLifecycle};
+use super::FeatureBlockEntity;
 use super::{ChunkAccessKind, ChunkStatus, GenerationCoverage, GenerationError, GenerationWorld};
 use crate::block_entity::PendingBlockEntity;
 use crate::feature_world::FeatureError;
@@ -40,6 +41,8 @@ pub(super) struct RetainedProtoMetadata {
     runtime_heightmaps: Option<RuntimeHeightmaps>,
     core_members: BTreeSet<LocalPos>,
     feature_members: BTreeSet<LocalPos>,
+    removed: BTreeMap<LocalPos, FeatureBlockEntity>,
+    initial_tick_count: usize,
 }
 
 impl RetainedProtoMetadata {
@@ -51,6 +54,19 @@ impl RetainedProtoMetadata {
         }
     }
 
+    pub(super) fn shares_entity(&self, local: LocalPos) -> bool {
+        self.status != ChunkStatus::Full
+            && (self.core_members.contains(&local) || self.feature_members.contains(&local))
+    }
+
+    /// Java's old proto keeps the original emptied object after removal. A
+    /// newly placed chest at the same position belongs only to the Level.
+    pub(super) fn detach(&mut self, local: LocalPos, emptied: FeatureBlockEntity) {
+        self.core_members.remove(&local);
+        self.feature_members.remove(&local);
+        self.removed.insert(local, emptied);
+    }
+
     pub fn capture(chunk: &GeneratedChunk, status: ChunkStatus) -> Self {
         Self {
             status,
@@ -58,12 +74,13 @@ impl RetainedProtoMetadata {
             runtime_heightmaps: chunk.runtime_heightmaps.clone(),
             core_members: chunk.block_entities.keys().copied().collect(),
             feature_members: chunk.feature_block_entities.keys().copied().collect(),
+            removed: BTreeMap::new(),
+            initial_tick_count: chunk.tick_requests.len(),
         }
     }
 
     fn project(&self, chunk: &mut GeneratedChunk) -> Result<(), GenerationError> {
-        // Removal/recreation needs per-entity gameplay ownership. Do not replace
-        // a missing retained live object with invented saved data.
+        // Only the explicit detachment path can retire a shared member.
         if !self
             .core_members
             .iter()
@@ -89,6 +106,8 @@ impl RetainedProtoMetadata {
         chunk
             .feature_block_entities
             .retain(|p, _| self.feature_members.contains(p));
+        chunk.feature_block_entities.extend(self.removed.clone());
+        chunk.tick_requests.truncate(self.initial_tick_count);
         Ok(())
     }
 }

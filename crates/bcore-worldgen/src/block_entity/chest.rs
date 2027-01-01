@@ -21,7 +21,7 @@ impl ChestKind {
         }
     }
 
-    pub(crate) fn from_state(state: u32) -> Option<Self> {
+    pub fn from_state(state: u32) -> Option<Self> {
         match bcore_registry::block_state_name(state)? {
             "minecraft:chest" => Some(Self::Normal),
             "minecraft:trapped_chest" => Some(Self::Trapped),
@@ -121,6 +121,11 @@ impl ChestInventory {
 
     pub fn loot_seed(&self) -> i64 {
         self.loot_seed
+    }
+
+    pub(crate) fn clear_after_removal(&mut self) {
+        self.slots.fill(None);
+        self.loot_table = None;
     }
 
     /// Reattach the owner's runtime seed after reading materialized saved NBT,

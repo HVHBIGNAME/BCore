@@ -1,5 +1,6 @@
 use bcore_core::BlockPos;
 
+use super::state::{relative, ChestState};
 use super::{local, ChestKind, LevelAccess};
 
 /// The order used by CompoundContainer: RIGHT precedes LEFT for all facings.
@@ -64,47 +65,28 @@ impl ChestLayout {
         present: impl Fn(BlockPos) -> bool,
         blocked: impl Fn(BlockPos) -> bool,
     ) -> Option<Self> {
-        let id = block(pos)?;
-        let kind = ChestKind::from_state(id)?;
+        let state = ChestState::read(block(pos)?)?;
+        let kind = state.kind;
         if !present(pos) || blocked(pos) {
             return None;
         }
-        let states = &bcore_registry::vanilla().states;
-        let state = &states[id as usize];
         let single = Self {
             kind,
             ..Self::single(pos)
         };
-        let left = match state.properties["type"].as_str() {
-            "single" => return Some(single),
-            "left" => true,
-            "right" => false,
-            _ => return None,
+        let Some(direction) = state.partner else {
+            return Some(single);
         };
-        let facing = &state.properties["facing"];
-        let (dx, dz) = match facing.as_str() {
-            "north" => (1, 0),
-            "south" => (-1, 0),
-            "west" => (0, -1),
-            "east" => (0, 1),
-            _ => return None,
-        };
-        let sign = if left { 1 } else { -1 };
-        let other = BlockPos::new(
-            pos.x.checked_add(sign * dx)?,
-            pos.y,
-            pos.z.checked_add(sign * dz)?,
-        );
-        let neighbor = block(other)?;
+        let left = state.left();
+        let other = relative(pos, direction)?;
+        let neighbor = ChestState::read(block(other)?);
         let orphan = Self {
             sound_end: (!left).then_some(other),
             ..single
         };
-        if ChestKind::from_state(neighbor) != Some(kind) {
-            return Some(orphan);
-        }
-        let props = &states[neighbor as usize].properties;
-        if props["facing"] != *facing || props["type"] != if left { "right" } else { "left" } {
+        if !neighbor.is_some_and(|n| {
+            n.kind == kind && n.facing == state.facing && n.partner == Some(direction.opposite())
+        }) {
             return Some(orphan);
         }
         if blocked(other) {

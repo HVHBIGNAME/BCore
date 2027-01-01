@@ -26,7 +26,7 @@ mod template_feature;
 mod terrain;
 mod tree_world;
 
-pub use chest::ChestLayout;
+pub use chest::{ChestEdit, ChestLayout, ChestPlacement};
 pub use coverage::*;
 #[cfg(feature = "diagnostics")]
 pub use diagnostics::FeatureTrace;
@@ -34,7 +34,7 @@ pub(crate) use effects::sculk_block_entity;
 pub use effects::{FeatureBlockEntity, StructureEntityRequest};
 pub use full::{ChunkAccess, ChunkAccessKind, ChunkRead, LevelChunkSave, LevelChunkState};
 pub use graph::{ChunkPyramid, ChunkStatus};
-pub use mutation::{LevelAccess, LevelBlockEdit};
+pub use mutation::{LevelAccess, LevelBlockChange, LevelBlockEdit};
 pub use objects::{ReturnedChunk, ReturnedChunkSave, ReturnedChunkView};
 pub use saved::SavedChunkData;
 pub use spawn::{SpawnInputs, SpawnSettings, WorldSpawnInputs};

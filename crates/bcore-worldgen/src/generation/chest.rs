@@ -1,7 +1,7 @@
 //! Deferred loot and atomic menu transfers on the retained Level block entity.
 use bcore_core::{BlockPos, ChunkPos};
 
-use super::full::{block_entity_error, core_block_entity_tag, ChunkLifecycle};
+use super::full::{block_entity_error, core_block_entity_tag};
 use super::{FeatureBlockEntity, GenerationError, GenerationState, GenerationWorld, LevelAccess};
 use crate::block_entity::{
     BlockEntity, ChestInventory, ChestKind, ChestSlots, MaterializedBlockEntity,
@@ -15,8 +15,11 @@ use crate::GeneratedChunk;
 type LocalPos = (usize, i32, usize);
 const BOUNDARY: &str = "chest unpack";
 
+mod edit;
 mod layout;
+mod state;
 pub use layout::ChestLayout;
+pub use state::{ChestEdit, ChestPlacement};
 
 fn local(pos: BlockPos) -> LocalPos {
     let (x, y, z) = pos.local();
@@ -187,18 +190,10 @@ impl LevelAccess<'_> {
         };
         let world = self.loot_world();
         for member in &members {
-            if !member.inventory.slots().iter().flatten().all(&admitted) {
+            if !member.can_unpack(engine, &world, spectator)
+                || !member.inventory.slots().iter().flatten().all(&admitted)
+            {
                 return Ok(None);
-            }
-            if let Some(key) = member.inventory.loot_table() {
-                if spectator
-                    || member.inventory.loot_seed() == 0
-                    || !supported_table(engine, key)
-                    || (key == "minecraft:chests/abandoned_mineshaft"
-                        && !matches!(world.biome_if_loaded(member.origin.into()), Ok(Some(_))))
-                {
-                    return Ok(None);
-                }
             }
         }
         let mut writes = Vec::new();
@@ -304,6 +299,16 @@ struct ChestMember {
 }
 
 impl ChestMember {
+    fn can_unpack(&self, engine: &LootEngine, world: &ChestLootWorld<'_>, spectator: bool) -> bool {
+        self.inventory.loot_table().is_none_or(|key| {
+            !spectator
+                && self.inventory.loot_seed() != 0
+                && supported_table(engine, key)
+                && (key != "minecraft:chests/abandoned_mineshaft"
+                    || matches!(world.biome_if_loaded(self.origin.into()), Ok(Some(_))))
+        })
+    }
+
     fn load(
         state: &GenerationState,
         pos: ChunkPos,
@@ -361,14 +366,10 @@ impl ChestWrite {
         chunk.block_entities.remove(&self.local);
         chunk.feature_block_entities.insert(self.local, self.entity);
         if self.was_core {
-            let holder = state
-                .holders
-                .get_mut(&(pos.x, pos.z))
-                .expect("retained level");
-            let ChunkLifecycle::Level(level) = &mut holder.lifecycle else {
-                unreachable!("conversion checked under the same lock")
-            };
-            level.retained_proto.promote_core_member(self.local);
+            state
+                .level_mut(pos)
+                .retained_proto
+                .promote_core_member(self.local);
         }
     }
 }

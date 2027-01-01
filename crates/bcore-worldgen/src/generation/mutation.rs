@@ -1,4 +1,4 @@
-//! Compare-and-write on canonical Level data without generation or BE replacement.
+//! Compare-and-write on canonical Level data without generation.
 use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, MutexGuard, TryLockError};
@@ -8,11 +8,19 @@ use bcore_core::{BlockPos, ChunkPos};
 use super::full::ChunkLifecycle;
 use super::{GenerationError, GenerationState, GenerationWorld};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LevelBlockChange {
+    pub pos: BlockPos,
+    pub before: u32,
+    pub after: u32,
+}
+
 #[derive(Debug, Clone)]
 pub struct LevelBlockEdit {
     pub pos: BlockPos,
     pub before: u32,
     pub after: u32,
+    pub neighbors: Vec<LevelBlockChange>,
     pub changed_chunks: Vec<ChunkPos>,
     pub light_changed_chunks: Vec<ChunkPos>,
 }
@@ -114,21 +122,9 @@ impl LevelAccess<'_> {
         {
             return Err(error("block position or registry ID".into()));
         }
-        let state = &mut *self.state;
-        if !state
-            .holders
-            .get(&(pos.chunk().x, pos.chunk().z))
-            .is_some_and(|holder| matches!(holder.lifecycle, ChunkLifecycle::Level(_)))
-        {
-            return Err(GenerationError::NotConverted(pos.chunk()));
-        }
-        let (x, y, z) = pos.local();
-        let before = state
-            .region
-            .owned_chunk_ref(pos.chunk())
-            .expect("Level storage")
-            .get(x as usize, y, z as usize)
-            .expect("validated block position");
+        let before = self
+            .block(pos)
+            .ok_or(GenerationError::NotConverted(pos.chunk()))?;
         if before != expected || before == after {
             return Ok(None);
         }
@@ -139,39 +135,89 @@ impl LevelAccess<'_> {
                 "block entity replacement requires its ownership boundary".into(),
             ));
         }
-        if let Some(reason) = &state.light_missing {
+        self.apply_changes(&[LevelBlockChange { pos, before, after }])
+            .map(Some)
+    }
+
+    /// The caller has already prepared all block-entity ownership changes.
+    /// Check the whole batch before publishing any block or updated heightmap.
+    pub(super) fn apply_changes(
+        &mut self,
+        writes: &[LevelBlockChange],
+    ) -> Result<LevelBlockEdit, GenerationError> {
+        let (&first, neighbors) = writes.split_first().expect("nonempty level edit");
+        let error = |detail: String| GenerationError::BlockEditFailed {
+            pos: first.pos,
+            detail,
+        };
+        if let Some(reason) = &self.state.light_missing {
             return Err(error(format!("shared lighting unavailable: {reason}")));
         }
-        match state.light.registered_block((pos.x, pos.y, pos.z)) {
-            Some(light_state) if light_state == before => {}
-            Some(_) => return Err(error("canonical block and light input disagree".into())),
-            None => {
-                let chunk = state
-                    .region
-                    .owned_chunk(pos.chunk())
-                    .expect("Level storage");
+        let mut changed = BTreeSet::new();
+        let mut light_inputs = Vec::with_capacity(writes.len());
+        for &LevelBlockChange { pos, before, after } in writes {
+            if self.block(pos) != Some(before) {
+                return Err(error(format!("stale block at {pos:?}")));
+            }
+            let coords = (pos.x, pos.y, pos.z);
+            if self
+                .state
+                .light
+                .registered_block(coords)
+                .is_some_and(|s| s != before)
+            {
+                return Err(error("canonical block and light input disagree".into()));
+            }
+            changed.insert(pos.chunk());
+            light_inputs.push((coords, after));
+        }
+        let state = &mut *self.state;
+        for &key in &changed {
+            let pos = key.block_start();
+            if state
+                .light
+                .registered_block((pos.x, pos.y, pos.z))
+                .is_none()
+            {
+                let chunk = state.region.owned_chunk_ref(key).expect("Level storage");
                 state
                     .light
-                    .register_chunk(pos.chunk(), chunk.states())
+                    .register_chunk(key, chunk.states())
                     .map_err(|e| error(e.to_string()))?;
             }
         }
         state
             .light
-            .apply_block_updates(&[((pos.x, pos.y, pos.z), after)])
+            .apply_block_updates(&light_inputs)
             .map_err(|e| error(e.to_string()))?;
-        assert!(state
-            .region
-            .owned_chunk_mut(pos.chunk())
-            .set(x as usize, y, z as usize, after));
-        let mut changed = BTreeSet::from([pos.chunk()]);
+        for &LevelBlockChange { pos, after, .. } in writes {
+            let (x, y, z) = pos.local();
+            assert!(state
+                .region
+                .owned_chunk_mut(pos.chunk())
+                .set(x as usize, y, z as usize, after));
+        }
+        let light_changed = state.collect_light_changes(&mut changed);
+        Ok(LevelBlockEdit {
+            pos: first.pos,
+            before: first.before,
+            after: first.after,
+            neighbors: neighbors.to_vec(),
+            changed_chunks: changed.into_iter().collect(),
+            light_changed_chunks: light_changed,
+        })
+    }
+}
+
+impl GenerationState {
+    fn collect_light_changes(&mut self, changed: &mut BTreeSet<ChunkPos>) -> Vec<ChunkPos> {
         let mut light_changed = Vec::new();
-        for column in state.light.take_changed_columns() {
-            if state.region.owned_chunk(column).is_none() {
+        for column in self.light.take_changed_columns() {
+            if self.region.owned_chunk(column).is_none() {
                 continue;
             }
-            let light = state.light.chunk_light(column);
-            let light = if state.light.is_initialized(column)
+            let light = self.light.chunk_light(column);
+            let light = if self.light.is_initialized(column)
                 || light
                     .sections
                     .iter()
@@ -181,7 +227,7 @@ impl LevelAccess<'_> {
             } else {
                 None
             };
-            let differs = state
+            let differs = self
                 .region
                 .owned_chunk_ref(column)
                 .expect("retained light column")
@@ -190,8 +236,8 @@ impl LevelAccess<'_> {
             if !differs {
                 continue;
             }
-            state.region.owned_chunk_mut(column).light = light;
-            if state
+            self.region.owned_chunk_mut(column).light = light;
+            if self
                 .holders
                 .get(&(column.x, column.z))
                 .is_some_and(|holder| matches!(holder.lifecycle, ChunkLifecycle::Level(_)))
@@ -200,12 +246,6 @@ impl LevelAccess<'_> {
                 light_changed.push(column);
             }
         }
-        Ok(Some(LevelBlockEdit {
-            pos,
-            before,
-            after,
-            changed_chunks: changed.into_iter().collect(),
-            light_changed_chunks: light_changed,
-        }))
+        light_changed
     }
 }
