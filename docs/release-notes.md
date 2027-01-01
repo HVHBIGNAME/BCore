@@ -5,6 +5,11 @@ Default runtime is now Minecraft **26.3 / protocol 777 / data 5023**; legacy
 **alpha**, not a complete vanilla-compatible server.
 
 ## Changes
+- The 26.3 inventory now uses native stack limits, defaults and tags for all
+  121 new items. `/give`, chest transfers, drops and player saves use the
+  world's [item catalog](migration-26.3-2026-11-09.md#item-catalog).
+  Creative accepts 118 new types without component patches. Older builds may
+  reject saves containing new items. Back up the entire world before upgrading.
 - Fire, soul fire, lava and cactus can destroy dropped items. Water and powder
   snow put them out. The server saves health, burning and freezing with each
   stack. A lethal hit prevents pickup on the same tick. The [26.3 client check](metrics/java-client-26_3-item-damage.json)

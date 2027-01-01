@@ -23,6 +23,8 @@ python -B scripts/run_generation_check.py player-data-26_3 -- python -B scripts/
 python -B scripts/run_generation_check.py double-chest-26_3 -- python -B scripts/migration-26.3/run_double_chest_reference.py --preparation target/prepare-26_3/results.json --output target/double_chest_26_3.json
 python -B scripts/run_generation_check.py item-drop-26_3 -- python -B scripts/migration-26.3/run_item_drop_reference.py --preparation target/prepare-26_3/results.json --output target/item_drop_26_3.json
 python -B scripts/run_generation_check.py item-damage-26_3 -- python -B scripts/migration-26.3/run_item_damage_reference.py --preparation target/prepare-26_3/results.json --output target/item_damage_26_3.json
+python -B scripts/run_generation_check.py item-catalog-26_3 -- python -B scripts/migration-26.3/run_item_catalog_reference.py --preparation target/prepare-26_3/results.json --output target/item_catalog_26_3.json
+python -B scripts/run_generation_check.py nested-item-26_3 -- python -B scripts/migration-26.3/run_nested_item_reference.py --preparation target/prepare-26_3/results.json --output target/nested_item_26_3.json
 python -B scripts/run_generation_check.py chest-edit-26_3 -- python -B scripts/migration-26.3/run_chest_edit_reference.py --preparation target/prepare-26_3/results.json --output target/chest_edit_26_3.json
 python -B -m unittest discover -s scripts/migration-26.3 -p 'test_*.py'
 ```
@@ -169,6 +171,21 @@ use the server console to run `tp <player> 6.5 65 4.5 0 21` and
 13 in `bcore-items.dat`, stop the server, restart it on the saved world and
 walk forward. The expected final state is 13 bread in slot 0 and an empty
 `Entities` list. Keep this file with the other world files when backing up.
+
+## Item catalogs and nested stacks
+
+Compare `target/item_catalog_26_3.json` with the file of the same name under
+`crates/bcore-worldgen/tests/data/`. Its `files_sha256` covers the four exports
+in `target/item_catalog_26_3/`, mirrored in `crates/bcore-worldgen/data/loot_26_3/`.
+The runner checks the historical 26.2 defaults and tags before writing anything.
+Each nonempty item has six packet samples at its stack limit. The extra 777
+click carries component hashes that the client predicts.
+
+Compare `target/nested_item_26_3.json` with `crates/bcore-protocol/data/nested_item_26_3.json`.
+The creative packet prefixes the length of each added component on the outer
+stack. Cursor packets and nested templates encode components inline. Run
+`cargo test --release --locked -p bcore-protocol --lib blocks::tests::catalog`
+to check both fixtures.
 
 ## Damage to dropped items
 

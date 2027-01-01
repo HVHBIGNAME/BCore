@@ -6,7 +6,38 @@
 26.3. Полное совпадение мира за пределами записанной истории и часть кодеков
 компонентов ещё требуют работы. [Проверка Java-клиентом](#java-client-263) ·
 [Установка и разрушение сундуков](#chest-edit) · [Граф чанков](#chunk-graph) ·
-[Урон выпавшим предметам](#item-damage).
+[Урон выпавшим предметам](#item-damage) · [Каталог предметов](#item-catalog).
+
+<a id="item-catalog"></a>
+## Каталог предметов и перенос между хранилищами
+
+Протокол 777 использует собственные определения 1658 предметов с учётом
+`air`, 236 тегов и 122 типов компонентов. В 26.2 осталось 1537 предметов.
+У 1465 общих ключей изменились сетевые номера. Сервер выбирает каталог при
+открытии мира, сохраняет строковые ключи в NBT и отклоняет несовместимые
+предметы при загрузке профилей, выпавших стеков и сундуков.
+
+Две JVM каждой версии дали одинаковые результаты. Для каждого непустого типа
+проверены шесть пакетов: инвентарь, creative, курсор, слот контейнера,
+метаданные сущности и клик. С отдельным кликом 777 это 19 159 образцов.
+Ещё 106 пакетов проверяют вложенные предметы, включая украшенные горшки.
+В creative длина каждого добавленного компонента внешнего стека записана
+явно. В стеке курсора и во вложенных шаблонах такого префикса нет.
+
+Из 121 нового предмета 100 складываются по 64, 19 по 16 и два по одному.
+Creative принимает 118 новых типов без патчей. `poplar_sign`,
+`poplar_hanging_sign` и `poplar_shelf` можно получить через `/give`.
+Установка этих блоков и импорт произвольных патчей из creative остаются
+открытыми. Для пяти из 58 таблиц сундуков нужны карты и поиск структур.
+
+В TCP-тесте два игрока разделили 13 синих подушек. После перезапуска шесть
+остались в сундуке, семь сохранили UUID на земле и были подобраны один раз.
+В [Java-клиенте 26.3](metrics/java-client-26_3-item-catalog.json) проверен
+другой сценарий. Игрок положил лодку в двойной сундук, выбросил 13 подушек
+и оставил в инвентаре 64 доски. После перезапуска он подобрал подушки
+и забрал лодку. В профиле сохранились все 78 предметов. При первой остановке
+изменились два файла BCC из 25, при второй — только `c.1.0.bcc`.
+[Команды для повторной проверки](../scripts/migration-26.3/README.md#item-catalogs-and-nested-stacks).
 
 ## Подлинные данные 26.3
 
@@ -573,7 +604,7 @@ checks still pass.
   and item-entity stacks with custom_name/damage/max_stack_size/unbreakable).
   The new unit test translates every 26.2 payload to the expected 26.3 payload
   byte-for-byte and reverses every item stack through the 26.3 -> 26.2
-  creative-slot path; a second test covers shifted block IDs inside
+  inline cursor codec; a second test covers shifted block IDs inside
   `can_place_on` holder sets and block-state metadata.
 - Updated stale assertions in the shared wire test to the current native 26.3
   capture (time payload values/clock order and spawn position), discovered
@@ -614,7 +645,7 @@ checks still pass.
   recipes, potion contents, banner patterns, bees, equippable, blocks attacks,
   piercing weapon, break sound, consumable, death protection and pot
   decorations). Every sample is asserted byte-for-byte in both directions
-  (26.2 -> 26.3 outbound and 26.3 -> 26.2 creative-slot reverse). Entity
+  (26.2 -> 26.3 outbound and 26.3 -> 26.2 inline cursor reverse). Entity
   metadata translation also now handles optional living-entity references
   (UUID) and optional global positions (dimension key + BlockPos); non-empty
   particle serializers remain fail-closed.

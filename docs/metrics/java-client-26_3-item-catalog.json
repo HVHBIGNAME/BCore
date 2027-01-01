@@ -1,0 +1,56 @@
+{
+  "schema": "bcore.java-client.item-catalog.v1",
+  "date": "2027-01-01",
+  "code_commit": "273b868636b68e4db6bc7a3d628de0054f6ed844",
+  "code_tree": "0bc3d43be8332bbd0ab85589b1088f128044474d",
+  "platform": "InstaBox bcore-tests, Linux x86_64, nightly-2026-08-21, release --locked -j 2",
+  "server_sha256": "0c5c3d603decaf985ffcc2d3911cf05a73960e2031bea506d0567de6b61b809d",
+  "client_sha256": "4508d006323f24fa02876310c192d739af56516eb259000ac50f0909a68c9a2d",
+  "driver_sha256": "5b26347039ee6d9c9441cd823463ad8226228871b4cf8b7a45f93e377a24cf86",
+  "native": {
+    "matching_jvms_per_version": 2,
+    "catalog_sha256": "1b986ace6d37918aff9b7f1ad428cb5e2de2713603a0a0a9a2ec09658e4eb9fe",
+    "nested_sha256": "ff137e1fe88fd1c6fdc7c54da47aac7948ddabd777e111b9698625257d9d7f23",
+    "26.2": {"items_including_air": 1537, "tags": 224, "catalog_packets": 9216, "nested_packets": 36},
+    "26.3": {"items_including_air": 1658, "tags": 236, "catalog_packets": 9943, "nested_packets": 70},
+    "new_items_by_stack_limit": {"1": 2, "16": 19, "64": 100},
+    "new_plain_creative_types": 118
+  },
+  "gui": {
+    "minecraft": "26.3", "protocol": 777, "data_version": 5023,
+    "seed": "846692123413862008", "view_distance": 2, "chunks_checked_per_run": 25,
+    "mode": "Offline survival, Xvfb, Vulkan llvmpipe. OpenGL initialization failed. Online profile, Realms and narrator unavailable.",
+    "order": ["minecraft:blue_cushion", "minecraft:poplar_boat", "minecraft:poplar_planks"],
+    "given": [13, 1, 64],
+    "drop_uuid_int_array": [760906937, 666848919, -1281986153, -1952640172],
+    "probe23": {
+      "action": "Move the boat into slot 0 of a double chest across the chunk boundary. Throw the cushions with Ctrl+Q.",
+      "profile": [0, 0, 64], "chest": [0, 1, 0], "ground": [13, 0, 0],
+      "drop_age_at_shutdown": 72,
+      "changed_chunks": ["c.0.0.bcc", "c.1.0.bcc"],
+      "profile_sha256": "01ed96427a0740684c748806f30aeb011a8f3652605373a159ab1392dfa02673",
+      "items_sha256": "ea5ca041419f897370a09f201a941de22bdc40ad4760fbcde226df3eff0f0009",
+      "server_log_sha256": "c50c935fcf57b0cc350683b7bbf97fc21c62de56729670edc17dd5a7873ed301",
+      "ticks_in_windows": 1009, "windows": 10, "minimum_tps": 20, "maximum_gameplay_ms": 11.17, "server_exit": 0
+    },
+    "probe24": {
+      "action": "Start from a copy of probe23. Verify the drop UUID, collect the cushions and retrieve the boat.",
+      "drop_age_before_pickup": 472,
+      "profile": [13, 1, 64], "chest": [0, 0, 0], "ground": [0, 0, 0],
+      "changed_chunks": ["c.1.0.bcc"],
+      "profile_sha256": "6f92fe2f1fc047eb98506833ea7d46168499c7ed66b4ddcadf1d676548e8a517",
+      "items_sha256": "6ec7e5f9c50a0ca6714cc238a24efc59fdfc318abb4e174a119bf590435119df",
+      "server_log_sha256": "6d220050281c9f6eaadfd215122ab9ec9e4faa0e9716bb8445716d200415436d",
+      "inventory_png_sha256": "3f825469dc4ef65060ea4f8ae104c8dced07831a013b0ad465334278b741e870",
+      "ticks_in_windows": 1006, "windows": 10, "minimum_tps": 20, "maximum_gameplay_ms": 8.81, "server_exit": 0
+    }
+  },
+  "workspace": {
+    "passed": 1204, "failed": 0, "ignored": 4, "suites": 80,
+    "recovery_interruptions": 206,
+    "source_files": 631, "migration_scripts": 46, "byte_mismatches": 0,
+    "manifest_sha256": "ad84b1732e8a850c6879602a700af1db44c065b7b5904e3b4545766b7126fbdd",
+    "test_log_sha256": "9b26dd70dfcf9b5cad7a02878d2dff76aa7923360ca8209345c9304673de9b7d"
+  },
+  "limits": "One 777 client on a flat fixture. No 776 GUI run, placement of new blocks, arbitrary creative patch import or throughput comparison."
+}

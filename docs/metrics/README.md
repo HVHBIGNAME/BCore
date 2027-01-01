@@ -4,6 +4,10 @@ The README and project site use versioned JSON evidence from this directory.
 Charts are rendered locally with `python scripts/render_readme.py`; `--check`
 verifies that the committed SVGs still match the data.
 
+- [java-client-26_3-item-catalog.json](java-client-26_3-item-catalog.json):
+  19,159 catalog packets and 106 nested stack packets across both releases.
+  The 26.3 client recovered 13 blue cushions, one poplar boat and 64 poplar
+  planks from three separate stores after a restart.
 - [java-client-26_3-item-damage.json](java-client-26_3-item-damage.json): seven
   throws, a restart and two pickups in the 26.3 client. Includes the saved fire
   and health values, 903 motion steps and 14 packet bodies per release, four TCP
