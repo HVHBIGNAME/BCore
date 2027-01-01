@@ -43,6 +43,8 @@
       "crates/bcore-protocol/data/player_data_26_3.json",
       "crates/bcore-protocol/data/item_drop_26_3.json",
       "crates/bcore-protocol/data/item_damage_26_3.json",
+      "crates/bcore-protocol/data/player_drop_26_3.json",
+      "crates/bcore-protocol/data/creative_drop_26_3.json",
       "crates/bcore-protocol/data/nested_item_26_3.json",
       "crates/bcore-protocol/data/creative_patch_26_3.json",
       "crates/bcore-worldgen/tests/data/item_catalog_26_3.json",
@@ -63,10 +65,10 @@
   "current_status": {
     "label": "26.3 uses 10 generation stages, including TERRAIN for noise, surface and carving. The optional 26.2 path keeps 12 stages.",
     "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, 26.3 BCC admission, 26.3 worldgen noise/density/material-rule/biome path and item/entity/biome remaps; legacy --protocol 26.2 opt-in",
-    "latest_code_slice": "Players can place and mine five solid poplar blocks in 26.3. Lighting covers 35,723 states and 67 biomes. Creative accepts seven component formats used by chest loot.",
-    "latest_tests": "Poplar build: 1,211 passed, 0 failed, 4 ignored in 80 suites. Six subsequent server launches verified bans and pardons across restarts. TCP tests covered login rejection and private messages on both protocols.",
-    "java_client": "A Java 26.3 player placed a vertical poplar log, restarted, mined it by hand and picked it up. The profile contained one log and the ground was empty.",
-    "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/java-client-26_3-poplar.json",
+    "latest_code_slice": "Throws follow the player's aim. Items scatter on death and gear with Curse of Vanishing disappears. Creative throws have a per-connection limit. A restart preserves the thrower and the player's random sequence.",
+    "latest_tests": "Release workspace: 1,229 passed, 0 failed, 4 ignored in 80 suites. Java comparisons covered 420 throw vectors and 90 creative requests per version. TCP and interrupted saves were tested on both protocols.",
+    "java_client": "After a restart the Java 26.3 client recovered the same bread, threw the full stack and picked it up. After death and respawn the player collected 13 bread, 7 eggs and 4 poplar logs. The ground was empty.",
+    "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/java-client-26_3-player-drops.json",
     "full_vanilla_parity": false,
     "android_server": "Read-only local snapshot only. Debug APK built for arm64-v8a and x86_64, launched and refreshed on an API 33 x86_64 emulator. ARM64 execution, release signing and hosting a game server remain open.",
     "admin_ui": "static GitHub Pages tracker only"
@@ -576,7 +578,11 @@
           "status": "done"
         },
         {
-          "name": "Item behavior in flowing fluids and explosions, random scatter and chunk ticket activation",
+          "name": "Player throws, death scatter, vanishing gear and creative drop rate limits on 776 and 777",
+          "status": "done"
+        },
+        {
+          "name": "Item behavior in flowing fluids and explosions, chunk ticket activation and unloading",
           "status": "partial"
         },
         {

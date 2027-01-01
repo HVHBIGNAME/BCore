@@ -5,6 +5,15 @@ Default runtime is now Minecraft **26.3 / protocol 777 / data 5023**; legacy
 **alpha**, not a complete vanilla-compatible server.
 
 ## Changes
+- Q, Ctrl+Q and menu throws now use the player's look direction and eye height.
+  Items scatter on death, applied Curse of Vanishing removes affected gear,
+  and spectators keep their inventory. The [Java 26.3 client check](metrics/java-client-26_3-player-drops.json)
+  follows 24 items through death, respawn and pickup. Back up the entire world
+  before upgrading. Older builds can reject the new `Thrower` and player
+  `bcore.drop_random` fields.
+- A negative creative slot now throws a validated stack without taking anything
+  from the hotbar. Each connection has a separate rate limit. The server saves
+  the item's creation and the player's random state together.
 - `/ban`, `/banlist`, `/pardon` and `/unban` now use the world's name bans on
   both protocols. A failed save leaves the previous list in effect. Offline
   names provide no account authentication.

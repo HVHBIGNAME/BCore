@@ -4,6 +4,10 @@ The README and project site use versioned JSON evidence from this directory.
 Charts are rendered locally with `python scripts/render_readme.py`; `--check`
 verifies that the committed SVGs still match the data.
 
+- [java-client-26_3-player-drops.json](java-client-26_3-player-drops.json): Q,
+  restart, Ctrl+Q, death, respawn and pickup of all 24 items. Each release has
+  420 Java vectors, 60 spawn packets and 90 creative requests. The subsequent
+  creative build passed **1,229 tests, 0 failed, 4 ignored** in 80 suites.
 - [java-client-26_3-poplar.json](java-client-26_3-poplar.json): a Java 26.3
   player placed a vertical poplar log, restarted, mined it and picked it up.
   Includes checksums for the lighting catalog and the 30-packet placement fixture.

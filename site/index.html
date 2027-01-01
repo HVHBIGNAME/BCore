@@ -173,7 +173,7 @@
       section.innerHTML = `<h2>Java ${escapeHtml(v.minecraft)} · protocol ${v.protocol} · data ${v.data_version}</h2>` +
         `<p>${escapeHtml(s.java_client)}</p><p>${escapeHtml(s.latest_tests)}</p>` +
         `<p class="caveat">${escapeHtml(v.scope)}</p>` +
-        `<p><a href="${escapeHtml(v.report)}">Migration report</a> · <a href="${escapeHtml(v.chunk_graph_data)}">Chunk graph results</a> · <a href="${escapeHtml(s.client_evidence)}">Java client: item catalog and restart</a> · <a href="${escapeHtml(v.audit_data)}">Registry audit</a></p>`;
+        `<p><a href="${escapeHtml(v.report)}">Migration report</a> · <a href="${escapeHtml(v.chunk_graph_data)}">Chunk graph results</a> · <a href="${escapeHtml(s.client_evidence)}">Java client results</a> · <a href="${escapeHtml(v.audit_data)}">Registry audit</a></p>`;
       container.appendChild(section);
     }
     if (data.flight) {

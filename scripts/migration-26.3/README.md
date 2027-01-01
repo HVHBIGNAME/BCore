@@ -25,6 +25,8 @@ python -B scripts/run_generation_check.py player-data-26_3 -- python -B scripts/
 python -B scripts/run_generation_check.py double-chest-26_3 -- python -B scripts/migration-26.3/run_double_chest_reference.py --preparation target/prepare-26_3/results.json --output target/double_chest_26_3.json
 python -B scripts/run_generation_check.py item-drop-26_3 -- python -B scripts/migration-26.3/run_item_drop_reference.py --preparation target/prepare-26_3/results.json --output target/item_drop_26_3.json
 python -B scripts/run_generation_check.py item-damage-26_3 -- python -B scripts/migration-26.3/run_item_damage_reference.py --preparation target/prepare-26_3/results.json --output target/item_damage_26_3.json
+python -B scripts/run_generation_check.py player-drop-26_3 -- python -B scripts/migration-26.3/run_player_drop_reference.py --preparation target/prepare-26_3/results.json --output target/player_drop_26_3.json
+python -B scripts/run_generation_check.py creative-drop-26_3 -- python -B scripts/migration-26.3/run_creative_drop_reference.py --preparation target/prepare-26_3/results.json --output target/creative_drop_26_3.json
 python -B scripts/run_generation_check.py item-catalog-26_3 -- python -B scripts/migration-26.3/run_item_catalog_reference.py --preparation target/prepare-26_3/results.json --output target/item_catalog_26_3.json
 python -B scripts/run_generation_check.py nested-item-26_3 -- python -B scripts/migration-26.3/run_nested_item_reference.py --preparation target/prepare-26_3/results.json --output target/nested_item_26_3.json
 python -B scripts/run_generation_check.py creative-patch-26_3 -- python -B scripts/migration-26.3/run_creative_patch_reference.py --preparation target/prepare-26_3/results.json --output target/creative_patch_26_3.json
@@ -174,6 +176,35 @@ use the server console to run `tp <player> 6.5 65 4.5 0 21` and
 13 in `bcore-items.dat`, stop the server, restart it on the saved world and
 walk forward. The expected final state is 13 bread in slot 0 and an empty
 `Entities` list. Keep this file with the other world files when backing up.
+
+## Player throws and death
+
+Compare `player_drop_26_3.json` and `creative_drop_26_3.json` with the files of
+the same names under `crates/bcore-protocol/data/`. Both runners use two fresh
+JVMs per version. The player fixture supplies the pose, UUID and random seed.
+It records raw double bits for the position and velocity, the pickup delay,
+whether `Thrower` is present, and the next random long. It also calls the real
+inventory death and vanishing-curse handlers. The 777 fixture acknowledges the
+hand animation locally because it has no client connection.
+
+The creative fixture calls the server packet listener with a `TickThrottler`
+configured for a cost of 20 and a threshold of 1480. Each observation records
+`[elapsed ticks, creative, slot, count, budget used, spawned]`. The test of the
+Rust tick queue also covers an undelivered chunk, a full item list, the day-time
+command and two independent players. Legacy creative still filters item types.
+
+```sh
+cargo test --release --locked -p bcore-protocol --lib --test block_actions -- creative drops::player:: player::chest::drops:: --test-threads=2
+```
+
+To reproduce the [client check](../../docs/metrics/java-client-26_3-player-drops.json),
+throw one of 13 bread using Q, then restart on the saved fixture. Pick it up,
+return to `6.5 65 4.5 0 21`, throw the whole stack with Ctrl+Q and collect it.
+Give the player 7 eggs and 4 poplar logs. Teleport to `6.5 65 -5.5 0 24`,
+run `kill <player>` and use Respawn. Collect the three stacks. Check `Thrower`
+on both explicit throws and its absence on all three death drops. A movement
+snapshot can be 200 active ticks old; check `OnGround` and `PickupDelay` before
+using a saved position to guide pickup.
 
 ## Item catalogs and nested stacks
 
