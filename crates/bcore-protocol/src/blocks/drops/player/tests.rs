@@ -194,6 +194,39 @@ fn vanishing_curse_removes_applied_enchantments_before_drop_capacity_checks() {
 }
 
 #[test]
+fn creative_drops_follow_the_native_listener_budget_including_empty_requests() {
+    let data: Value =
+        serde_json::from_slice(include_bytes!("../../../../data/creative_drop_26_3.json")).unwrap();
+    let cases = data["rules"]["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 90);
+    let player = ServerState::default().join("Builder", [0x55; 16]);
+    let mut ctx = pose(&player, &json!("-42"));
+    let mut now = 0;
+    let mut drops = Drops::default();
+    for row in cases {
+        now += row[0].as_i64().unwrap();
+        let valid = row[1] == true && row[2].as_i64().unwrap() < 0;
+        let admitted = valid && ctx.creative_drops.admit(now);
+        let count = row[3].as_u64().unwrap() as u8;
+        let before = drops.items.len();
+        if admitted && count > 0 {
+            drops.throw(
+                &player,
+                &mut ctx,
+                plain_for(VERSIONS[1], item::BREAD, count).unwrap(),
+            );
+        }
+        assert_eq!(row[4], ctx.creative_drops.count, "{row}");
+        assert_eq!(row[5], drops.items.len() > before, "{row}");
+    }
+    assert_eq!(drops.items.len(), 77);
+    assert_eq!(
+        data["rules"]["continuation"],
+        ctx.drop_random.unwrap().next_long().to_string()
+    );
+}
+
+#[test]
 fn per_profile_streams_ignore_session_ids_worldgen_and_failed_deaths() {
     let server = ServerState::default();
     let a = server.join("Builder", [1; 16]);

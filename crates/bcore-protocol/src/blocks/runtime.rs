@@ -291,7 +291,9 @@ impl BlockOwner {
                     self.ack(player.id, sequence);
                     return;
                 }
-                packets::BlockPacket::Creative { .. } | packets::BlockPacket::Action { .. } => {
+                packets::BlockPacket::Creative { .. }
+                | packets::BlockPacket::CreativeDrop(_)
+                | packets::BlockPacket::Action { .. } => {
                     self.inventories[&player.id].sync_player_slots(player);
                     return;
                 }
@@ -349,23 +351,30 @@ impl BlockOwner {
                     self.inventories.entry(player.id).or_default().select(slot);
                 }
             }
+            packets::BlockPacket::CreativeDrop(stack) => {
+                if context.game_mode == GameMode::Creative
+                    && self.drops.can_throw(context, &server.world().blocks())
+                    && Self::creative_stack_allowed(server, stack.as_ref())
+                    && context
+                        .creative_drops
+                        .admit(server.clock_snapshot().game_time)
+                {
+                    if let Some(stack) = stack {
+                        self.drops.throw(player, context, stack);
+                        self.inventories
+                            .entry(player.id)
+                            .or_default()
+                            .mark_profile_dirty();
+                    }
+                }
+            }
             packets::BlockPacket::Creative { slot, stack } => {
                 let inventory = self.inventories.entry(player.id).or_default();
-                if context.ready() && context.game_mode == GameMode::Creative {
-                    match stack {
-                        None => inventory.set(slot, None),
-                        Some(stack) => {
-                            if super::stack::admitted(&stack)
-                                && bindings::creative_stack(&stack)
-                                && bcore_worldgen::loot::LootEngine::vanilla_for(
-                                    server.world().version().worldgen(),
-                                )
-                                .is_ok_and(|engine| engine.owns(&stack))
-                            {
-                                inventory.set(slot, Some(stack));
-                            }
-                        }
-                    }
+                if context.ready()
+                    && context.game_mode == GameMode::Creative
+                    && Self::creative_stack_allowed(server, stack.as_ref())
+                {
+                    inventory.set(slot, stack);
                 }
                 server.send_to(
                     player.id,
@@ -423,6 +432,20 @@ impl BlockOwner {
             }
             packets::BlockPacket::Place { .. } => unreachable!("routed to edit"),
         }
+    }
+
+    fn creative_stack_allowed(
+        server: &ServerState,
+        stack: Option<&bcore_worldgen::loot::ItemStack>,
+    ) -> bool {
+        stack.is_none_or(|stack| {
+            super::stack::admitted(stack)
+                && bindings::creative_stack(stack)
+                && bcore_worldgen::loot::LootEngine::vanilla_for(
+                    server.world().version().worldgen(),
+                )
+                .is_ok_and(|engine| engine.owns(stack))
+        })
     }
 
     fn edit(

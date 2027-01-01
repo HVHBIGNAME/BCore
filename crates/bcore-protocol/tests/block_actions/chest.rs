@@ -141,6 +141,10 @@ fn slot(r: &mut Cursor<&[u8]>, v: ProtocolVersion) -> Value {
     assert_eq!(read_varint(r).unwrap(), 0);
     for _ in 0..added {
         let key = &registry.registries["DATA_COMPONENT_TYPE"][read_varint(r).unwrap() as usize].key;
+        if key == "minecraft:damage" {
+            result["components"][key] = json!(read_varint(r).unwrap());
+            continue;
+        }
         assert_eq!(key, "minecraft:enchantments");
         let mut patch = json!({});
         for _ in 0..read_varint(r).unwrap() {

@@ -1,6 +1,7 @@
-//! Reject destruction before a single slot changes, including across a border.
+//! Admission and capacity checks through the live gameplay queue.
 use super::*;
 use crate::blocks::packets::{BlockHit, BlockPacket};
+use crate::gameplay::GameMode;
 use crate::shared::PlayerHandle;
 use bcore_core::BlockPos;
 use bcore_registry::block_state;
@@ -56,6 +57,97 @@ fn send(owner: &mut BlockOwner, server: &ServerState, player: &PlayerHandle, pac
     let reply = server.blocks.submit(server, player, packet).unwrap();
     owner.tick(server).unwrap();
     reply.try_recv().unwrap().unwrap();
+}
+
+#[test]
+fn creative_drop_budget_is_per_connection_and_decays_only_with_game_ticks() {
+    for v in VERSIONS {
+        let dir = Scratch::new(v);
+        dir.0.save(0, 0, &ChunkColumn::flat()).unwrap();
+        let world = World::open(SEED, dir.0.clone()).unwrap();
+        world.try_chunk_payload(0, 0).unwrap();
+        let server = ServerState::with_world(world);
+        let mut owner = BlockOwner::new(&server).unwrap();
+        let a = server.join("Builder", [1; 16]);
+        let b = server.join("Viewer", [2; 16]);
+        let stack = |v, count| BlockPacket::CreativeDrop(Some(item_for(v, "bread", count).stack));
+        for player in [&a, &b] {
+            let mut ctx = player.context();
+            ctx.game_mode = GameMode::Creative;
+            ctx.position = [5.5, 65., 5.5];
+            player.publish_context(ctx);
+            send(&mut owner, &server, player, stack(v, 64));
+            let mut ctx = player.context();
+            ctx.player_loaded = true;
+            player.publish_context(ctx);
+            send(&mut owner, &server, player, stack(v, 64));
+            player.publish_delivery(0, &[(0, 0)].into());
+            let foreign = VERSIONS.into_iter().find(|&other| other != v).unwrap();
+            send(&mut owner, &server, player, stack(foreign, 1));
+            send(&mut owner, &server, player, stack(v, 65));
+            assert_eq!(player.context().creative_drops, Default::default());
+            assert!(player.context().drop_random.is_none() && owner.drops.is_empty());
+        }
+        for _ in 0..74 {
+            send(&mut owner, &server, &a, BlockPacket::CreativeDrop(None));
+        }
+        server.set_day_time(24_000);
+        send(&mut owner, &server, &a, stack(v, 64));
+        assert!(a.context().drop_random.is_none() && owner.drops.is_empty());
+        send(&mut owner, &server, &b, stack(v, 64));
+        assert_eq!(owner.drops.items.len(), 1);
+        server.tick_clock();
+        send(&mut owner, &server, &a, stack(v, 64));
+        let checkpoint = a.context().drop_random.unwrap().state();
+        assert_eq!(owner.drops.items.len(), 2);
+        for _ in 0..19 {
+            server.tick_clock();
+        }
+        send(&mut owner, &server, &a, stack(v, 64));
+        assert_eq!(a.context().drop_random.unwrap().state(), checkpoint);
+        assert_eq!(owner.drops.items.len(), 2);
+        server.tick_clock();
+        send(&mut owner, &server, &a, stack(v, 64));
+        assert_ne!(a.context().drop_random.unwrap().state(), checkpoint);
+        assert_eq!(owner.drops.items.len(), 3);
+        owner.finish(&server).unwrap();
+    }
+}
+
+#[test]
+fn creative_drop_at_capacity_leaves_the_budget_and_rng_untouched() {
+    for v in VERSIONS {
+        let dir = Scratch::new(v);
+        dir.0.save(0, 0, &ChunkColumn::flat()).unwrap();
+        let mut dormant = Drops::default();
+        for _ in 0..DROP_LIMIT {
+            dormant.add(item_for(v, "dirt", 1));
+        }
+        save(&dir.0, &dormant);
+        let world = World::open(SEED, dir.0.clone()).unwrap();
+        world.try_chunk_payload(0, 0).unwrap();
+        let server = ServerState::with_world(world);
+        let mut owner = BlockOwner::new(&server).unwrap();
+        let player = server.join("Builder", [1; 16]);
+        let mut ctx = player.context();
+        ctx.position = [5.5, 65., 5.5];
+        ctx.game_mode = GameMode::Creative;
+        ctx.player_loaded = true;
+        player.publish_context(ctx);
+        player.publish_delivery(0, &[(0, 0)].into());
+        let stack = item_for(v, "bread", 1).stack;
+        send(
+            &mut owner,
+            &server,
+            &player,
+            BlockPacket::CreativeDrop(Some(stack)),
+        );
+        assert_eq!(player.context().creative_drops, Default::default());
+        assert!(player.context().drop_random.is_none());
+        assert_eq!(owner.drops.items.len(), DROP_LIMIT);
+        assert!(owner.drops.snapshot(true).is_none());
+        owner.finish(&server).unwrap();
+    }
 }
 
 #[test]

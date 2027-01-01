@@ -223,6 +223,59 @@ fn native_predictions_accept_exclusive_component_hashes_without_creating_stacks(
 }
 
 #[test]
+fn negative_creative_slots_decode_native_throw_stacks_in_both_registries() {
+    let bytes = include_bytes!("../../data/creative_drop_26_3.json");
+    assert_eq!(
+        format!("{:x}", Sha256::digest(bytes)),
+        "dfdd0e1fbfcca5dd4f04b9647368e45ac700bd8f47bcd0c498788634bc2a10f9"
+    );
+    let data: Value = serde_json::from_slice(bytes).unwrap();
+    assert_eq!(data["schema"], "bcore.creative-drop.v1");
+    assert_eq!(data["repeat_matches"], true);
+    let packet = Packet::PlaySetCreativeModeSlot;
+    for version in [OLD, NEW] {
+        let native = &data[version.minecraft()];
+        assert_eq!(native["jar_sha256"], version.jar_sha256());
+        let rows = native["packets"].as_object().unwrap();
+        assert_eq!(rows.len(), 7);
+        for (key, row) in rows {
+            let data = hex(&row[2]);
+            assert_eq!(row[1], packet.id(version));
+            if !key.starts_with('-') {
+                assert!(decode_input(version, packet.id(version), data).is_err());
+                continue;
+            }
+            for n in 0..data.len() {
+                assert!(decode_input(version, packet.id(version), data[..n].to_vec()).is_err());
+            }
+            let BlockPacket::CreativeDrop(stack) = action(version, packet, data.clone()) else {
+                panic!("{key}")
+            };
+            if key.ends_with("/0") {
+                assert!(stack.is_none());
+            } else {
+                let item = stack.unwrap();
+                assert_eq!(
+                    item.count(),
+                    key.rsplit('/').next().unwrap().parse::<i32>().unwrap()
+                );
+                if key.contains("IRON_PICKAXE") {
+                    assert_eq!(item.id(), "minecraft:iron_pickaxe");
+                    assert_eq!(item.persistent_patch()["minecraft:damage"], 41);
+                    assert_eq!(bindings::creative_stack(&item), version == NEW);
+                } else {
+                    assert_eq!(item.id(), "minecraft:bread");
+                    assert!(bindings::creative_stack(&item));
+                }
+            }
+            let mut trailing = data;
+            trailing.push(0);
+            assert!(decode_input(version, packet.id(version), trailing).is_err());
+        }
+    }
+}
+
+#[test]
 fn creative_components_match_native_inventory_and_survive_nbt() {
     let bytes = include_bytes!("../../data/creative_patch_26_3.json");
     assert_eq!(

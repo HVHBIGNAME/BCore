@@ -9,6 +9,7 @@ mod player;
 mod scatter;
 pub(super) use motion::ItemSurface;
 pub(crate) use persistence::DropSnapshot;
+pub(super) use player::CreativeDrops;
 use std::collections::BTreeMap;
 
 use super::{

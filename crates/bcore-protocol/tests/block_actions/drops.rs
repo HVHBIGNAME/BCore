@@ -99,6 +99,67 @@ fn assert_loaded(c: &mut Client, uuid: [u8; 16], count: u8) -> Spawn {
 }
 
 #[test]
+fn negative_creative_slot_throws_require_creative_and_do_not_consume_the_hotbar() {
+    let data: Value =
+        serde_json::from_str(include_str!("../../data/creative_drop_26_3.json")).unwrap();
+    for v in ProtocolVersion::ALL {
+        let fixture = Fixture::with_layout(v, |_, _| {});
+        let live = fixture.live();
+        let mut c = Client::join_version(live.address, "Builder", 1, true, v);
+        let mut peer = Client::join_version(live.address, "Viewer", 2, true, v);
+        peer.mode(3);
+        c.move_to(5.5, 65., z(v));
+        c.command("give @s stone 7");
+        let original = json!([{"Slot":0,"id":"minecraft:stone","count":7}]);
+        assert_eq!(snapshot(&mut c, "@s")["Inventory"], original);
+        let send = |c: &mut Client, name: &str| {
+            let text = data[v.minecraft()]["packets"][name][2].as_str().unwrap();
+            let body: Vec<_> = (0..text.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
+                .collect();
+            c.send(SB_SET_CREATIVE_SLOT, &body);
+        };
+        send(&mut c, "-1/BREAD/1");
+        assert_eq!(snapshot(&mut c, "@s")["Inventory"], original);
+        c.mode(1);
+        send(&mut c, "-1/AIR/0");
+        send(&mut c, "-999/BREAD/64");
+        wait(&mut c, Wire::PlayAddEntity, |_| true);
+        let bread = only_spawn(&c);
+        expect_bread(&mut c, bread.id, 64);
+        expect_bread(&mut peer, bread.id, 64);
+        assert_eq!(only_spawn(&peer), bread);
+        c.clear();
+        peer.clear();
+        send(&mut c, "-1/IRON_PICKAXE/1");
+        if v == ProtocolVersion::V26_3 {
+            let pick = json!({"id":"minecraft:iron_pickaxe","count":1,"components":{"minecraft:damage":41}});
+            assert_eq!(
+                dropped_stack(&mut c, &pick),
+                dropped_stack(&mut peer, &pick)
+            );
+        }
+        c.mode(0);
+        send(&mut c, "-32768/BREAD/3");
+        assert_eq!(snapshot(&mut c, "@s")["Inventory"], original);
+        live.stop();
+        let live = fixture.live();
+        let mut c = Client::join_version(live.address, "Builder", 3, true, v);
+        assert_eq!(snapshot(&mut c, "@s")["Inventory"], original);
+        let expected = if v == ProtocolVersion::V26_3 { 2 } else { 1 };
+        assert!(c.wait(|ps| frames(ps, Wire::PlayAddEntity.id(v)).count() == expected));
+        let items: Vec<_> = frames(&c.seen, Wire::PlayAddEntity.id(v))
+            .map(|p| spawn(p, v))
+            .collect();
+        assert_eq!(items.len(), expected);
+        assert_eq!(items[0].uuid, bread.uuid);
+        expect_bread(&mut c, items[0].id, 64);
+        live.stop();
+    }
+}
+
+#[test]
 fn restarting_between_throws_continues_the_same_sequence_with_a_new_login_uuid() {
     for v in ProtocolVersion::ALL {
         let run = |restart| {

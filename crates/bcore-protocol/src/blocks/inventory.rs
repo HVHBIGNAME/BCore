@@ -105,6 +105,11 @@ impl Inventory {
         std::mem::take(&mut self.dirty)
     }
 
+    /// A creative throw advances the profile RNG even when all slots stay put.
+    pub(super) fn mark_profile_dirty(&mut self) {
+        self.dirty = true;
+    }
+
     pub(super) fn select(&mut self, slot: u8) {
         self.dirty |= self.selected != slot;
         self.selected = slot;

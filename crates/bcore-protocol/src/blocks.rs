@@ -47,6 +47,8 @@ pub(crate) struct PlayerContext {
     pub life: life::Life,
     /// Advances only on committed player drops. Old profiles have no checkpoint.
     drop_random: Option<bcore_worldgen::loot::LegacyRandom>,
+    /// Connection-local creative drop budget. Respawning keeps the connection.
+    creative_drops: drops::CreativeDrops,
     motion: movement::PlayerMotion,
 }
 
@@ -66,6 +68,7 @@ impl Default for PlayerContext {
             player_loaded: false,
             life: life::Life::default(),
             drop_random: None,
+            creative_drops: Default::default(),
             motion: movement::PlayerMotion::default(),
         }
     }

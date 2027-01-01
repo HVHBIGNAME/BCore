@@ -8,6 +8,7 @@ use bcore_worldgen::structure::template_pool::StructureAssets;
 use std::process::Command;
 
 mod chest_edit;
+mod creative;
 mod item_damage;
 
 const NAMES: [&str; 2] = ["Builder", "Viewer"];
@@ -176,6 +177,7 @@ fn process_exit_at_each_boundary_reopens_one_complete_revision() {
             "stop" => transfer(store, false, 0),
             "throw" => transfer(store, true, 4),
             "throw-stop" => transfer(store, false, 4),
+            "creative" => creative::throw(store),
             "pickup" => pickup(store, true),
             "pickup-stop" => pickup(store, false),
             "break" => chest_edit::mine(store, true),
@@ -311,6 +313,15 @@ fn all_counts(store: &ChunkStore, id: u32) -> [i32; 5] {
 
 const THROWN: [i32; 5] = [1, 2, 3, 3, 4];
 
+fn first_throw_checkpoint() -> u64 {
+    use bcore_worldgen::loot::{LegacyRandom, LootRng};
+    let mut rng = LegacyRandom::new(-1391867440735952669);
+    for _ in 0..4 {
+        rng.next_float();
+    }
+    rng.state()
+}
+
 #[test]
 fn interrupted_throw_and_pickup_are_recovered_exactly_once() {
     for version in [OLD, NEW] {
@@ -380,14 +391,7 @@ fn check_interrupted_transfer(v: ChunkStoreVersion, id: u32) {
                     .unwrap();
                 // The throw advances four native floats in the same revision as the
                 // ground item. Collecting it must never consume another draw.
-                let expected = (take || n >= 2).then(|| {
-                    use bcore_worldgen::loot::{LegacyRandom, LootRng};
-                    let mut rng = LegacyRandom::new(-1391867440735952669);
-                    for _ in 0..4 {
-                        rng.next_float();
-                    }
-                    rng.state()
-                });
+                let expected = (take || n >= 2).then(first_throw_checkpoint);
                 assert_eq!(
                     saved.context.drop_random.map(|rng| rng.state()),
                     expected,

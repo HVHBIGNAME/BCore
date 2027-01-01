@@ -85,6 +85,8 @@ pub enum BlockPacket {
         slot: u8,
         stack: Option<ItemStack>,
     },
+    /// A negative creative slot carries a new stack to throw outside the menu.
+    CreativeDrop(Option<ItemStack>),
     Click(Click),
     Close {
         window: i32,
@@ -131,9 +133,10 @@ fn creative(
     version: ProtocolVersion,
 ) -> Result<BlockPacket, PacketError> {
     let slot = match i16::from_be_bytes(bytes(input)?) {
-        index @ 9..=35 => index as u8,
-        index @ 36..=44 => (index - 36) as u8,
-        45 => 40,
+        ..=-1 => None,
+        index @ 9..=35 => Some(index as u8),
+        index @ 36..=44 => Some((index - 36) as u8),
+        45 => Some(40),
         _ => {
             return Err(PacketError::Malformed(
                 "unsupported creative inventory slot",
@@ -147,7 +150,10 @@ fn creative(
         let native = bounded(input, i32::MAX, "invalid creative item ID")? as u32;
         Some(creative::decode(input, version, native, count)?)
     };
-    Ok(BlockPacket::Creative { slot, stack })
+    Ok(match slot {
+        Some(slot) => BlockPacket::Creative { slot, stack },
+        None => BlockPacket::CreativeDrop(stack),
+    })
 }
 
 fn place(input: &mut Cursor<&[u8]>) -> Result<BlockPacket, PacketError> {

@@ -6,6 +6,29 @@ use super::{
 use bcore_worldgen::loot::LootRng;
 use bcore_worldgen::mth::{cos_f32, sin_f32};
 
+/// The native TickThrottler subtracts one per tick, even while no packets
+/// arrive. Account for elapsed game ticks only when the next drop arrives.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(in crate::blocks) struct CreativeDrops {
+    last_tick: i64,
+    count: u16,
+}
+
+impl CreativeDrops {
+    pub(in crate::blocks) fn admit(&mut self, now: i64) -> bool {
+        let elapsed = now
+            .saturating_sub(self.last_tick)
+            .clamp(0, i64::from(self.count));
+        self.count -= elapsed as u16;
+        self.last_tick = now;
+        if self.count >= 1480 {
+            return false;
+        }
+        self.count += 20;
+        true
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Cause {
     Throw,
