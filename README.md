@@ -331,6 +331,13 @@ reasons in `banned-players.json`. Offline players can choose another name,
 so keep the server on a trusted network. `/msg`, `/tell` and `/w` deliver
 plain system messages to one online player and echo them to the sender.
 
+Operators can query `/gamerule keep_inventory` or set `/gamerule keep_inventory true`.
+Both versions accept all 58 built-in rule names, with or without `minecraft:`.
+`/gamerule advance_time false` freezes both day clocks; `/time set midnight`
+still changes the Overworld clock. Rules, difficulty and time persist in
+`bcore-game-rules.dat` under the world root. Only [the listed mechanics](docs/migration-26.3-2026-11-09.md#game-rules)
+currently use the stored values.
+
 Player saves use case-sensitive offline names and gzip-compressed NBT. Use a
 trusted network: anyone who connects with the same name can use that offline
 profile once its owner disconnects. Stop the server before backing up the world,

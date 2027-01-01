@@ -1,0 +1,89 @@
+{
+  "date": "2027-01-02",
+  "commit": "b78845d4753c85067db08af0a79a7e610f067c39",
+  "tree": "b124dac18af65e2f24f4847cb2d71b4b33abb8ec",
+  "workspace": {
+    "command": "cargo +nightly-2026-08-21 test --release --locked -j 2 --workspace --no-fail-fast -- --test-threads=2",
+    "source_files": 719,
+    "source_manifest_sha256": "52a52eeb7729263b1acfcb8b6e5ce387978be8d3d60e77866a683e5d82103afe",
+    "suites": 80,
+    "passed": 1263,
+    "failed": 0,
+    "ignored": 4,
+    "log_sha256": "3503a43690fd39329f8667482b34cd781e161b3cd0774bd456cc8b2d6744dde5"
+  },
+  "protocols": { "26.2": 776, "26.3": 777 },
+  "oracle": {
+    "commit": "940bf5efe541ec9e0ce644ee5ff5c683a3dcfebe",
+    "fixture": "crates/bcore-protocol/data/game_rules_26_3.json",
+    "sha256": "85b483155cf7532b0c13c8bfacf7dc4540ecb3ff84e91b927c153fa87aa62f92",
+    "commands_per_version": 31,
+    "brigadier_names": 116,
+    "hunger_snapshots": 112,
+    "damage_combinations": 16,
+    "death_and_restore_cases": 8,
+    "death_message_cases": 4,
+    "chest_removals": 4
+  },
+  "runtime": {
+    "boolean": 47,
+    "integer": 11,
+    "mechanics_or_client_flags": [
+      "advance_time", "immediate_respawn", "limited_crafting", "reduced_debug_info",
+      "keep_inventory", "show_death_messages", "natural_health_regeneration",
+      "drowning_damage", "fall_damage", "fire_damage", "freeze_damage", "block_drops"
+    ],
+    "storage_only": 46,
+    "binary_sha256": "7212784f71fa86e4521bf7619b23a3b1aa59fca092577928413d7651b3fc73b5",
+    "build_log_sha256": "ed929dec23e7f5447ca0111580c7c381e1f5c1040a8c6c71955197f531e4c035"
+  },
+  "java_client": {
+    "version": "26.3",
+    "client_sha256": "4508d006323f24fa02876310c192d739af56516eb259000ac50f0909a68c9a2d",
+    "driver_sha256": "7bfb1f83db1da9ba6d82016f9b45379a5ba826a227a8d56adb77b1b46efc51b4",
+    "seed": "846692123413862008",
+    "view_distance": 2,
+    "unchanged_fixture_columns": 25,
+    "probe32": {
+      "scenario": "Grant 13 bread and 8 levels, freeze time at midnight, kill with keep_inventory enabled, stop while dead.",
+      "results_sha256": "9b864651b6b0c08a9190de40dabd2856eabdee3cbffc42cea66ad61c42e4df9d",
+      "server_log_sha256": "2fd1f9db3d7e81edfccc8e06930bfc1604d1fe8fb4d9e913c00253656cc5f1f5",
+      "saved_health": 0,
+      "saved_level": 8,
+      "saved_bread": 13,
+      "ground_items": 0,
+      "overworld_time": 18000
+    },
+    "probe33": {
+      "scenario": "Reopen the saved world, respawn manually, enable immediate_respawn, kill again and observe automatic respawn.",
+      "results_sha256": "764e1f6f45e55c45b49b44233fe527e21d60eccc268440410c1e8ec7a28ff9cf",
+      "server_log_sha256": "7099289eb6ba9d9a2277b6a3e872695db9784e623f5893eab7bcf872beabf0b8",
+      "saved_health": 20,
+      "saved_level": 8,
+      "saved_bread": 13,
+      "ground_items": 0,
+      "overworld_time": 18000
+    }
+  },
+  "dashboard": {
+    "driver": "scripts/migration-26.3/check_dashboard.py",
+    "chromium": "154.0.8037.57",
+    "matching_windows": { "26.3": 2, "26.2": 1 },
+    "results_sha256": "68bd495c2a1f4cff9bf05f78b61d49b7749ae2faba42fe54f54e9567dec7bd1e"
+  },
+  "windows": { "python_tests": 231, "failed": 0, "verified_svg": 7 },
+  "aislop": {
+    "requested_rust_files": 45,
+    "scanned_files": 38,
+    "score": 90,
+    "errors": 0,
+    "warnings": 6,
+    "notes": "Two existing oversized modules and four unwrap calls present in the parent revision."
+  },
+  "limitations": [
+    "BCore uses two operator states. The Java probe records five permission levels.",
+    "Limited crafting updates client flags. The crafting system remains incomplete.",
+    "Visible death text and experience orb rewards are outside the packet comparison.",
+    "Rules for mechanics such as weather, spawning and explosions have no gameplay effect yet."
+  ]
+}
