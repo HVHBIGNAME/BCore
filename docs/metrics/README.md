@@ -4,6 +4,10 @@ The README and project site use versioned JSON evidence from this directory.
 Charts are rendered locally with `python scripts/render_readme.py`; `--check`
 verifies that the committed SVGs still match the data.
 
+- [dashboard-26_3.json](dashboard-26_3.json): Chromium displayed the two TCP
+  players and matched `/runtime` on both protocols. Eight viewport widths,
+  touch, offline recovery and restart passed. Each console comparison covers
+  one window. Release workspace: **1,241 passed, 0 failed, 4 ignored** in 80 suites.
 - [java-client-26_3-item-flow.json](java-client-26_3-item-flow.json): water and
   lava moved two stacks sideways by 3.375 blocks. Both survived a restart and
   were collected. Each release has 531 flow vectors, 50 paths and 694 ticks.

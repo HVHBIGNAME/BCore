@@ -1,32 +1,91 @@
-# Read-only control API
+# Read-only dashboard and control API
 
-BCore exposes an optional read-only HTTP API for local dashboards and future
-mobile clients. It does not execute commands, mutate worlds, or replace the
-Minecraft Java protocol.
+Start BCore and open **http://127.0.0.1:25575/** on the same computer. The
+console prints the bound address, including the assigned port if you pass `0`.
+The executable contains the HTML, CSS, JavaScript and SVG artwork. The browser
+requests data from that server only. GitHub Pages hosts [instructions](https://hvhbigname.github.io/BCore/admin.html)
+and the public project tracker. It never requests the local roster.
+
+[Desktop screenshot](../site/assets/dashboard-desktop.png) ·
+[Mobile screenshot](../site/assets/dashboard-mobile.png)
 
 ```powershell
-cargo run -p bcore --release -- --control-host 0.0.0.0 --control-port 25575
+cargo run -p bcore --release --locked -- --control-host 127.0.0.1 --control-port 25575
 ```
 
-The default bind is `127.0.0.1:25575`. Use an explicit LAN bind only on a
-trusted network. There is currently no authentication, TLS, or write endpoint.
+The game port defaults to `25565`. The HTTP port is separate. To use a phone
+on a trusted LAN, bind `--control-host` to the server's LAN address, then open
+that address and the control port on the phone. Anyone with access to the port
+can see the player names. There is no authentication, TLS, write endpoint or
+cross-origin permission. Do not expose the control port to the internet.
 
 | Endpoint | Response |
 | --- | --- |
+| `GET /` or `/admin.html` | Dashboard in Russian; `/admin.css` and `/admin.js` are the two assets |
+| `GET /runtime` | Current state, sorted roster, chunk counters and up to 60 completed tick windows |
 | `GET /health` | Runtime status, Minecraft version and protocol |
 | `GET /metrics` | Online players, view distance and shutdown state |
 | `GET /players` | Current player names |
 
-All other paths return `404`. Non-GET requests return `405`. The API is a
-read-only alpha contract and must gain authentication before internet exposure.
+Other paths return `404`; methods other than `GET` return `405` with `Allow: GET`.
+The HTTP/1 listener uses four workers and one request per connection. It accepts
+fragmented headers, up to 8 KiB and 64 fields, with a three-second read deadline.
+Malformed requests return `400`, timeouts `408`, and oversized headers `431`.
+On loopback use `localhost` or the bound IP in `Host`. Responses disable caching.
 
+## Reading `/runtime`
+
+The dashboard starts with a fresh request, then waits five seconds after each
+response before the next one. It skips automatic requests in hidden tabs. Use
+**Авто** to pause or resume and **Обновить** to refresh on demand. A failed
+request leaves the last successful values on screen with a warning. Restarting
+BCore on the same address replaces the whole history on the next refresh.
+
+| Field | Meaning |
+| --- | --- |
+| `status` | `starting` before the first tick, `running` during play, `stalled` after 2.5 s without a completed tick, `stopping` for shutdown |
+| `minecraft`, `protocol`, `data_version` | Identity of the admitted world, including the legacy path |
+| `players`, `max_players` | Sorted array of names and the capacity announced by the game protocol |
+| `view_distance`, `difficulty`, `day_time` | Radius in chunks, difficulty ID 0–3, Overworld ticks modulo 24,000 (0 = 06:00) |
+| `chunks.cached`, `chunks.pending` | Encoded chunk payloads in memory and reserved generation jobs including running work. These counters exclude unreserved view requests. |
+| `ticks.uptime_ms`, `ticks.total_ticks`, `ticks.last_tick_age_ms` | Elapsed time since the tick loop started, completed ticks, and time since the latest one. Elapsed times are `null` until available. |
+| `ticks.history` | Oldest to newest. Each entry has `end_ms` since loop start, `elapsed_ms`, `ticks`, `tps`, `avg_gameplay_ms` and `max_gameplay_ms`. |
+
+Each window closes at the first completed tick after at least five seconds.
+TPS uses the measured duration, including delays. Gameplay time covers
+`BlockOwner::tick`, excluding clock broadcast, sleep and work on other threads.
+The console uses the same report, rounded to one decimal for TPS and two for
+the peak in milliseconds. History starts empty. The graph leaves unmeasured
+time blank. The server collects counters independently; the roster and the
+displayed count always come from the same list.
+
+## Browser check
+
+The [Playwright check](../scripts/migration-26.3/check_dashboard.py) requires
+Python 3.11+, the `playwright` package and Chromium. It starts two processes
+per release in new test directories, reuses the HTTP port after shutdown,
+and keeps logs, screenshots and `results.json` under a new `target/` directory.
+Use a fresh output path for every run. Omit `--chromium` for Playwright's
+installed Chromium. The probe uses two offline TCP players at view distance 1.
+
+The [recorded check](metrics/dashboard-26_3.json) covers eight widths from
+320 to 1,366 px, touch controls, loss of connectivity and restart. Each server
+reported 100 ticks in the first completed window. The release workspace tests
+were running at the same time, so the timings only verify the display.
+
+```sh
+cargo build --release --locked -p bcore
+python -B scripts/run_generation_check.py dashboard -- python -B scripts/migration-26.3/check_dashboard.py --binary target/release/bcore --chromium /usr/bin/chromium --output target/dashboard-check
+```
 
 ## Rust / C ABI boundary (`bcore-ffi`)
 
-The same read-only JSON contract is exposed without HTTP by the
+The three original JSON endpoints are also exposed without HTTP by the
 `crates/bcore-ffi` crate (`cdylib`, `staticlib` and `rlib`) for embedded shells
 and mobile integration. The HTTP and FFI paths share
 `bcore_protocol::control::{health_json,metrics_json,players_json,response_for}`.
+The live `/runtime` response and dashboard assets are HTTP-only. In-memory
+handles do not start any worker or listener.
 
 Safe Rust surface:
 

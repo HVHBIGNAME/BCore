@@ -5,6 +5,10 @@ Default runtime is now Minecraft **26.3 / protocol 777 / data 5023**; legacy
 **alpha**, not a complete vanilla-compatible server.
 
 ## Changes
+- The [read-only dashboard](control-api.md) runs at `http://127.0.0.1:25575/`.
+  It shows tick history, gameplay timings, chunk payloads and online players.
+  The new `GET /runtime` endpoint does not change the three FFI/JNI responses.
+  The panel has no authentication or TLS. Keep the HTTP port on a trusted network.
 - Water and lava currents now move dropped items in loaded Overworld terrain.
   The server checks depth, waterlogged blocks, ledges and vertical flow along
   walls. [Client observations](metrics/java-client-26_3-item-flow.json) cover

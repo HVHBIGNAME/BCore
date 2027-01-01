@@ -160,7 +160,8 @@
       section.innerHTML = `<strong>Current status / Текущий статус</strong><div class="status-grid">` +
         `<div class="status-item"><strong>Runtime</strong><span>${escapeHtml(s.label)}</span></div>` +
         `<div class="status-item"><strong>Gameplay</strong><span>${escapeHtml(s.latest_code_slice)}</span></div>` +
-        `<div class="status-item"><strong>Mobile</strong><span>${escapeHtml(s.android_server)}</span></div></div>`;
+        `<div class="status-item"><strong>Mobile</strong><span>${escapeHtml(s.android_server)}</span></div></div>` +
+        `<p class="sub"><a href="admin.html">Server dashboard</a> · ${escapeHtml(s.admin_ui)} <a href="${escapeHtml(s.dashboard_evidence)}">Browser results</a></p>`;
       document.querySelector('.summary').after(section);
     }
 

@@ -98,13 +98,21 @@ Ctrl+Q, разброс трёх стеков при смерти и подбор
 ARM64, релизная подпись, полные игровые механики
 и логотип остаются открытыми.
 
-### Read-only control API
+### Панель сервера / Read-only dashboard
 
-BCore now exposes an optional read-only HTTP API for local dashboards and future
-mobile clients: `GET /health`, `GET /metrics`, and `GET /players`. It defaults to
-`127.0.0.1:25575`; configure `--control-host` and `--control-port` for a trusted
-LAN. It has no write endpoint, authentication, or TLS yet. Details:
-[control API contract](docs/control-api.md).
+После запуска BCore откройте **http://127.0.0.1:25575/** на том же компьютере.
+По адресу из строки `read-only dashboard` доступны график TPS за минуту или
+пять минут, среднее и максимальное время игровой логики, время мира, сложность,
+пакеты чанков в кеше и список игроков. Панель встроена в исполняемый файл.
+Состояние обновляется каждые пять секунд. При потере связи остаются последние
+показания с предупреждением. [Снимки панели](https://hvhbigname.github.io/BCore/admin.html) ·
+[Результаты проверки на обоих протоколах](docs/metrics/dashboard-26_3.json).
+
+The dashboard and [JSON API](docs/control-api.md) share the same listener.
+`GET /runtime` adds a live snapshot. `GET /health`, `/metrics` and `/players`
+retain their existing formats. The listener is read-only and has no authentication
+or TLS. Keep the default loopback bind or use `--control-host` and `--control-port`
+on a trusted network only.
 
 The [26.2 migration checkpoint](docs/migration-26.2.md) includes **886 passing
 workspace release tests**, native decoding of **1,179 BCore frames / 127 terrain

@@ -1,7 +1,7 @@
 {
   "project": "BCore",
   "version": "0.7.0-alpha.1",
-  "updated": "2027-01-01",
+  "updated": "2027-01-02",
   "minecraft": "26.3",
   "protocol": 777,
   "next_migration": {
@@ -67,12 +67,13 @@
     "label": "26.3 uses 10 generation stages, including TERRAIN for noise, surface and carving. The optional 26.2 path keeps 12 stages.",
     "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, 26.3 BCC admission, 26.3 worldgen noise/density/material-rule/biome path and item/entity/biome remaps; legacy --protocol 26.2 opt-in",
     "latest_code_slice": "Water and lava carry dropped items over loaded Overworld terrain. Currents account for ledges, falling water and waterlogged blocks. Scheduled fluid spread remains open.",
-    "latest_tests": "Release workspace: 1,235 passed, 0 failed, 4 ignored in 80 suites. Per version: 531 flow vectors, 50 trajectories and 694 ticks compared with Java. Two TCP clients observed the same motion on each protocol.",
+    "latest_tests": "Release workspace: 1,241 passed, 0 failed, 4 ignored in 80 suites. On both protocols Chromium displayed the two TCP players and matched the tick data in /runtime. The dashboard recovered from a lost connection and a server restart.",
     "java_client": "Water carried bread and lava carried netherite ingots 3.375 blocks sideways. After a restart both stacks retained their UUIDs. The Java 26.3 player collected all six items.",
     "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/java-client-26_3-item-flow.json",
     "full_vanilla_parity": false,
     "android_server": "Read-only local snapshot only. Debug APK built for arm64-v8a and x86_64, launched and refreshed on an API 33 x86_64 emulator. ARM64 execution, release signing and hosting a game server remain open.",
-    "admin_ui": "static GitHub Pages tracker only"
+    "admin_ui": "BCore serves a read-only panel at 127.0.0.1:25575. Tick history, chunk counters and the player list were checked on both protocols at eight widths from 320 to 1,366 px.",
+    "dashboard_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/dashboard-26_3.json"
   },
   "maintenance": {
     "removed_bytes": 20139506184,
@@ -88,7 +89,8 @@
     "pillar_issue": "https://github.com/HVHBIGNAME/BCore/issues/5",
     "runtime_issue": "https://github.com/HVHBIGNAME/BCore/issues/6",
     "flight_issue": "https://github.com/HVHBIGNAME/BCore/issues/7",
-    "performance_issue": "https://github.com/HVHBIGNAME/BCore/issues/2"
+    "performance_issue": "https://github.com/HVHBIGNAME/BCore/issues/2",
+    "platform_issue": "https://github.com/HVHBIGNAME/BCore/issues/9"
   },
   "migration": {
     "minecraft": "26.2",
@@ -736,6 +738,27 @@
         {
           "name": "Death, inventory drops and respawn",
           "status": "partial"
+        }
+      ]
+    },
+    {
+      "name": "Server monitoring and mobile support",
+      "items": [
+        {
+          "name": "Read-only HTTP dashboard: live tick windows, roster, chunk payloads and recovery after disconnect",
+          "status": "done"
+        },
+        {
+          "name": "Read-only C ABI and Java JNI status handles",
+          "status": "done"
+        },
+        {
+          "name": "Android APK and runtime checks on x86_64 and ARM64",
+          "status": "partial"
+        },
+        {
+          "name": "Mobile server hosting and release packaging",
+          "status": "planned"
         }
       ]
     },

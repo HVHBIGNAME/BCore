@@ -40,6 +40,10 @@ releases are installed once, addressed by SHA-256. `prepare.py` verifies Mojang'
 metadata and bundle SHA-1/size, inner bundle SHA-256 manifests, the pinned inner
 server identity, and private-world membership/content before and after.
 
+For the [dashboard browser check](../../docs/control-api.md#browser-check), use a
+release BCore binary, Playwright and Chromium. The script creates all worlds in a
+new directory under `target/` and tests both protocols without native game JARs.
+
 `core.py` preserves helper sources, commands, logs, native registry output and
 datagen reports. The 26.3 loader uses `fullResources()` with `SERVER_DATA` and
 `WORLD_REGISTRIES`; `asResourceManager()` is a client-resource view in this release.

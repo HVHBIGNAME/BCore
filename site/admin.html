@@ -3,48 +3,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>BCore Admin</title>
+  <meta name="referrer" content="no-referrer">
+  <title>BCore · Как открыть панель сервера</title>
   <style>
-    :root { color-scheme: dark; font: 16px system-ui, sans-serif; }
-    body { max-width: 760px; margin: auto; padding: 24px; background: #11151a; color: #e9eef2; }
-    input, button { box-sizing: border-box; padding: 10px; border: 1px solid #46515b; background: #1c242b; color: inherit; }
-    input { width: min(100%, 360px); } button { cursor: pointer; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 18px; }
-    .metric { border: 1px solid #303b44; padding: 16px; min-height: 76px; }
-    .value { display: block; margin-top: 8px; font-size: 1.5rem; font-weight: 700; }
-    pre { overflow: auto; white-space: pre-wrap; color: #a9bbc8; }
+    :root { color-scheme: dark; font: 16px/1.6 system-ui, sans-serif; background: #0c1217; color: #eaf2f2; }
+    main { margin: 6vh auto; padding: 0 22px; max-width: 830px; }
+    h1 { letter-spacing: -.03em; line-height: 1.22; font-size: clamp(1.6rem, 5vw, 2.25rem); }
+    p { color: #b8c6ce; }
+    a { color: #65e6be; text-underline-offset: 4px; }
+    code { overflow-wrap: anywhere; }
+    .open { display: inline-block; padding: 12px 16px; font-weight: 600; border-radius: 8px; color: #0c2922; background: #65e6be; text-decoration: none; }
+    .open:hover { background: #b3f8df; }
+    img { display: block; border: 1px solid #35424e; width: 100%; height: auto; border-radius: 10px; }
+    @media (max-width: 500px) { img { max-width: 360px; margin: auto; } }
   </style>
 </head>
 <body>
-  <h1>BCore Admin</h1>
-  <label>Control API <input id="endpoint" value="http://127.0.0.1:25575"></label>
-  <button id="refresh">Обновить</button>
-  <section class="grid" aria-live="polite">
-    <div class="metric">Статус<span id="status" class="value">—</span></div>
-    <div class="metric">Версия<span id="version" class="value">—</span></div>
-    <div class="metric">Игроки<span id="players" class="value">—</span></div>
-    <div class="metric">View distance<span id="distance" class="value">—</span></div>
-  </section>
-  <pre id="error" role="status"></pre>
-  <script>
-    const $ = id => document.getElementById(id);
-    async function refresh() {
-      const base = $('endpoint').value.replace(/\/$/, '');
-      $('error').textContent = '';
-      try {
-        const [health, metrics, players] = await Promise.all(['/health', '/metrics', '/players'].map(path => fetch(base + path).then(r => {
-          if (!r.ok) throw new Error(path + ': HTTP ' + r.status);
-          return r.json();
-        })));
-        $('status').textContent = health.status;
-        $('version').textContent = health.minecraft + ' / ' + health.protocol;
-        $('players').textContent = players.players.length;
-        $('distance').textContent = metrics.view_distance;
-      } catch (error) { $('error').textContent = String(error); }
-    }
-    $('refresh').addEventListener('click', refresh);
-    refresh();
-    setInterval(refresh, 5000);
-  </script>
+  <main>
+    <a href="./">BCore · Ход разработки</a>
+    <h1>Панель вашего сервера</h1>
+    <p>Панель запускается вместе с BCore. Откройте адрес из строки <code>read-only dashboard</code> в консоли сервера. Если BCore работает на этом компьютере с настройками по умолчанию, используйте кнопку ниже.</p>
+    <a class="open" href="http://127.0.0.1:25575/" rel="noreferrer">Открыть 127.0.0.1:25575</a>
+    <p>Здесь, на GitHub Pages, нет доступа к списку игроков и статистике вашего мира. Порт панели не защищён паролем и TLS. Оставьте его доступным только на своём компьютере или в доверенной сети.</p>
+    <h2>Пример из проверки 26.3</h2>
+    <picture>
+      <source media="(max-width: 500px)" srcset="assets/dashboard-mobile.png" width="390" height="1310">
+      <img src="assets/dashboard-desktop.png" width="1366" height="900" alt="Снимок проверки: 20 TPS, девять пакетов чанков в кеше, два игрока онлайн.">
+    </picture>
+    <p><a href="assets/dashboard-desktop.png">Снимок на компьютере</a> · <a href="assets/dashboard-mobile.png">Снимок в мобильном режиме</a></p>
+    <a href="https://github.com/HVHBIGNAME/BCore/blob/main/docs/control-api.md">Настройка адреса и описание API</a>
+  </main>
 </body>
 </html>
