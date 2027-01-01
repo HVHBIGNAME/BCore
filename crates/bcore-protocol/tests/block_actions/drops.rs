@@ -4,6 +4,8 @@ use std::io::Read;
 
 #[path = "item_damage.rs"]
 mod damage;
+#[path = "item_flow.rs"]
+mod flow;
 
 #[derive(Debug, PartialEq)]
 pub(super) struct Spawn {

@@ -96,6 +96,44 @@ fn damaged_entities_round_trip_the_java_tags_and_resume_after_loading() {
 }
 
 #[test]
+fn native_item_flow_saves_resume_in_the_middle_of_each_channel() {
+    use crate::blocks::contact::flow::tests::{capture, terrain};
+    for version in VERSIONS {
+        let data = capture(version);
+        let tags: Vec<Nbt> = serde_json::from_value(data["saves"].clone()).unwrap();
+        assert_eq!(tags.len(), 2);
+        for (name, tag) in ["WATER/channel", "LAVA/channel"].into_iter().zip(tags) {
+            let path = data["paths"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|p| p["name"] == name)
+                .unwrap();
+            let mut item = SavedItem::read(version, &tag).unwrap().spawn();
+            assert_eq!(SavedItem::capture(&item).tag(version).unwrap(), tag);
+            item.waiting_for_chunk = false;
+            let block = terrain(version, &path["cells"]);
+            for n in 5..12 {
+                item.advance(version, &block);
+                item.entity.age += 1;
+                let p = item.entity.position;
+                for (index, actual) in [[p.x, p.y, p.z], item.motion].into_iter().enumerate() {
+                    let expected: [f64; 3] =
+                        serde_json::from_value(path["ticks"][n][index].clone()).unwrap();
+                    assert!(
+                        actual
+                            .into_iter()
+                            .zip(expected)
+                            .all(|(a, b)| (a - b).abs() <= 1e-12),
+                        "{name}, {n}: {actual:?} vs {expected:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn player_drop_nbt_preserves_offline_thrower_without_restricting_pickup() {
     let data: serde_json::Value =
         serde_json::from_slice(include_bytes!("../../../../data/player_drop_26_3.json")).unwrap();

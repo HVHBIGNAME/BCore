@@ -10,6 +10,7 @@ public final class ItemDropReference {
     static Object floor;
     static List<Object> nearby = List.of();
     static final Map<Integer, Object> strip = new HashMap<>(); // x → state at y=65
+    static final Map<TreeReference.Pos, Object> cells = new LinkedHashMap<>();
     static final List<List<Object>> sounds = new ArrayList<>();
     static final List<Object> spawned = new ArrayList<>();
     private static List<Double> searchBox;
@@ -43,7 +44,7 @@ public final class ItemDropReference {
         public static boolean isLoaded(Object pos) { return true; }
         public static boolean isRainingAt(Object pos) { return false; }
         public static Object getBlockState(Object pos) throws Exception {
-            return stateAt((int)call(pos, "getX"), (int)call(pos, "getY"));
+            return stateAt((int)call(pos, "getX"), (int)call(pos, "getY"), (int)call(pos, "getZ"));
         }
         public static Object getFluidState(Object pos) throws Exception { return call(getBlockState(pos), "getFluidState"); }
         public static Object getEntitiesOfClass(Object type, Object bounds, Object filter) throws Exception {
@@ -57,7 +58,11 @@ public final class ItemDropReference {
         }
     }
 
-    private static Object stateAt(int x, int y) {
+    private static Object stateAt(int x, int y, int z) {
+        if (!cells.isEmpty()) {
+            Object override = cells.get(new TreeReference.Pos(x, y, z));
+            if (override != null) return override;
+        }
         if (y < 65) return floor;
         return y == 65 ? strip.getOrDefault(x, air) : air;
     }
@@ -72,7 +77,7 @@ public final class ItemDropReference {
         public static Object getBlockState(Object pos) throws Exception { return LevelInputs.getBlockState(pos); }
         public static Object getFluidState(Object pos) throws Exception { return LevelInputs.getFluidState(pos); }
         public static Object getFluidState(int x, int y, int z) throws Exception {
-            return call(stateAt(x, y), "getFluidState");
+            return call(stateAt(x, y, z), "getFluidState");
         }
     }
 
@@ -187,7 +192,7 @@ public final class ItemDropReference {
         return rows;
     }
 
-    private static Object blockState(String name) throws Exception {
+    static Object blockState(String name) throws Exception {
         Object blocks = NativeAccess.constant("core.registries.BuiltInRegistries", "BLOCK");
         Object key = call(NativeAccess.type("resources.Identifier"), "withDefaultNamespace", name.toLowerCase(Locale.ROOT));
         Object holder = ((Optional<?>)call(blocks, "get", key)).orElseThrow();

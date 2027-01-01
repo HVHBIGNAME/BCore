@@ -1,6 +1,6 @@
 //! Motion over the same published static shapes used for player movement.
 use super::{collision, damage::Path, BlockPos, Drop, Position};
-use crate::blocks::contact::{fluid_depths, Fluid};
+use crate::blocks::contact::{flow, Fluid};
 use crate::chunk_store::ChunkStoreVersion;
 
 const GRAVITY: f64 = 0.04;
@@ -103,9 +103,12 @@ impl Drop {
             return false;
         }
         self.check_contacts(version, &block);
-        // The second native fluid update also resets fall distance on entry.
-        if self.fall > 0. && fluid_depths(self.body(), version, &block).is_some_and(|d| d[0] > 0.) {
-            self.fall = 0.;
+        // The second impulse samples the destination after collision and drag.
+        if let Some(fluid) = flow::sample(self.body(), version, &block) {
+            self.motion = fluid.push_item(self.motion);
+            if fluid.depth[0] > 0. {
+                self.fall = 0.;
+            }
         }
         let interval = if cell(self.entity.position) == start {
             40
@@ -120,15 +123,17 @@ impl Drop {
         version: ChunkStoreVersion,
         block: impl Fn(BlockPos) -> Option<u32>,
     ) -> Option<()> {
-        let depths = fluid_depths(self.body(), version, &block);
-        self.base_tick(depths.is_some_and(|d| d[1] > 0.));
-        let [water, lava] = depths?;
+        let fluid = flow::sample(self.body(), version, &block);
+        self.base_tick(fluid.as_ref().is_some_and(|f| f.depth[1] > 0.));
+        let fluid = fluid?;
+        let [water, lava] = fluid.depth;
+        let velocity = fluid.push_item(self.motion);
         let mut v = if water > FLOAT_HEIGHT {
-            float(self.motion, Fluid::Water)
+            float(velocity, Fluid::Water)
         } else if lava > FLOAT_HEIGHT {
-            float(self.motion, Fluid::Lava)
+            float(velocity, Fluid::Lava)
         } else {
-            let mut v = self.motion;
+            let mut v = velocity;
             v[1] -= GRAVITY;
             v
         };

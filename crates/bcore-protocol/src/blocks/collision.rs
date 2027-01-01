@@ -49,6 +49,20 @@ impl Aabb {
         })
     }
 
+    /// Inclusive cell limits. Fluid accumulation uses X/Y/Z order, while
+    /// inside-block contacts use the order of `cells` above.
+    pub fn cell_limits(self) -> [BlockPos; 2] {
+        let [x, y, z, end_x, end_y, end_z] = self.0;
+        [
+            BlockPos::new(x.floor() as i32, y.floor() as i32, z.floor() as i32),
+            BlockPos::new(
+                end_x.ceil() as i32 - 1,
+                end_y.ceil() as i32 - 1,
+                end_z.ceil() as i32 - 1,
+            ),
+        ]
+    }
+
     pub fn intersects_cell(self, pos: BlockPos) -> bool {
         self.intersects(Self([0., 0., 0., 1., 1., 1.]).translated(pos))
     }

@@ -2,6 +2,40 @@ use super::*;
 use crate::blocks::drops::native::{floor, item, oracle, VERSIONS};
 use serde_json::Value;
 
+#[test]
+fn item_flow_follows_both_native_impulses_on_every_level_tick() {
+    use crate::blocks::drops::native::item_for;
+    for v in VERSIONS {
+        let paths = flow::tests::capture(v)["paths"].as_array().unwrap();
+        assert_eq!(paths.len(), 50);
+        let mut ticks = 0;
+        for path in paths {
+            let block = flow::tests::terrain(v, &path["cells"]);
+            let mut drop = item_for(v, "netherite_ingot", 3);
+            let [x, y, z]: [f64; 3] = serde_json::from_value(path["position"].clone()).unwrap();
+            drop.entity.position = Position { x, y, z };
+            drop.entity.age = 7;
+            drop.entity.id = 513;
+            drop.grounded = path["grounded"].as_bool().unwrap();
+            drop.motion = serde_json::from_value(path["motion"].clone()).unwrap();
+            for (n, row) in path["ticks"].as_array().unwrap().iter().enumerate() {
+                let case = format!("{v:?} {} tick {}", path["name"], n + 1);
+                let search = drop.advance(v, &block);
+                drop.entity.age += 1;
+                let actual = pose(&drop);
+                check(&actual[..3], row[0].as_array().unwrap(), &case);
+                check(&actual[3..], row[1].as_array().unwrap(), &case);
+                assert_eq!(row[2], drop.grounded, "{case}");
+                check(&[drop.fall], &row.as_array().unwrap()[3..4], &case);
+                assert_eq!(row[4], u8::from(search), "{case}");
+                assert!(drop.alive(), "{case}");
+                ticks += 1;
+            }
+        }
+        assert_eq!(ticks, 694);
+    }
+}
+
 fn check(actual: &[f64], expected: &[Value], case: &str) {
     assert_eq!(actual.len(), expected.len());
     for (&a, b) in actual.iter().zip(expected) {
@@ -159,7 +193,7 @@ fn fluid_depth_threshold_and_motion_are_separate_from_the_camera_surface() {
             let name = row[0].as_str().unwrap();
             let block = floor(name);
             drop.entity.position.y = row[1].as_f64().unwrap();
-            let depth = fluid_depths(drop.body(), v, block).unwrap();
+            let depth = flow::sample(drop.body(), v, block).unwrap().depth;
             assert_eq!(
                 depth[usize::from(name == "LAVA")],
                 row[2].as_f64().unwrap(),

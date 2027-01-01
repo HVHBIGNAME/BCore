@@ -23,7 +23,7 @@ fn field(v: ProtocolVersion) -> Fixture {
     })
 }
 
-fn throw(c: &mut Client, x: f64, pitch: f32, item: &str) -> Spawn {
+pub(super) fn throw(c: &mut Client, x: f64, pitch: f32, item: &str) -> Spawn {
     c.mode(3);
     // The first 777 move from (0,0) must fit the 10-block tick budget.
     c.move_to(6.5, 65., z(c.version));

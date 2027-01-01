@@ -68,12 +68,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         .canonicalize()?;
     let name = std::env::args()
         .nth(1)
-        .ok_or("usage: chest_fixture <new-directory-name> [--item-damage]")?;
-    let damage = match std::env::args().nth(2).as_deref() {
-        None => false,
-        Some("--item-damage") => true,
-        _ => return Err("expected --item-damage".into()),
-    };
+        .ok_or("usage: chest_fixture <new-directory-name> [--item-damage|--item-flow]")?;
+    let mode = std::env::args().nth(2);
+    if !matches!(
+        mode.as_deref(),
+        None | Some("--item-damage" | "--item-flow")
+    ) {
+        return Err("expected --item-damage or --item-flow".into());
+    }
     if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
         return Err("expected a directory name using letters, digits and hyphens".into());
     }
@@ -91,7 +93,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 assert!(column.set(x, 64, z, block_state::STONE));
             }
         }
-        if damage && (cx, cz) == (0, 0) {
+        if mode.as_deref() == Some("--item-damage") && (cx, cz) == (0, 0) {
             let blocks = bcore_worldgen::block_predicate::catalog();
             for (x, z, name) in [
                 (4, 6, "fire"),
@@ -102,6 +104,26 @@ fn main() -> Result<(), Box<dyn Error>> {
                 (12, 6, "soul_fire"),
             ] {
                 assert!(column.set(x, 65, z, blocks.default_state(name).unwrap()));
+            }
+        }
+        if mode.as_deref() == Some("--item-flow") && (cx, cz) == (0, 0) {
+            let blocks = bcore_worldgen::block_predicate::catalog();
+            for (start, name) in [(4, "water"), (9, "lava")] {
+                let liquid = blocks.definition(name)?;
+                for x in start..=start + 4 {
+                    for z in 5..=10 {
+                        let state = if x == start + 4 || z == 10 {
+                            block_state::STONE
+                        } else {
+                            liquid.with_property(
+                                liquid.default_state,
+                                "level",
+                                &(x - start).to_string(),
+                            )?
+                        };
+                        assert!(column.set(x, 65, z, state));
+                    }
+                }
             }
         }
         for x in [15, 16] {
