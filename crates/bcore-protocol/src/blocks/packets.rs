@@ -328,11 +328,18 @@ pub(super) fn encode_cracks(id: i32, pos: BlockPos, stage: u8) -> Vec<u8> {
 }
 
 pub(super) fn mining_event(pos: BlockPos, face: u8, sound: bool) -> Vec<u8> {
+    level_event(pos, if sound { 2020 } else { 2019 }, i32::from(face))
+}
+
+pub(super) fn break_event(pos: BlockPos, state: u32) -> Vec<u8> {
+    level_event(pos, 2001, state as i32)
+}
+
+fn level_event(pos: BlockPos, kind: i32, data: i32) -> Vec<u8> {
     use crate::protocol::{Packet, ProtocolVersion};
-    let kind = if sound { 2020i32 } else { 2019 };
     let mut body = kind.to_be_bytes().to_vec();
     body.extend(packed_pos(pos));
-    body.extend(i32::from(face).to_be_bytes());
+    body.extend(data.to_be_bytes());
     body.push(0);
     frame(Packet::PlayLevelEvent.id(ProtocolVersion::V26_2), &body)
 }

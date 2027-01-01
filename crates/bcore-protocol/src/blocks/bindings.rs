@@ -2,6 +2,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
+use bcore_worldgen::block_entity::ChestKind;
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
@@ -180,7 +181,16 @@ pub(super) fn block_item(item: u32, count: u8) -> Option<u32> {
 
 pub(super) fn supported_item(item: u32, count: u8) -> bool {
     block_item(item, count).is_some()
-        || ((1..=64).contains(&count) && super::life::food(item).is_some())
+        || ((1..=64).contains(&count)
+            && (chest_item(item).is_some() || super::life::food(item).is_some()))
+}
+
+pub(super) fn chest_item(item: u32) -> Option<ChestKind> {
+    match item {
+        bcore_registry::item::CHEST => Some(ChestKind::Normal),
+        bcore_registry::item::TRAPPED_CHEST => Some(ChestKind::Trapped),
+        _ => None,
+    }
 }
 
 pub(super) fn placement_state(item: u32, count: u8, face: u8) -> Option<u32> {

@@ -4,6 +4,9 @@ use bcore_worldgen::block_entity::ChestKind;
 use bcore_worldgen::block_predicate::Direction;
 use bcore_worldgen::structure::template_pool::StructureAssets;
 
+#[path = "chest_edit.rs"]
+mod edit;
+
 const DUNGEON: &str = "minecraft:chests/simple_dungeon";
 
 fn positions(v: ProtocolVersion) -> [BlockPos; 2] {

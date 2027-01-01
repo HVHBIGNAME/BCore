@@ -190,12 +190,14 @@ impl DropSnapshot {
 
 impl Drops {
     pub(in crate::blocks) fn load(world: &World) -> Result<Self, WorldError> {
-        let Some(store) = world.store() else {
-            return Ok(Self::default());
-        };
-        let snapshot = store.load_drops(world.seed())?;
+        let snapshot = world
+            .store()
+            .map(|store| store.load_drops(world.seed()))
+            .transpose()?
+            .unwrap_or_default();
         Ok(Self {
             items: snapshot.0.into_iter().map(SavedItem::spawn).collect(),
+            scatter: super::scatter::Scatter::new(world.seed()),
             ..Self::default()
         })
     }

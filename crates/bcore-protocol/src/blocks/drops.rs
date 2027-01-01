@@ -4,6 +4,7 @@ mod motion;
 #[cfg(test)]
 mod native;
 mod persistence;
+mod scatter;
 pub(super) use motion::ItemSurface;
 pub(crate) use persistence::DropSnapshot;
 use std::collections::BTreeMap;
@@ -28,6 +29,7 @@ const VOID_Y: f64 = (crate::chunk::MIN_Y - 64) as f64;
 #[derive(Default)]
 pub(super) struct Drops {
     items: Vec<Drop>,
+    scatter: scatter::Scatter,
     // Ownership changes must be saved with the related inventory or column.
     changed: bool,
     elapsed: u16,
@@ -282,20 +284,6 @@ impl Drops {
             motion,
             stack,
             40,
-        ));
-    }
-
-    pub fn mined(&mut self, pos: BlockPos, item: u32) {
-        let position = Position {
-            x: pos.x as f64 + 0.5,
-            y: pos.y as f64 + 0.375,
-            z: pos.z as f64 + 0.5,
-        };
-        self.add(Drop::new(
-            position,
-            [0., 0.2, 0.],
-            stack::plain(item, 1).expect("validated mining binding"),
-            10,
         ));
     }
 

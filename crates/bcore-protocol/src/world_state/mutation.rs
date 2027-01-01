@@ -6,18 +6,22 @@ use std::sync::{Arc, RwLockReadGuard, RwLockWriteGuard, TryLockError};
 use std::thread::{self, ThreadId};
 
 use bcore_core::{BlockPos, ChunkPos};
-use bcore_worldgen::block_entity::ChestInventory;
-use bcore_worldgen::generation::{ChestLayout, LevelAccess, LevelBlockEdit};
+use bcore_worldgen::block_entity::{ChestInventory, ChestSlots};
+use bcore_worldgen::generation::{
+    ChestEdit, ChestLayout, LevelAccess, LevelBlockChange, LevelBlockEdit,
+};
 #[cfg(test)]
 use bcore_worldgen::generation::{ChunkAccessKind, ChunkStatus};
 use bcore_worldgen::loot::ItemStack;
 
 use super::{payload_shard, Ordering, World, WorldError};
 
+type PublishedLevels = HashMap<ChunkPos, Arc<bcore_worldgen::GeneratedChunk>>;
+
 /// A read-only view of already published Level blocks. Only the gameplay thread
 /// consumes this view. It must be released before making a block edit.
 pub(crate) struct PublishedBlocks<'a> {
-    levels: RwLockReadGuard<'a, HashMap<ChunkPos, Arc<bcore_worldgen::GeneratedChunk>>>,
+    levels: RwLockReadGuard<'a, PublishedLevels>,
     version: crate::chunk_store::ChunkStoreVersion,
 }
 
@@ -67,13 +71,13 @@ impl WorldUpdates<'_> {
     fn with_unpinned_levels<R, const N: usize>(
         &mut self,
         keys: [ChunkPos; N],
-        edit: impl FnOnce(&mut LevelAccess<'_>) -> R,
+        edit: impl FnOnce(&mut LevelAccess<'_>, &mut PublishedLevels) -> R,
     ) -> R {
         // Repeated keys (both halves in one column) release only one pin.
         // Restore the current snapshots together even on a rejected comparison.
         let mut levels = self.world.inner.levels.write().expect("published levels");
         let published = keys.map(|key| levels.remove(&key).is_some());
-        let result = edit(&mut self.access);
+        let result = edit(&mut self.access, &mut levels);
         for (key, pinned) in keys.into_iter().zip(published) {
             if pinned {
                 let current = self
@@ -94,7 +98,7 @@ impl WorldUpdates<'_> {
         let first = layout.first().chunk();
         let second = layout.second().map_or(first, BlockPos::chunk);
         let world = self.world;
-        self.with_unpinned_levels([first, second], |access| {
+        self.with_unpinned_levels([first, second], |access, _| {
             edit(access, &mut |keys| world.record_edit(keys))
         })
     }
@@ -127,32 +131,64 @@ impl WorldUpdates<'_> {
         })?)
     }
 
+    pub(crate) fn edit_chest<T>(
+        &mut self,
+        pos: BlockPos,
+        expected: u32,
+        edit: ChestEdit,
+        now: i64,
+        prepare: impl FnOnce(&[LevelBlockChange], Option<&ChestSlots>) -> Option<T>,
+    ) -> Result<Option<(LevelBlockEdit, T)>, WorldError> {
+        let keys = [
+            pos,
+            pos + BlockPos::new(-1, 0, 0),
+            pos + BlockPos::new(1, 0, 0),
+            pos + BlockPos::new(0, 0, -1),
+            pos + BlockPos::new(0, 0, 1),
+        ]
+        .map(BlockPos::chunk);
+        self.edit_blocks(keys, |access| {
+            access.edit_chest(pos, expected, edit, now, prepare)
+        })
+    }
+
     pub(crate) fn edit_block(
         &mut self,
         pos: BlockPos,
         expected: u32,
         after: u32,
     ) -> Result<Option<LevelBlockEdit>, WorldError> {
-        let key = pos.chunk();
-        let edited =
-            self.with_unpinned_levels([key], |access| access.edit_block(pos, expected, after))?;
-        if let Some(edit) = &edited {
-            // Lighting can detach a neighbour from its previous shared snapshot.
-            let mut levels = self.world.inner.levels.write().expect("published levels");
-            for &neighbour in &edit.light_changed_chunks {
-                if neighbour != key {
-                    if let Some(snapshot) = levels.get_mut(&neighbour) {
-                        *snapshot = self
-                            .access
-                            .shared_chunk(neighbour)
-                            .expect("retained neighbour");
-                    }
+        let result = self.edit_blocks([pos.chunk()], |access| {
+            Ok(access
+                .edit_block(pos, expected, after)?
+                .map(|edit| (edit, ())))
+        })?;
+        Ok(result.map(|(edit, ())| edit))
+    }
+
+    fn edit_blocks<T, const N: usize>(
+        &mut self,
+        keys: [ChunkPos; N],
+        apply: impl FnOnce(
+            &mut LevelAccess<'_>,
+        )
+            -> Result<Option<(LevelBlockEdit, T)>, bcore_worldgen::GenerationError>,
+    ) -> Result<Option<(LevelBlockEdit, T)>, WorldError> {
+        let world = self.world;
+        self.with_unpinned_levels(keys, |access, levels| {
+            let Some((edit, prepared)) = apply(access)? else {
+                return Ok(None);
+            };
+            // Relighting can detach additional columns. Refresh those still
+            // pinned before releasing the same lock as the edited blocks.
+            for key in &edit.light_changed_chunks {
+                if let Some(snapshot) = levels.get_mut(key) {
+                    *snapshot = access.shared_chunk(*key).expect("retained neighbour");
                 }
             }
-            drop(levels);
-            self.world.record_edit(&edit.changed_chunks);
-        }
-        Ok(edited)
+            world.record_edit(&edit.changed_chunks);
+            Ok(Some((edit, prepared)))
+        })
     }
 
     pub(crate) fn light_payload(&self, pos: ChunkPos) -> Option<Vec<u8>> {
@@ -494,6 +530,140 @@ mod tests {
             .complete_dirty_save(&owner, &batch.dirty_snapshot().unwrap())
             .unwrap();
         assert!(!world.has_dirty_chunks());
+    }
+
+    #[test]
+    fn chest_join_and_split_publish_one_revision_including_distant_light_changes() {
+        use bcore_worldgen::block_entity::{ChestKind, PendingBlockEntity};
+        use bcore_worldgen::block_predicate::Direction;
+        use bcore_worldgen::generation::ChestPlacement;
+        use bcore_worldgen::lighting::GenerationLight;
+
+        let world = World::in_memory_version(42, crate::chunk_store::ChunkStoreVersion::V26_3);
+        let left = BlockPos::new(15, 65, 10);
+        let right = BlockPos::new(16, 65, 10);
+        let keys = [
+            left.chunk(),
+            right.chunk(),
+            ChunkPos::new(0, 1),
+            ChunkPos::new(1, 1),
+        ];
+        let mut light = GenerationLight::default();
+        let columns = keys.map(|key| {
+            let mut col = ChunkColumn::flat();
+            if key == left.chunk() {
+                assert!(col.set(15, 65, 10, block_state::CHEST));
+                assert!(col.set_pending_block_entity(
+                    key,
+                    15,
+                    65,
+                    10,
+                    PendingBlockEntity::dummy((15, 65, 10))
+                ));
+            } else if key == right.chunk() {
+                assert!(col.set(0, 65, 10, block_state::LAVA));
+            }
+            light.initialize_chunk(key, col.states()).unwrap();
+            (key, col)
+        });
+        for key in keys {
+            light.propagate_chunk(key).unwrap();
+        }
+        let saved = columns
+            .into_iter()
+            .map(|(key, mut col)| {
+                assert!(col.set_light(light.chunk_light(key)));
+                col.into_saved_data(key)
+            })
+            .collect();
+        world.inner.generation.admit_saved_chunks(saved).unwrap();
+        let owner = world.bind_mutations().unwrap();
+        let cache = || keys.map(|key| world.try_chunk_payload(key.x, key.z).unwrap());
+        let pins = || keys.map(|key| world.blocks().levels[&key].clone());
+        let original = cache();
+        let old = pins();
+        let request = ChestEdit::Place(ChestPlacement {
+            kind: ChestKind::Normal,
+            yaw: 0.,
+            face: Direction::Up,
+            secondary: false,
+        });
+        let mut batch = world.try_updates(&owner).unwrap().unwrap();
+        assert!(batch
+            .edit_chest(right, block_state::AIR, request, 0, |_, _| -> Option<()> {
+                panic!("stale state")
+            })
+            .unwrap()
+            .is_none());
+        assert!(batch
+            .edit_chest(right, block_state::LAVA, request, 0, |changes, slots| {
+                assert_eq!(changes.len(), 2);
+                assert!(slots.is_none());
+                None::<()>
+            })
+            .unwrap()
+            .is_none());
+        assert!(batch
+            .edit_block(left, block_state::CHEST, block_state::AIR)
+            .is_err());
+        assert!(!world.has_dirty_chunks());
+        assert_eq!(world.cached_payloads(), 4);
+        assert!(pins().iter().zip(&old).all(|(a, b)| Arc::ptr_eq(a, b)));
+        let (edit, ()) = batch
+            .edit_chest(right, block_state::LAVA, request, 1, |_, _| Some(()))
+            .unwrap()
+            .unwrap();
+        assert_eq!(edit.neighbors[0].pos, left);
+        assert!(edit.light_changed_chunks.contains(&keys[3]));
+        let check = |batch: &WorldUpdates<'_>, edit: &LevelBlockEdit| {
+            let dirty = world.inner.dirty_chunks.lock().unwrap();
+            assert_eq!(
+                dirty.keys().copied().collect::<Vec<_>>(),
+                edit.changed_chunks
+            );
+            for key in keys {
+                assert!(Arc::ptr_eq(
+                    &world.blocks().levels[&key],
+                    &batch.access.shared_chunk(key).unwrap()
+                ));
+                assert_eq!(
+                    world.cached_chunk(key.x, key.z).is_none(),
+                    dirty.contains_key(&key)
+                );
+            }
+            assert!(dirty.values().all(|&r| r == dirty[&right.chunk()]));
+            dirty[&right.chunk()]
+        };
+        let joined = check(&batch, &edit);
+        assert_eq!(
+            world.blocks().loaded_block(left),
+            Some(edit.neighbors[0].after)
+        );
+        assert_eq!(world.blocks().loaded_block(right), Some(edit.after));
+        assert_eq!(old[1].get(0, 65, 10), Some(block_state::LAVA));
+        assert_ne!(old[3].light(), pins()[3].light());
+        let first = batch.dirty_snapshot().unwrap();
+        drop(batch);
+        let paired = cache();
+        for i in [0, 1, 3] {
+            assert_ne!(original[i], paired[i]);
+        }
+        let mut batch = world.try_updates(&owner).unwrap().unwrap();
+        let (split, slots) = batch
+            .edit_chest(right, edit.after, ChestEdit::Break, 2, |_, slots| {
+                slots.cloned()
+            })
+            .unwrap()
+            .unwrap();
+        assert!(slots.iter().all(Option::is_none));
+        world.complete_dirty_save(&owner, &first).unwrap();
+        assert_eq!(check(&batch, &split), joined + 1);
+        assert_eq!(world.blocks().loaded_block(left), Some(block_state::CHEST));
+        assert_eq!(world.blocks().loaded_block(right), Some(block_state::AIR));
+        assert_eq!(
+            old[0].pending_block_entities(),
+            pins()[0].pending_block_entities()
+        );
     }
 
     #[test]

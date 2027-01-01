@@ -38,14 +38,23 @@ pub(in crate::blocks) fn lid(pos: BlockPos, kind: ChestKind, viewers: u8) -> Vec
 }
 
 pub(in crate::blocks) fn sound(center: [f64; 3], opening: bool, pitch: f32, seed: i64) -> Vec<u8> {
+    block_sound(center, if opening { 350 } else { 348 }, 0.5, pitch, seed)
+}
+
+pub(in crate::blocks) fn place_sound(pos: BlockPos, seed: i64) -> Vec<u8> {
+    let center = [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5);
+    block_sound(center, 1857, 1., 0.8, seed) // minecraft:block.wood.place
+}
+
+fn block_sound(center: [f64; 3], holder: i32, volume: f32, pitch: f32, seed: i64) -> Vec<u8> {
     let mut body = Vec::new();
     // Pinned 776 SoundEvent holder IDs include the +1 network offset.
-    encode_varint(if opening { 350 } else { 348 }, &mut body);
+    encode_varint(holder, &mut body);
     body.push(4); // BLOCKS
     for axis in center {
         body.extend(((axis * 8.) as i32).to_be_bytes());
     }
-    body.extend(0.5f32.to_be_bytes());
+    body.extend(volume.to_be_bytes());
     body.extend(pitch.to_be_bytes());
     body.extend(seed.to_be_bytes());
     frame(Packet::PlaySound.id(V26_2), &body)

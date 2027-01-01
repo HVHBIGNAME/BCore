@@ -147,6 +147,14 @@ pub(super) struct Cell {
 }
 
 impl Cell {
+    pub fn intersects(self, pos: BlockPos, body: Aabb) -> bool {
+        self.shape < 0
+            || catalog()
+                .boxes(self)
+                .iter()
+                .any(|shape| body.intersects(shape.translated(pos)))
+    }
+
     pub fn suffocates(self, pos: BlockPos, eyes: Aabb) -> bool {
         self.suffocating
             && catalog()

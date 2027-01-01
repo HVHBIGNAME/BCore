@@ -175,7 +175,7 @@ fn negative_pillar_chains_break_each_axis_and_reject_unsupported_requests_withou
     for item in [
         "minecraft:oak_stairs",
         "minecraft:iron_chain",
-        "minecraft:chest",
+        "minecraft:furnace",
     ] {
         builder.hotbar(0, item);
         let mut payload = Cursor::new(
@@ -214,8 +214,7 @@ fn negative_pillar_chains_break_each_axis_and_reject_unsupported_requests_withou
         (24, 0, BlockPos::new(2, 65, -9), [0.5; 3]),
     ] {
         builder.clear();
-        // Ordinary chest use now opens the menu. Sneaking with a held pillar
-        // tests the unsupported placement path without materializing the chest.
+        // A pending furnace remains an unsupported placement surface.
         if sequence == 24 {
             builder.send(SB_PLAYER_INPUT, &[0x20]);
         }

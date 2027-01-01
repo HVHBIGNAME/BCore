@@ -1,5 +1,8 @@
-//! Supported instant creative destroy and full-cube placement validation.
+//! Creative destruction and placement in either hand on delivered terrain.
 use bcore_core::BlockPos;
+use bcore_worldgen::block_entity::ChestKind;
+use bcore_worldgen::block_predicate::Direction;
+use bcore_worldgen::generation::ChestPlacement;
 
 use super::{bindings, packets, runtime::BlockOwner, PlayerContext};
 use crate::gameplay::GameMode;
@@ -22,6 +25,10 @@ impl BlockOwner {
         let Some(before) = updates.loaded_block(pos) else {
             return Ok(());
         };
+        if ChestKind::from_state(before).is_some() {
+            self.break_chest(server, updates, player, context, pos, before)?;
+            return Ok(());
+        }
         if !bindings::basic_state(before) {
             return Ok(());
         }
@@ -46,41 +53,59 @@ impl BlockOwner {
         let Some(clicked) = updates.loaded_block(hit.pos) else {
             return Ok(());
         };
-        if !bindings::basic_state(clicked) {
-            return Ok(());
-        }
-        let pos = packets::adjacent(hit.pos, hit.face);
-        if !context.has_chunk(pos)
-            || !super::in_world(pos)
-            || context.overlaps(pos)
-            || server
-                .players()
-                .iter()
-                .any(|other| other.id != player.id && other.context().overlaps(pos))
+        if !(bindings::basic_state(clicked)
+            || context.motion.shift && ChestKind::from_state(clicked).is_some())
         {
             return Ok(());
         }
-        let Some(inventory) = self.inventories.get_mut(&player.id) else {
+        let pos = packets::adjacent(hit.pos, hit.face);
+        if !context.has_chunk(pos) || !super::in_world(pos) {
+            return Ok(());
+        }
+        let Some(inventory) = self.inventories.get(&player.id) else {
             return Ok(());
         };
         let slot = inventory.hand(hand);
         let Some(stack) = inventory.get(slot) else {
             return Ok(());
         };
-        let Some(after) =
-            bindings::placement_state(stack.numeric_id(), stack.count() as u8, hit.face)
-        else {
+        if !stack.persistent_patch().is_empty() {
             return Ok(());
-        };
+        }
         let Some(before) = updates.loaded_block(pos) else {
             return Ok(());
         };
-        if !bcore_worldgen::is_air(before) {
-            return Ok(());
-        }
-        if let Some(edit) = updates.edit_block(pos, before, after)? {
+        let edit = if let Some(kind) = bindings::chest_item(stack.numeric_id()) {
+            let request = ChestPlacement {
+                kind,
+                yaw: context.rotation[0],
+                face: Direction::ALL[hit.face as usize],
+                secondary: context.motion.shift,
+            };
+            self.place_chest(server, updates, player, context, pos, before, request)?
+        } else {
+            let Some(after) =
+                bindings::placement_state(stack.numeric_id(), stack.count() as u8, hit.face)
+            else {
+                return Ok(());
+            };
+            if !bcore_worldgen::is_air(before)
+                || context.overlaps(pos)
+                || server
+                    .players()
+                    .iter()
+                    .any(|other| other.id != player.id && other.context().overlaps(pos))
+            {
+                return Ok(());
+            }
+            updates.edit_block(pos, before, after)?
+        };
+        if let Some(edit) = edit {
             if context.game_mode == GameMode::Survival {
-                inventory.take(slot, 1);
+                self.inventories
+                    .get_mut(&player.id)
+                    .expect("placing inventory")
+                    .take(slot, 1);
             }
             self.publish(server, player.id, &edit)?;
         }

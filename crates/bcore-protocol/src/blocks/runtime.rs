@@ -510,19 +510,39 @@ impl BlockOwner {
         player: PlayerId,
         edit: &LevelBlockEdit,
     ) -> Result<(), WorldError> {
+        let affected = |p| edit.pos == p || edit.neighbors.iter().any(|n| n.pos == p);
         // A replacement with the same state in this tick is still a new block.
         self.mining.retain(|&id, work| {
-            if work.position == edit.pos {
+            if affected(work.position) {
                 work.overlay(server, id, 255);
                 return false;
             }
             true
         });
+        if bcore_worldgen::block_entity::ChestKind::from_state(edit.before).is_some()
+            || bcore_worldgen::block_entity::ChestKind::from_state(edit.after).is_some()
+        {
+            self.close_changed_chests(server, affected);
+        }
+        if bcore_worldgen::is_air(edit.after) || edit.after == bcore_registry::block_state::WATER {
+            server.send_to_chunk(
+                edit.pos.chunk(),
+                Some(player),
+                &packets::break_event(edit.pos, edit.before),
+            );
+        }
         server.send_to_chunk(
             edit.pos.chunk(),
             Some(player),
             &packets::encode_block_update(edit.pos, edit.after),
         );
+        for change in &edit.neighbors {
+            server.send_to_chunk(
+                change.pos.chunk(),
+                None,
+                &packets::encode_block_update(change.pos, change.after),
+            );
+        }
         self.light_updates.extend(&edit.light_changed_chunks);
         Ok(())
     }

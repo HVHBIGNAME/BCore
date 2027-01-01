@@ -7,6 +7,8 @@ use bcore_worldgen::block_entity::{ChestInventory, PendingBlockEntity};
 use bcore_worldgen::structure::template_pool::StructureAssets;
 use std::process::Command;
 
+mod chest_edit;
+
 const NAMES: [&str; 2] = ["Builder", "Viewer"];
 const BEFORE: [i32; 4] = [13, 0, 0, 0];
 const AFTER: [i32; 4] = [1, 2, 3, 7];
@@ -33,6 +35,10 @@ fn initial(store: &ChunkStore) {
         for z in 0..16 {
             assert!(column.set(15, 64, z, bcore_registry::block_state::STONE));
             assert!(column.set(14, 64, z, bcore_registry::block_state::STONE));
+            if pos == positions()[1] {
+                assert!(column.set(0, 64, z, bcore_registry::block_state::STONE));
+                assert!(column.set(1, 64, z, bcore_registry::block_state::STONE));
+            }
         }
         let state = registry
             .with_property(bcore_registry::block_state::CHEST, "type", side)
@@ -148,6 +154,10 @@ fn process_exit_at_each_boundary_reopens_one_complete_revision() {
             "throw-stop" => transfer(store, false, 4),
             "pickup" => pickup(store, true),
             "pickup-stop" => pickup(store, false),
+            "break" => chest_edit::mine(store, true),
+            "break-stop" => chest_edit::mine(store, false),
+            "place" => chest_edit::place(store, true),
+            "place-stop" => chest_edit::place(store, false),
             _ => unreachable!(),
         }
         panic!("child did not reach the selected interruption point");

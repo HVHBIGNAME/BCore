@@ -1,6 +1,8 @@
 //! Chest windows, owned by the same FIFO as movement and player slots.
+mod edit;
 use std::sync::{Arc, OnceLock};
 
+use bcore_core::BlockPos;
 use bcore_worldgen::block_entity::ChestKind;
 use bcore_worldgen::generation::ChestLayout;
 use bcore_worldgen::loot::LootRng;
@@ -56,6 +58,43 @@ impl ChestView {
     }
 }
 
+fn supported<T>(
+    pos: BlockPos,
+    result: Result<Option<T>, WorldError>,
+) -> Result<Option<T>, WorldError> {
+    match result {
+        Err(WorldError::Generation(bcore_worldgen::GenerationError::BlockEntityFailed {
+            detail,
+            ..
+        })) => {
+            eprintln!("[bcore] chest at {pos:?} unavailable: {detail}");
+            Ok(None)
+        }
+        other => other,
+    }
+}
+
+fn send_sound(
+    player: &PlayerHandle,
+    center: [f64; 3],
+    mut positions: impl Iterator<Item = BlockPos>,
+    sound: &[u8],
+) {
+    let ctx = player.context();
+    if !player.is_kicked()
+        && positions.any(|p| ctx.has_chunk(p))
+        && ctx
+            .position
+            .into_iter()
+            .zip(center)
+            .map(|(a, b)| (a - b) * (a - b))
+            .sum::<f64>()
+            < 16. * 16.
+    {
+        player.outbox.push(sound);
+    }
+}
+
 impl BlockOwner {
     pub(super) fn viewing(&self, id: PlayerId) -> Option<&ChestView> {
         self.inventories.get(&id)?.chest()
@@ -96,17 +135,9 @@ impl BlockOwner {
         {
             return Ok(false);
         }
-        let slots = match updates.open_chest(layout, spectator, stack::admitted) {
-            Ok(Some(slots)) => slots,
-            Ok(None) => return Ok(false),
-            Err(WorldError::Generation(bcore_worldgen::GenerationError::BlockEntityFailed {
-                detail,
-                ..
-            })) => {
-                eprintln!("[bcore] chest at {pos:?} unavailable: {detail}");
-                return Ok(false);
-            }
-            Err(error) => return Err(error),
+        let Some(slots) = supported(pos, updates.open_chest(layout, spectator, stack::admitted))?
+        else {
+            return Ok(false);
         };
         ctx.life.stop_eating(player);
         self.cancel_mining(server, player.id);
@@ -137,19 +168,7 @@ impl BlockOwner {
                 let pitch = self.sound_random.next_float() * 0.1 + 0.9;
                 let sound = wire::sound(center, opening, pitch, self.sound_seeds.next_long());
                 for player in server.players() {
-                    let ctx = player.context();
-                    if !player.is_kicked()
-                        && layout.positions().any(|p| ctx.has_chunk(p))
-                        && ctx
-                            .position
-                            .into_iter()
-                            .zip(center)
-                            .map(|(a, b)| (a - b) * (a - b))
-                            .sum::<f64>()
-                            < 16. * 16.
-                    {
-                        player.outbox.push(&sound);
-                    }
+                    send_sound(&player, center, layout.positions(), &sound);
                 }
             }
         }

@@ -36,6 +36,40 @@ fn check_frame(data: &Value, name: &str, frame: Vec<u8>) {
 }
 
 #[test]
+fn all_chest_edit_state_ids_sounds_and_destruction_events_match_their_wire_versions() {
+    let data: Value = serde_json::from_slice(include_bytes!(
+        "../../../bcore-worldgen/tests/data/chest_edit_26_3.json"
+    ))
+    .unwrap();
+    let ids: Vec<u32> = serde_json::from_value(data["26.2"]["ids"].clone()).unwrap();
+    assert_eq!(ids.len(), 53);
+    for (i, &id) in ids.iter().enumerate() {
+        check_frame(
+            &data,
+            &format!("state_{i}"),
+            packets::encode_block_update(POS, id),
+        );
+    }
+    for i in [17, 41] {
+        check_frame(&data, &format!("place_{i}"), wire::place_sound(POS, -42));
+        check_frame(
+            &data,
+            &format!("break_{i}"),
+            packets::break_event(POS, ids[i]),
+        );
+    }
+    let (id, mut body) = sample(&data, ProtocolVersion::V26_2, "break_17");
+    for cut in 0..body.len() {
+        assert!(translate_outbound_play_packet_26_2_to_26_3(id, &body[..cut]).is_none());
+    }
+    body[16] = 2;
+    assert!(translate_outbound_play_packet_26_2_to_26_3(id, &body).is_none());
+    body[16] = 0;
+    body[12..16].fill(0xff);
+    assert!(translate_outbound_play_packet_26_2_to_26_3(id, &body).is_none());
+}
+
+#[test]
 fn ninety_visible_slots_twenty_clicks_and_native_six_row_packets() {
     let chest = layout(ChestKind::Normal, "left", true);
     let data = native();

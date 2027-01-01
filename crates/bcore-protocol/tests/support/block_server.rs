@@ -55,7 +55,7 @@ impl Fixture {
             }
             if pos == (0, -1) {
                 column.set(15, 65, 7, block_state::STONE);
-                column.set(2, 65, 7, block_state::CHEST);
+                column.set(2, 65, 7, block_state::FURNACE);
                 assert!(column.set_pending_block_entity(
                     ChunkPos::new(pos.0, pos.1),
                     2,

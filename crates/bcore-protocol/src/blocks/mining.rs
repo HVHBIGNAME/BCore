@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use bcore_core::BlockPos;
+use bcore_worldgen::block_entity::ChestKind;
 use serde::Deserialize;
 
 use super::{bindings, collision, packets, runtime::BlockOwner, PlayerContext};
@@ -40,6 +41,18 @@ fn rules() -> &'static BTreeMap<u32, MiningRule> {
         assert_eq!(data.rules.len(), 248);
         let mut result = BTreeMap::new();
         for s in &bcore_registry::vanilla().states {
+            if let Some(kind) = ChestKind::from_state(s.id) {
+                let item = bcore_registry::registry_id("ITEM", kind.id()).expect("chest item");
+                result.insert(
+                    s.id,
+                    MiningRule {
+                        hardness: 2.5,
+                        requires_tool: false,
+                        drop: Some(item),
+                    },
+                );
+                continue;
+            }
             let Some(row) = data.rules.get(s.name.trim_start_matches("minecraft:")) else {
                 continue;
             };
@@ -232,6 +245,12 @@ impl BlockOwner {
             }
             _ => return Ok(()),
         }
+        if ChestKind::from_state(state).is_some() {
+            if self.break_chest(server, updates, player, ctx, pos, state)? {
+                ctx.life.exhaust(0.005);
+            }
+            return Ok(());
+        }
         // Reserve capacity before world mutation so overload cannot lose loot.
         if rule.drop.is_some() && !self.drops.has_room() {
             return Ok(());
@@ -254,9 +273,29 @@ mod tests {
     #[test]
     fn dry_mining_rules_exclude_bedrock_and_preserve_harvest_conditions() {
         let map = rules();
-        assert_eq!(map.len(), 363);
+        assert_eq!(map.len(), 363 + 48);
         assert!(!map.contains_key(&block_state::BEDROCK));
-        assert!(!map.contains_key(&block_state::CHEST));
+        let native: serde_json::Value = serde_json::from_slice(include_bytes!(
+            "../../../bcore-worldgen/tests/data/chest_edit_26_3.json"
+        ))
+        .unwrap();
+        for (i, row) in native["rules"]["states"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+        {
+            let id = native["26.2"]["ids"][i + 5].as_u64().unwrap() as u32;
+            let rule = map[&id];
+            assert_eq!(rule.hardness, row[4].as_f64().unwrap() as f32);
+            assert_eq!(row[5], rule.requires_tool);
+            assert_eq!(
+                bindings::chest_item(rule.drop.unwrap()),
+                ChestKind::from_state(id)
+            );
+            assert!(rule.damage(true, false) * 52. < 0.7);
+            assert!(rule.damage(true, false) * 53. >= 0.7);
+        }
         let stone = map[&block_state::STONE];
         assert_eq!(stone.drop, None);
         assert!(stone.damage(true, false) * 100.0 < 0.7);

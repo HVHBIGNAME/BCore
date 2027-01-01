@@ -738,6 +738,21 @@ fn remap_block_event(payload: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+fn remap_level_event(payload: &[u8]) -> Option<Vec<u8>> {
+    if payload.len() != 17 || payload[16] > 1 {
+        return None;
+    }
+    let mut out = payload.to_vec();
+    // Destroy-block data is a fixed-width state ID. Mining progress carries
+    // a face ordinal in the same field and must stay unchanged.
+    if payload[..4] == 2001i32.to_be_bytes() {
+        let state = u32::from_be_bytes(payload[12..16].try_into().ok()?);
+        let wire = bcore_registry::remap_worldgen_state_to_26_3(state)?;
+        out[12..16].copy_from_slice(&wire.to_be_bytes());
+    }
+    Some(out)
+}
+
 /// The shared update encoder writes four long arrays. Protocol 777 encodes
 /// each BitSet as the minimal byte array, least significant byte first.
 fn remap_light_update(payload: &[u8]) -> Option<Vec<u8>> {
@@ -957,6 +972,7 @@ pub fn translate_outbound_play_packet_26_2_to_26_3(
     let payload = match packet {
         Some(Packet::PlayBlockUpdate) => remap_block_update_payload_26_3(payload)?,
         Some(Packet::PlayBlockEvent) => remap_block_event(payload)?,
+        Some(Packet::PlayLevelEvent) => remap_level_event(payload)?,
         Some(Packet::PlaySound) => crate::item_components::sound_packet_26_3(payload)?,
         Some(Packet::PlayLightUpdate) => remap_light_update(payload)?,
         Some(Packet::PlayLevelParticles) => crate::item_components::level_particles_26_3(payload)?,

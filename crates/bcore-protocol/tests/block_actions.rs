@@ -416,7 +416,7 @@ fn player_loaded_is_required_and_unsupported_creative_items_are_corrected_withou
     assert_eq!(fixture.bytes(), before);
     builder.send(bcore_protocol::world::SB_PLAYER_LOADED, &[]);
     builder.move_to(3.5, 65.0, -6.5);
-    builder.hotbar(0, "minecraft:chest");
+    builder.hotbar(0, "minecraft:furnace");
     let packet = builder
         .seen
         .iter()

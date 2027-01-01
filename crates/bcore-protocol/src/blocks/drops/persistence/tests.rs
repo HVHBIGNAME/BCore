@@ -254,3 +254,5 @@ fn one_full_world_snapshot_fits_the_bounded_codec_in_insertion_order() {
         }
     }
 }
+
+mod rejection;
