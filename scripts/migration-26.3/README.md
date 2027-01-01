@@ -27,6 +27,7 @@ python -B scripts/run_generation_check.py item-drop-26_3 -- python -B scripts/mi
 python -B scripts/run_generation_check.py item-damage-26_3 -- python -B scripts/migration-26.3/run_item_damage_reference.py --preparation target/prepare-26_3/results.json --output target/item_damage_26_3.json
 python -B scripts/run_generation_check.py player-drop-26_3 -- python -B scripts/migration-26.3/run_player_drop_reference.py --preparation target/prepare-26_3/results.json --output target/player_drop_26_3.json
 python -B scripts/run_generation_check.py creative-drop-26_3 -- python -B scripts/migration-26.3/run_creative_drop_reference.py --preparation target/prepare-26_3/results.json --output target/creative_drop_26_3.json
+python -B scripts/run_generation_check.py item-flow-26_3 -- python -B scripts/migration-26.3/run_item_flow_reference.py --preparation target/prepare-26_3/results.json --output target/item_flow_26_3.json
 python -B scripts/run_generation_check.py item-catalog-26_3 -- python -B scripts/migration-26.3/run_item_catalog_reference.py --preparation target/prepare-26_3/results.json --output target/item_catalog_26_3.json
 python -B scripts/run_generation_check.py nested-item-26_3 -- python -B scripts/migration-26.3/run_nested_item_reference.py --preparation target/prepare-26_3/results.json --output target/nested_item_26_3.json
 python -B scripts/run_generation_check.py creative-patch-26_3 -- python -B scripts/migration-26.3/run_creative_patch_reference.py --preparation target/prepare-26_3/results.json --output target/creative_patch_26_3.json
@@ -205,6 +206,33 @@ run `kill <player>` and use Respawn. Collect the three stacks. Check `Thrower`
 on both explicit throws and its absence on all three death drops. A movement
 snapshot can be 200 active ticks old; check `OnGround` and `PickupDelay` before
 using a saved position to guide pickup.
+
+## Water and lava currents
+
+`run_item_flow_reference.py` captures two runs per version with fixed fluid
+levels in a synthetic Overworld. Compare `target/item_flow_26_3.json` with
+`crates/bcore-protocol/data/item_flow_26_3.json`. Each vector contains native
+state IDs for center, east, below east, above east, north, south and west,
+followed by the flow at the center. The state digest uses one byte per ID:
+bit 0 for blocking flow over a ledge, bit 1 for falling fluid and bits 2–5 for
+sturdy non-ice faces in north, east, south, west order. The channel and wall
+tests use real item entities with `ServerLevel.tickNonPassenger`. Each tick
+records position XYZ, velocity XYZ, ground contact, fall distance and searches
+for nearby items. The two NBT samples per release are from channel tick 5.
+
+```sh
+cargo test --release --locked -p bcore-protocol --lib --test block_actions -- blocks::contact::flow:: item_flow --test-threads=2
+cargo run --release --locked -p bcore-protocol --example chest_fixture -- flow1 --item-flow
+```
+
+To repeat the [client check](../../docs/metrics/java-client-26_3-item-flow.json),
+use the new fixture world and an empty inventory. In the console teleport to
+`4.5 65 4.5 0 21`, give 3 bread and press Ctrl+Q in the client. Repeat at
+`9.5 65 4.5 0 21` with 3 netherite ingots. Allow at least 200 active ticks
+after each throw. Check X = 7.875 and 12.875 respectively in `bcore-items.dat`.
+Restart with a copy of this world. Give the player fire resistance and pick up
+both stacks. Check their UUIDs before pickup and all 25 columns after shutdown.
+This fixture does not schedule changes to the fluid levels.
 
 ## Item catalogs and nested stacks
 

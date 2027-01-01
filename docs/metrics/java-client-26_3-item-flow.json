@@ -1,0 +1,108 @@
+{
+  "date": "2027-01-01",
+  "commit": "efba95bc08abd4161f8e0ef74c47d6c1b6fdd2e1",
+  "tree": "800d9c53329e1f5918f8e2c2731f23a6ee0d2c82",
+  "minecraft": "26.3",
+  "protocol": 777,
+  "data_version": 5023,
+  "server_sha256": "5ee71b7251492f044bb3abb1d1944d985ede8abc04dee717badf63dfcbdadf0d",
+  "client_sha256": "4508d006323f24fa02876310c192d739af56516eb259000ac50f0909a68c9a2d",
+  "driver_sha256": "702f311f4f8efaa703ee801da54bf85492cef85cca8328d7a246e018077af195",
+  "workspace": {
+    "source_files": 702,
+    "source_manifest_sha256": "49ae7d4df123279e06472e470dbea14d9f9dd36f676ccd509efa1fac9e5c8403",
+    "suites": 80,
+    "passed": 1235,
+    "failed": 0,
+    "ignored": 4,
+    "log_sha256": "5029c3bc8967bcec11cd4ec5aef5d83da2699f211a18936cdbd65d6701de6206",
+    "focused_passed": 50,
+    "focused_log_sha256": "0616c4b23bebe58c9aa2d47605894217fedd01c959fafb610e1994edba2df9cf"
+  },
+  "native": {
+    "capture_sha256": "fd10f2e331aa5e0d0edcb8ac489e5d9505e9cdf3a21ffad76e5d732a4bb1e619",
+    "26.2": {"states": 32366, "barriers": 27816, "falling": 24},
+    "26.3": {"states": 35723, "barriers": 31139, "falling": 24},
+    "matching_jvms_per_version": 2,
+    "vectors_per_version": 531,
+    "vectors_differing_between_versions": 32,
+    "vector_tolerance": 1e-15,
+    "paths_per_version": 50,
+    "paths_differing_between_versions": ["WATER/wall", "LAVA/wall"],
+    "ticks_per_version": 694,
+    "trajectory_tolerance": 1e-12,
+    "saves_per_version": 2,
+    "ticks_compared_after_each_reload": 7
+  },
+  "tcp": {
+    "protocols": [776, 777],
+    "channels_per_version": ["water", "lava"],
+    "viewers_before_restart": 2,
+    "observed_common_x_threshold": 7.25,
+    "x_at_wall_after_restart": 9.875,
+    "collected_per_channel": 3
+  },
+  "setup": {
+    "mode": "Official Java 26.3 client, Xvfb, Vulkan llvmpipe, offline survival, one player",
+    "seed": "846692123413862008",
+    "view_distance": 2,
+    "fixture_arguments": ["flow1", "--item-flow"],
+    "fixture_binary_sha256": "8cb11ccea82f2a2ded114fbba3b027304dc0bbce780629194b44cc33c18e3730",
+    "build_log_sha256": "17e3b91f6a799983a28d3b6a7725b992d0c230668135722515138e7aee2cb340",
+    "throw_y_z_yaw_pitch": [65, 4.5, 0, 21],
+    "levels_in_increasing_x_order": [0, 1, 2, 3],
+    "unchanged_columns_per_run": 25
+  },
+  "runs": [
+    {
+      "id": "probe30",
+      "action": "Throw three bread into water and three netherite ingots into lava using Ctrl+Q",
+      "water": {
+        "item_uuid_words": [54709650, -321239071, -2060906723, -1214772404],
+        "initial_x": 4.5,
+        "initial_vx": -0.01155670517128884,
+        "position_at_age_200": [7.875, 65.22092441863836, 9.875],
+        "velocity_at_age_200": [0.014, 0.010579042271217743, 0],
+        "shutdown_age": 556
+      },
+      "lava": {
+        "item_uuid_words": [-1890617580, -1466481383, -1280591731, -439804813],
+        "initial_x": 9.5,
+        "initial_vx": -0.0018219679692430266,
+        "position_at_age_200": [12.875, 65.43526719013282, 8.36007885326372],
+        "velocity_at_age_200": [0.0045000000000000005, -0.025208009792714727, 1.0256089535140261e-7],
+        "shutdown_age": 236
+      },
+      "ticks_in_reported_windows": 1309,
+      "tps_windows": 13,
+      "minimum_tps": 20,
+      "max_gameplay_ms": 4.15,
+      "exit": 0,
+      "items_sha256": "defae3821c72d200de13075e4937cf94349b7ecbf6dd1eb8b9d423cce54db280",
+      "drops_log_sha256": "18599700c028971f9567dd6b8a5d1b4a28624a933c83ae4be919bb0800420158",
+      "water_png_sha256": "54e229015d32b15d4e341e3a2ef0b56009b106c7b81b53db0aab080d7a3f23f6",
+      "lava_png_sha256": "61f1fc5883b3da7e5585bb7b2f8a90e908c743624508ea596e220ca7a3efd6d7",
+      "server_log_sha256": "191742819f165501f5561f5ffcd1701416b5ad8b679b0661ac1262ab20fa31bd"
+    },
+    {
+      "id": "probe31",
+      "action": "Restart with a copy of probe30, give fire resistance and teleport to each stack for pickup",
+      "same_uuids": true,
+      "ages_at_first_observation": [956, 636],
+      "health_at_first_observation": [5, 5],
+      "fire_at_first_observation": [0, 0],
+      "final_inventory": {"minecraft:bread": 3, "minecraft:netherite_ingot": 3},
+      "final_ground_stacks": 0,
+      "ticks_in_reported_windows": 905,
+      "tps_windows": 9,
+      "minimum_tps": 20,
+      "max_gameplay_ms": 3.23,
+      "exit": 0,
+      "profile_sha256": "0bd79746cd33b939968dd6a8ea481c790e983b1824863adcf37aa21113d5f2c0",
+      "items_sha256": "6ec7e5f9c50a0ca6714cc238a24efc59fdfc318abb4e174a119bf590435119df",
+      "inventory_png_sha256": "501d5dc6a3f878e3671028f78750f233113be48911978ac9ebc874d842a8ab7a",
+      "server_log_sha256": "bd50cba18527daea0c46372a3424ad1663fd43d480dbfee14b19ae4c5bc78462"
+    }
+  ],
+  "limits": "Fixed Overworld cells. These runs cover item currents, not fluid spread, player swimming, fast lava, tick scheduling or server throughput."
+}

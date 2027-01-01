@@ -4,6 +4,10 @@ The README and project site use versioned JSON evidence from this directory.
 Charts are rendered locally with `python scripts/render_readme.py`; `--check`
 verifies that the committed SVGs still match the data.
 
+- [java-client-26_3-item-flow.json](java-client-26_3-item-flow.json): water and
+  lava moved two stacks sideways by 3.375 blocks. Both survived a restart and
+  were collected. Each release has 531 flow vectors, 50 paths and 694 ticks.
+  Release workspace: **1,235 passed, 0 failed, 4 ignored** in 80 suites.
 - [java-client-26_3-player-drops.json](java-client-26_3-player-drops.json): Q,
   restart, Ctrl+Q, death, respawn and pickup of all 24 items. Each release has
   420 Java vectors, 60 spawn packets and 90 creative requests. The subsequent

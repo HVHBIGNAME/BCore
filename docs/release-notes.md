@@ -5,6 +5,10 @@ Default runtime is now Minecraft **26.3 / protocol 777 / data 5023**; legacy
 **alpha**, not a complete vanilla-compatible server.
 
 ## Changes
+- Water and lava currents now move dropped items in loaded Overworld terrain.
+  The server checks depth, waterlogged blocks, ledges and vertical flow along
+  walls. [Client observations](metrics/java-client-26_3-item-flow.json) cover
+  two channels, a restart and pickup. Scheduled spreading remains open.
 - Q, Ctrl+Q and menu throws now use the player's look direction and eye height.
   Items scatter on death, applied Curse of Vanishing removes affected gear,
   and spectators keep their inventory. The [Java 26.3 client check](metrics/java-client-26_3-player-drops.json)
@@ -52,7 +56,7 @@ Default runtime is now Minecraft **26.3 / protocol 777 / data 5023**; legacy
   pickup delay across restarts. Compatible stacks merge when the combined count
   fits. The [Java 26.3 client check](metrics/java-client-26_3-item-drops.json)
   follows 13 bread through two throws, a merge, a restart and a pickup. The
-  world-wide limit is 1,024 item entities. Fluid currents remain open.
+  world-wide limit is 1,024 item entities.
 - A gameplay save commits dirty columns, `bcore-items.dat` and offline player files together.
   On restart, the server [finishes interrupted saves](metrics/gameplay-save-recovery-26_3.json)
   before accepting players. Conflicting files block recovery. Stop the server

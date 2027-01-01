@@ -45,6 +45,7 @@
       "crates/bcore-protocol/data/item_damage_26_3.json",
       "crates/bcore-protocol/data/player_drop_26_3.json",
       "crates/bcore-protocol/data/creative_drop_26_3.json",
+      "crates/bcore-protocol/data/item_flow_26_3.json",
       "crates/bcore-protocol/data/nested_item_26_3.json",
       "crates/bcore-protocol/data/creative_patch_26_3.json",
       "crates/bcore-worldgen/tests/data/item_catalog_26_3.json",
@@ -65,10 +66,10 @@
   "current_status": {
     "label": "26.3 uses 10 generation stages, including TERRAIN for noise, surface and carving. The optional 26.2 path keeps 12 stages.",
     "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, 26.3 BCC admission, 26.3 worldgen noise/density/material-rule/biome path and item/entity/biome remaps; legacy --protocol 26.2 opt-in",
-    "latest_code_slice": "Throws follow the player's aim. Items scatter on death and gear with Curse of Vanishing disappears. Creative throws have a per-connection limit. A restart preserves the thrower and the player's random sequence.",
-    "latest_tests": "Release workspace: 1,229 passed, 0 failed, 4 ignored in 80 suites. Java comparisons covered 420 throw vectors and 90 creative requests per version. TCP and interrupted saves were tested on both protocols.",
-    "java_client": "After a restart the Java 26.3 client recovered the same bread, threw the full stack and picked it up. After death and respawn the player collected 13 bread, 7 eggs and 4 poplar logs. The ground was empty.",
-    "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/java-client-26_3-player-drops.json",
+    "latest_code_slice": "Water and lava carry dropped items over loaded Overworld terrain. Currents account for ledges, falling water and waterlogged blocks. Scheduled fluid spread remains open.",
+    "latest_tests": "Release workspace: 1,235 passed, 0 failed, 4 ignored in 80 suites. Per version: 531 flow vectors, 50 trajectories and 694 ticks compared with Java. Two TCP clients observed the same motion on each protocol.",
+    "java_client": "Water carried bread and lava carried netherite ingots 3.375 blocks sideways. After a restart both stacks retained their UUIDs. The Java 26.3 player collected all six items.",
+    "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/java-client-26_3-item-flow.json",
     "full_vanilla_parity": false,
     "android_server": "Read-only local snapshot only. Debug APK built for arm64-v8a and x86_64, launched and refreshed on an API 33 x86_64 emulator. ARM64 execution, release signing and hosting a game server remain open.",
     "admin_ui": "static GitHub Pages tracker only"
@@ -582,7 +583,11 @@
           "status": "done"
         },
         {
-          "name": "Item behavior in flowing fluids and explosions, chunk ticket activation and unloading",
+          "name": "Item motion in Overworld water and lava currents, including pickup after restart",
+          "status": "done"
+        },
+        {
+          "name": "Item damage from explosions, chunk ticket activation and unloading",
           "status": "partial"
         },
         {
