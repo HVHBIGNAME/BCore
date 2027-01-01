@@ -15,6 +15,40 @@ use std::sync::OnceLock;
 
 const OLD: ProtocolVersion = ProtocolVersion::V26_2;
 const NEW: ProtocolVersion = ProtocolVersion::V26_3;
+
+#[test]
+fn poplar_placements_match_all_thirty_native_updates() {
+    let data: Value = serde_json::from_str(include_str!("../../data/poplar_26_3.json")).unwrap();
+    assert_eq!(data["repeat_matches"], true);
+    let faces = [
+        ("down", 15, 63, 0),
+        ("up", 15, 65, 0),
+        ("north", 15, 64, -1),
+        ("south", 15, 64, 1),
+        ("west", 14, 64, 0),
+        ("east", 16, 64, 0),
+    ];
+    for (name, row) in data["rules"].as_object().unwrap() {
+        let item = bcore_registry::gameplay_item_id(&format!("minecraft:{name}")).unwrap();
+        assert!(item as usize >= bcore_registry::vanilla().registries["ITEM"].len());
+        assert!(bindings::block_item(item, 65).is_none());
+        for (face, (dir, x, y, z)) in faces.into_iter().enumerate() {
+            let state = bindings::placement_state(item, 64, face as u8).unwrap();
+            assert!(bindings::basic_state(state));
+            let frame = encode_block_update(bcore_core::BlockPos::new(x, y, z), state);
+            let (id, body) = read_frame(&mut frame.as_slice()).unwrap();
+            let native = &data["packets"][format!("{name}/{dir}")];
+            assert_eq!(
+                modern(id, &body).unwrap(),
+                (native[1].as_i64().unwrap() as i32, hex(&native[2]))
+            );
+            assert_eq!(
+                row["states"][face],
+                bcore_registry::remap_worldgen_state_to_26_3(state).unwrap()
+            );
+        }
+    }
+}
 const COLUMNS: [Packet; 6] = [
     Packet::PlaySetPlayerInventory,
     Packet::PlaySetCreativeModeSlot,

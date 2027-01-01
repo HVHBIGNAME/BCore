@@ -1,0 +1,230 @@
+{
+  "jar_sha256": "a362163eec5d1612d520772bc16e5b39c09e3b234fdc045f56bf544284ee8ae6",
+  "minecraft": "26.3",
+  "packets": {
+    "poplar_log/down": [
+      "minecraft:block_update",
+      8,
+      "000003c00000003fa701"
+    ],
+    "poplar_log/east": [
+      "minecraft:block_update",
+      8,
+      "0000040000000040a601"
+    ],
+    "poplar_log/north": [
+      "minecraft:block_update",
+      8,
+      "000003fffffff040a801"
+    ],
+    "poplar_log/south": [
+      "minecraft:block_update",
+      8,
+      "000003c000001040a801"
+    ],
+    "poplar_log/up": [
+      "minecraft:block_update",
+      8,
+      "000003c000000041a701"
+    ],
+    "poplar_log/west": [
+      "minecraft:block_update",
+      8,
+      "0000038000000040a601"
+    ],
+    "poplar_planks/down": [
+      "minecraft:block_update",
+      8,
+      "000003c00000003f1b"
+    ],
+    "poplar_planks/east": [
+      "minecraft:block_update",
+      8,
+      "00000400000000401b"
+    ],
+    "poplar_planks/north": [
+      "minecraft:block_update",
+      8,
+      "000003fffffff0401b"
+    ],
+    "poplar_planks/south": [
+      "minecraft:block_update",
+      8,
+      "000003c0000010401b"
+    ],
+    "poplar_planks/up": [
+      "minecraft:block_update",
+      8,
+      "000003c0000000411b"
+    ],
+    "poplar_planks/west": [
+      "minecraft:block_update",
+      8,
+      "00000380000000401b"
+    ],
+    "poplar_wood/down": [
+      "minecraft:block_update",
+      8,
+      "000003c00000003feb01"
+    ],
+    "poplar_wood/east": [
+      "minecraft:block_update",
+      8,
+      "0000040000000040ea01"
+    ],
+    "poplar_wood/north": [
+      "minecraft:block_update",
+      8,
+      "000003fffffff040ec01"
+    ],
+    "poplar_wood/south": [
+      "minecraft:block_update",
+      8,
+      "000003c000001040ec01"
+    ],
+    "poplar_wood/up": [
+      "minecraft:block_update",
+      8,
+      "000003c000000041eb01"
+    ],
+    "poplar_wood/west": [
+      "minecraft:block_update",
+      8,
+      "0000038000000040ea01"
+    ],
+    "stripped_poplar_log/down": [
+      "minecraft:block_update",
+      8,
+      "000003c00000003fcd01"
+    ],
+    "stripped_poplar_log/east": [
+      "minecraft:block_update",
+      8,
+      "0000040000000040cc01"
+    ],
+    "stripped_poplar_log/north": [
+      "minecraft:block_update",
+      8,
+      "000003fffffff040ce01"
+    ],
+    "stripped_poplar_log/south": [
+      "minecraft:block_update",
+      8,
+      "000003c000001040ce01"
+    ],
+    "stripped_poplar_log/up": [
+      "minecraft:block_update",
+      8,
+      "000003c000000041cd01"
+    ],
+    "stripped_poplar_log/west": [
+      "minecraft:block_update",
+      8,
+      "0000038000000040cc01"
+    ],
+    "stripped_poplar_wood/down": [
+      "minecraft:block_update",
+      8,
+      "000003c00000003f8902"
+    ],
+    "stripped_poplar_wood/east": [
+      "minecraft:block_update",
+      8,
+      "00000400000000408802"
+    ],
+    "stripped_poplar_wood/north": [
+      "minecraft:block_update",
+      8,
+      "000003fffffff0408a02"
+    ],
+    "stripped_poplar_wood/south": [
+      "minecraft:block_update",
+      8,
+      "000003c0000010408a02"
+    ],
+    "stripped_poplar_wood/up": [
+      "minecraft:block_update",
+      8,
+      "000003c0000000418902"
+    ],
+    "stripped_poplar_wood/west": [
+      "minecraft:block_update",
+      8,
+      "00000380000000408802"
+    ]
+  },
+  "protocol": 777,
+  "repeat_matches": true,
+  "rules": {
+    "poplar_log": {
+      "drop": "poplar_log",
+      "hardness": 2.0,
+      "item": 172,
+      "limit": 64,
+      "states": [
+        167,
+        167,
+        168,
+        168,
+        166,
+        166
+      ]
+    },
+    "poplar_planks": {
+      "drop": "poplar_planks",
+      "hardness": 2.0,
+      "item": 72,
+      "limit": 64,
+      "states": [
+        27,
+        27,
+        27,
+        27,
+        27,
+        27
+      ]
+    },
+    "poplar_wood": {
+      "drop": "poplar_wood",
+      "hardness": 2.0,
+      "item": 212,
+      "limit": 64,
+      "states": [
+        235,
+        235,
+        236,
+        236,
+        234,
+        234
+      ]
+    },
+    "stripped_poplar_log": {
+      "drop": "stripped_poplar_log",
+      "hardness": 2.0,
+      "item": 187,
+      "limit": 64,
+      "states": [
+        205,
+        205,
+        206,
+        206,
+        204,
+        204
+      ]
+    },
+    "stripped_poplar_wood": {
+      "drop": "stripped_poplar_wood",
+      "hardness": 2.0,
+      "item": 199,
+      "limit": 64,
+      "states": [
+        265,
+        265,
+        266,
+        266,
+        264,
+        264
+      ]
+    }
+  }
+}

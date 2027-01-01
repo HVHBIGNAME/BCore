@@ -37,6 +37,50 @@ struct PlacementItem {
     max_stack_size: u8,
 }
 
+#[derive(Deserialize)]
+pub(super) struct Poplar {
+    pub item: u32,
+    pub states: [u32; 6],
+    pub hardness: f32,
+    limit: u8,
+    drop: String,
+}
+
+pub(super) fn poplar() -> &'static [Poplar] {
+    #[derive(Deserialize)]
+    struct Capture {
+        jar_sha256: String,
+        rules: BTreeMap<String, Poplar>,
+    }
+    static RULES: OnceLock<Vec<Poplar>> = OnceLock::new();
+    RULES.get_or_init(|| {
+        let data: Capture = serde_json::from_str(include_str!("../../data/poplar_26_3.json"))
+            .expect("native poplar rules");
+        assert_eq!(data.jar_sha256, bcore_registry::SERVER_JAR_SHA256_26_3);
+        assert_eq!(data.rules.len(), 5);
+        data.rules
+            .into_iter()
+            .map(|(name, mut row)| {
+                assert_eq!(name, row.drop);
+                let key = format!("minecraft:{name}");
+                assert_eq!(
+                    bcore_registry::registry_id_26_3("ITEM", &key),
+                    Some(row.item)
+                );
+                row.item = bcore_registry::gameplay_item_id(&key).unwrap();
+                for state in &mut row.states {
+                    assert_eq!(
+                        bcore_registry::vanilla_26_3().states[*state as usize].name,
+                        key
+                    );
+                    *state = bcore_registry::remap_26_3_state_to_worldgen(*state).unwrap();
+                }
+                row
+            })
+            .collect()
+    })
+}
+
 fn add_pillars(items: &mut BTreeMap<u32, PlacementItem>, states: &mut BTreeSet<u32>) {
     #[derive(Deserialize)]
     struct Axes {
@@ -148,6 +192,19 @@ fn bindings() -> &'static Bindings {
                 .is_none());
         }
         add_pillars(&mut items, &mut states);
+        for row in poplar() {
+            states.extend(row.states);
+            let [y, _, z, _, x, _] = row.states;
+            assert!(items
+                .insert(
+                    row.item,
+                    PlacementItem {
+                        states: [x, y, z],
+                        max_stack_size: row.limit
+                    }
+                )
+                .is_none());
+        }
         let catalog = bcore_worldgen::block_predicate::catalog();
         for state in bcore_registry::vanilla().states.iter().filter(|state| {
             matches!(

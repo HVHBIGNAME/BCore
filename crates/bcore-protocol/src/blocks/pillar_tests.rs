@@ -147,7 +147,10 @@ fn all_pillar_axes_respect_limits_and_do_not_admit_other_block_families() {
         }
     }
     assert_eq!(
-        bindings::block_item(registry.registries["ITEM"].len() as u32, 1),
+        bindings::block_item(
+            bcore_registry::vanilla_26_3().registries["ITEM"].len() as u32,
+            1
+        ),
         None
     );
 }

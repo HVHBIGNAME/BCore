@@ -72,6 +72,18 @@ fn rules() -> &'static BTreeMap<u32, MiningRule> {
                 },
             );
         }
+        for row in bindings::poplar() {
+            for state in row.states {
+                result.insert(
+                    state,
+                    MiningRule {
+                        hardness: row.hardness,
+                        requires_tool: false,
+                        drop: Some(row.item),
+                    },
+                );
+            }
+        }
         result
     })
 }
@@ -273,7 +285,14 @@ mod tests {
     #[test]
     fn dry_mining_rules_exclude_bedrock_and_preserve_harvest_conditions() {
         let map = rules();
-        assert_eq!(map.len(), 363 + 48);
+        assert_eq!(map.len(), 363 + 48 + 13);
+        for row in bindings::poplar() {
+            for state in row.states {
+                let rule = map[&state];
+                assert_eq!(rule.drop, Some(row.item));
+                assert_eq!(rule.damage(true, false), 1. / 60.);
+            }
+        }
         assert!(!map.contains_key(&block_state::BEDROCK));
         let native: serde_json::Value = serde_json::from_slice(include_bytes!(
             "../../../bcore-worldgen/tests/data/chest_edit_26_3.json"

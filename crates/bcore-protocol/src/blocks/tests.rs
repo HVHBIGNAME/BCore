@@ -249,7 +249,10 @@ fn native_bindings_are_stateless_non_be_cubes_with_correct_item_stack_limits() {
     assert!(!bindings::basic_state(bcore_registry::block_state::CHEST));
     assert!(!bindings::basic_state(bcore_registry::block_state::AIR));
     assert_eq!(
-        bindings::block_item(bcore_registry::vanilla().registries["ITEM"].len() as u32, 1),
+        bindings::block_item(
+            bcore_registry::vanilla_26_3().registries["ITEM"].len() as u32,
+            1
+        ),
         None
     );
 }

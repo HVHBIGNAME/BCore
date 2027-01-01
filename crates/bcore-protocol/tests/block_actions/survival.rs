@@ -74,6 +74,55 @@ fn layout(version: ProtocolVersion) -> (Fixture, BlockPos) {
     (fixture, target)
 }
 
+#[test]
+fn poplar_log_survives_restart_on_x_axis_then_drops_once() {
+    let version = ProtocolVersion::V26_3;
+    let (fixture, base) = layout(version);
+    let target = BlockPos::new(5, 65, 5);
+    let state = bcore_registry::remap_26_3_state_to_worldgen(166).unwrap();
+    let live = fixture.live();
+    let mut miner = Client::join_version(live.address, "Builder", 11, true, version);
+    miner.move_to(4.5, 65., 5.5);
+    miner.command("give @s poplar_log");
+    miner.place(base, 4, 0, [0., 0.5, 0.5], false, 1);
+    miner.ack(1);
+    assert!(contains(
+        &miner.seen,
+        Wire::PlayBlockUpdate.id(version),
+        &[packed(target).as_slice(), &ids(&[166])].concat()
+    ));
+    drop(miner);
+    live.stop();
+    assert_eq!(fixture.read(target), state);
+    let restart = fixture.live();
+    let mut miner = Client::join_version(restart.address, "Builder", 11, true, version);
+    let mut viewer = Client::join_version(restart.address, "Viewer", 12, true, version);
+    viewer.mode(3);
+    viewer.move_to(4.5, 65., 5.5);
+    miner.clear();
+    miner.action(0, target, 2);
+    miner.ack(2);
+    assert!(viewer.wait(|ps| cracks(ps, target, 9)));
+    miner.action(2, target, 3);
+    miner.action(2, target, 4);
+    miner.ack(4);
+    assert!(miner.wait(|ps| ps
+        .iter()
+        .any(|p| p.id == Wire::PlayTakeItemEntity.id(version))));
+    spawn(&miner.seen, version, "minecraft:poplar_log", 1);
+    assert_eq!(
+        miner
+            .seen
+            .iter()
+            .filter(|p| p.id == Wire::PlayAddEntity.id(version))
+            .count(),
+        1
+    );
+    drop((miner, viewer));
+    restart.stop();
+    assert_eq!(fixture.read(target), AIR);
+}
+
 fn mine_pickup_place(version: ProtocolVersion) {
     let (fixture, target) = layout(version);
     let live = fixture.live();

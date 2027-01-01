@@ -543,7 +543,12 @@ impl ChunkColumn {
     /// Write a block state by chunk-local coordinates; returns `false` if out of range.
     #[inline]
     pub fn set(&mut self, x: usize, y: i32, z: usize, state: u32) -> bool {
-        if state as usize >= BLOCK_STATE_COUNT {
+        (state as usize) < BLOCK_STATE_COUNT && self.set_worldgen(x, y, z, state)
+    }
+
+    /// Accept extended internal IDs for 777 columns. Never pass native wire IDs here.
+    pub fn set_worldgen(&mut self, x: usize, y: i32, z: usize, state: u32) -> bool {
+        if state as usize >= WORLDGEN_STATE_COUNT {
             return false;
         }
         match Self::index(x, y, z) {
@@ -1448,6 +1453,12 @@ mod tests {
         assert!(column.set(0, 64, 0, (BLOCK_STATE_COUNT - 1) as u32));
         assert!(!column.set(0, 64, 0, BLOCK_STATE_COUNT as u32));
         assert_eq!(column.get(0, 64, 0), Some((BLOCK_STATE_COUNT - 1) as u32));
+        assert!(column.set_worldgen(0, 64, 0, (WORLDGEN_STATE_COUNT - 1) as u32));
+        assert!(!column.set_worldgen(0, 64, 0, WORLDGEN_STATE_COUNT as u32));
+        assert_eq!(
+            column.get(0, 64, 0),
+            Some((WORLDGEN_STATE_COUNT - 1) as u32)
+        );
     }
 
     #[test]

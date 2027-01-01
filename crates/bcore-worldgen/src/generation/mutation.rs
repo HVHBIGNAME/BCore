@@ -117,9 +117,23 @@ impl LevelAccess<'_> {
     ) -> Result<Option<LevelBlockEdit>, GenerationError> {
         super::validate_generation_pos(pos.chunk())?;
         let error = |detail: String| GenerationError::BlockEditFailed { pos, detail };
-        if !(crate::MIN_Y..=crate::MAX_Y).contains(&pos.y)
-            || after as usize >= bcore_registry::BLOCK_STATE_COUNT
-        {
+        let editable = |state: u32| {
+            (state as usize) < bcore_registry::BLOCK_STATE_COUNT
+                || (self.generator.version() == crate::WorldgenVersion::V26_3
+                    && crate::block_predicate::catalog()
+                        .block(state)
+                        .is_ok_and(|(key, _)| {
+                            matches!(
+                                key,
+                                "minecraft:poplar_planks"
+                                    | "minecraft:poplar_log"
+                                    | "minecraft:poplar_wood"
+                                    | "minecraft:stripped_poplar_log"
+                                    | "minecraft:stripped_poplar_wood"
+                            )
+                        }))
+        };
+        if !(crate::MIN_Y..=crate::MAX_Y).contains(&pos.y) || !editable(after) {
             return Err(error("block position or registry ID".into()));
         }
         let before = self
@@ -128,7 +142,9 @@ impl LevelAccess<'_> {
         if before != expected || before == after {
             return Ok(None);
         }
-        if crate::block_entity::has_block_entity(before)
+        // The legacy entity flags cannot classify arbitrary extension states.
+        if !editable(before)
+            || crate::block_entity::has_block_entity(before)
             || crate::block_entity::has_block_entity(after)
         {
             return Err(error(
