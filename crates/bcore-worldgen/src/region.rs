@@ -7,7 +7,7 @@ use bcore_core::ChunkPos;
 
 use crate::block_entity::BlockEntity;
 use crate::feature_world::{FeatureError, FeatureHeightmap, FeatureWorld};
-use crate::generation::graph::{ChunkPyramid, ChunkStatus};
+use crate::generation::graph::{ChunkPyramid, ChunkStatus, ChunkStep};
 use crate::ore::OreWorld;
 use crate::tick_request::{TickRequest, TickTarget};
 use crate::{block, GeneratedChunk, WorldGenerator, MAX_Y, MIN_Y};
@@ -109,7 +109,7 @@ enum RegionAccess {
     Inactive,
     Source {
         source: ChunkPos,
-        status: ChunkStatus,
+        step: &'static ChunkStep,
         available: BTreeMap<(i32, i32), ChunkStatus>,
         converted: BTreeSet<(i32, i32)>,
         cache: AccessCache,
@@ -245,6 +245,10 @@ impl FeatureRegion {
         self.generator.seed()
     }
 
+    pub(crate) fn version(&self) -> crate::WorldgenVersion {
+        self.generator.version()
+    }
+
     #[cfg(test)]
     pub(crate) fn begin_source(
         &mut self,
@@ -266,15 +270,13 @@ impl FeatureRegion {
             matches!(self.access, RegionAccess::Inactive),
             "source writes already claimed"
         );
-        let cache = AccessCache::new(
-            source,
-            ChunkPyramid::Generation.step(status),
-            &available,
-            &converted,
-        );
+        let step = ChunkPyramid::Generation
+            .step_for(self.version(), status)
+            .expect("source status belongs to this world");
+        let cache = AccessCache::new(source, step, &available, &converted);
         self.access = RegionAccess::Source {
             source,
-            status,
+            step,
             available,
             converted,
             cache,
@@ -416,22 +418,22 @@ impl FeatureRegion {
             RegionAccess::Inactive => (None, None),
             RegionAccess::Source {
                 source,
-                status,
+                step,
                 available,
                 cache,
                 ..
             } => match cache.get(destination) {
                 Some(entry) => (entry.allowed, entry.available),
                 None => (
-                    ChunkPyramid::Generation
-                        .step(*status)
-                        .direct
-                        .at(*source, destination),
+                    step.direct.at(*source, destination),
                     available.get(&(destination.x, destination.z)).copied(),
                 ),
             },
         };
-        if allowed.is_some_and(|s| s >= requested) && available.is_some_and(|s| s >= requested) {
+        if requested.index_in(self.version()).is_some()
+            && allowed.is_some_and(|s| s >= requested)
+            && available.is_some_and(|s| s >= requested)
+        {
             Ok(())
         } else {
             Err(RegionError {

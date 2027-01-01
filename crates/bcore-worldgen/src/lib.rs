@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! Deterministic world generation for BCore, targeting Minecraft Java 26.2.
+//! Deterministic world generation for BCore, targeting Minecraft Java 26.2 and 26.3.
 //!
 //! [`GenerationWorld`] retains status claims, structure starts and mutable
 //! feature neighbours across requests. Its results include explicit coverage
@@ -262,7 +262,7 @@ impl GeneratedChunk {
         self.worldgen_heightmaps.as_ref()
     }
 
-    /// The four first-free runtime maps, maintained from the CARVERS boundary.
+    /// Four first-free runtime maps, maintained from CARVERS (26.2) or TERRAIN (26.3).
     pub fn runtime_heightmaps(&self) -> Option<&RuntimeHeightmaps> {
         self.runtime_heightmaps.as_ref()
     }
@@ -1703,8 +1703,15 @@ mod tests {
     fn staged_26_3_terrain_runs_pre_feature_stages() {
         let world = GenerationWorld::new_26_3(846692123413862008);
         let result = world
-            .generate_to_status(ChunkPos::new(0, 0), generation::graph::ChunkStatus::Carvers)
-            .expect("staged 26.3 terrain to carvers");
+            .generate_to_status(ChunkPos::new(0, 0), generation::ChunkStatus::Terrain)
+            .expect("26.3 terrain");
+        assert_eq!(result.coverage.layers.len(), 5);
+        assert_eq!(
+            result.coverage.layers[4].status,
+            generation::ChunkStatus::Terrain
+        );
+        assert!(result.chunk.worldgen_heightmaps().is_some());
+        assert!(result.chunk.runtime_heightmaps().is_some());
         assert!(result
             .chunk
             .states()

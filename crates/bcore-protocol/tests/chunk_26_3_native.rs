@@ -10,7 +10,9 @@ use bcore_protocol::chunk_store::{ChunkStore, ChunkStoreVersion};
 use bcore_protocol::protocol::Packet;
 use bcore_protocol::protocol_26_3::{play_frames, PROTOCOL_26_3, PROTOCOL_ID_26_3};
 use bcore_protocol::shared::{open_shared_server, open_shared_server_26_3};
-use bcore_protocol::world_state::World;
+use bcore_protocol::world_state::{World, WorldError};
+use bcore_worldgen::generation::{ChunkAccessKind, ChunkPyramid, ChunkStatus, StageState};
+use bcore_worldgen::{GenerationError, WorldgenVersion};
 
 const SEED: i64 = 846692123413862008;
 
@@ -184,11 +186,57 @@ fn fresh_26_3_world_admission_persists_26_3_bcc_and_streams_26_3_chunks() {
     assert_eq!(&saved[28..32], &777i32.to_le_bytes());
 
     let reopened = World::open(SEED, ChunkStore::at_26_3(&dir)).expect("restart 26.3 world");
+    let pos = bcore_core::ChunkPos::new(0, 0);
+    for status in [
+        ChunkStatus::Noise,
+        ChunkStatus::Surface,
+        ChunkStatus::Carvers,
+    ] {
+        assert!(matches!(
+            reopened.request_native_chunk(0, 0, status, true),
+            Err(WorldError::Generation(GenerationError::UnsupportedStatus {
+                version: WorldgenVersion::V26_3, status: rejected,
+            })) if rejected == status
+        ));
+    }
+    assert!(reopened.generation_progress(0, 0).unwrap().is_none());
     let loaded_payload = reopened.chunk_payload(0, 0);
     assert_eq!(
         loaded_payload, payload,
         "26.3 BCC restart must preserve the encoded 26.3 chunk"
     );
+    let terrain = reopened
+        .request_native_chunk(0, 0, ChunkStatus::Terrain, false)
+        .unwrap()
+        .unwrap();
+    assert_eq!(terrain.kind(), ChunkAccessKind::ImposterProto);
+    let view = terrain.view().unwrap();
+    assert_eq!(view.persisted_status, ChunkStatus::Full);
+    assert_eq!(view.coverage.pyramid, ChunkPyramid::Loading);
+    assert_eq!(view.coverage.layers.len(), 10);
+    assert_eq!(view.coverage.layers[4].status, ChunkStatus::Terrain);
+    assert_eq!(view.coverage.layers[4].radius, 1);
+    assert!(view
+        .coverage
+        .target
+        .stages
+        .iter()
+        .all(|s| s.state == StageState::Partial && s.attempts == 0));
+    let requests = reopened.native_requests().unwrap();
+    let snapshot = requests.holder(pos).unwrap();
+    assert_eq!(snapshot.ready_statuses, ChunkStatus::ALL_26_3);
+    assert!(snapshot.saved_data_admitted);
+    assert!(requests
+        .get_chunk(pos, ChunkStatus::Carvers, false)
+        .is_err());
+    assert!(requests
+        .request_future(pos, ChunkStatus::Noise, true)
+        .is_err());
+    assert_eq!(requests.snapshot().cache, [(pos, ChunkStatus::Terrain)]);
+    assert_eq!(requests.snapshot().holders, 1);
+    assert_eq!(requests.snapshot().pending_generation_tasks, 0);
+    assert_eq!(std::fs::read(dir.join("chunks/c.0.0.bcc")).unwrap(), saved);
+    requests.shutdown();
 
     let old_dir = temp_dir("old-world");
     open_shared_server(&old_dir, SEED).expect("create 26.2 world");
@@ -201,16 +249,65 @@ fn fresh_26_3_world_admission_persists_26_3_bcc_and_streams_26_3_chunks() {
 }
 
 #[test]
+fn only_the_selected_registry_can_admit_a_batch_of_saved_columns() {
+    use bcore_core::ChunkPos;
+    use bcore_protocol::chunk::ChunkColumn;
+    use bcore_worldgen::GenerationWorld;
+
+    for (world, current) in [
+        (GenerationWorld::new(SEED), false),
+        (GenerationWorld::new_26_3(SEED), true),
+    ] {
+        let good = ChunkPos::new(-1, 1);
+        let bad = ChunkPos::new(0, 1);
+        let result = world.admit_saved_chunks(vec![
+            ChunkColumn::flat().into_saved_data_with_worldgen(good, current),
+            ChunkColumn::flat().into_saved_data_with_worldgen(bad, !current),
+        ]);
+        assert!(
+            matches!(result, Err(GenerationError::InvalidSavedChunk { pos, .. }) if pos == bad)
+        );
+        assert!(world.progress(good).unwrap().is_none());
+        assert!(world.chunk_snapshot(bad).unwrap().is_none());
+    }
+}
+
+#[test]
 fn native_26_3_captured_chunk_states_match_staged_worldgen() {
+    replay_chunk_states(false);
+}
+
+#[test]
+fn native_26_3_captured_chunk_states_match_worker_requests() {
+    replay_chunk_states(true);
+}
+
+fn replay_chunk_states(worker: bool) {
     use bcore_registry::remap_26_3_state_to_worldgen;
+    use bcore_worldgen::generation::request::NativeChunkRequests;
+    use bcore_worldgen::{GenerationResult, GenerationWorld};
     use std::collections::BTreeMap;
+    use std::sync::Arc;
 
     let frames = play_frames();
     let chunk_id = Packet::PlayLevelChunkWithLight.id(PROTOCOL_26_3);
     let chunks: Vec<_> = frames.iter().filter(|(id, _)| *id == chunk_id).collect();
     assert_eq!(chunks.len(), 9);
     // capture_bootstrap.py wrote generate-structures=false for this native capture.
-    let world = bcore_worldgen::GenerationWorld::new_26_3_without_structures(SEED);
+    let world = Arc::new(GenerationWorld::new_26_3_without_structures(SEED));
+    let requests = worker.then(|| NativeChunkRequests::new(world.clone()).unwrap());
+    let generate = |pos, status| match &requests {
+        None => world.generate_to_status(pos, status).unwrap(),
+        Some(runtime) => {
+            let chunk = runtime.get_chunk(pos, status, true).unwrap().unwrap();
+            let view = chunk.view().unwrap();
+            assert_eq!(view.persisted_status, status);
+            GenerationResult {
+                chunk: view.chunk,
+                coverage: view.coverage,
+            }
+        }
+    };
     // Native capture was taken from a live server; replay the captured
     // cross-source FEATURES execution order before measuring chunk states.
     let trace: serde_json::Value =
@@ -222,15 +319,25 @@ fn native_26_3_captured_chunk_states_match_staged_worldgen() {
         trace["play_capture_sha256"],
         bcore_protocol::protocol_26_3::PLAY_CAPTURE_SHA256
     );
-    for source in trace["sources"].as_array().expect("trace sources") {
+    let sources = trace["sources"].as_array().expect("trace sources");
+    assert_eq!(sources.len(), 25);
+    for (index, source) in sources.iter().enumerate() {
         let x = source[0].as_i64().expect("source x") as i32;
         let z = source[1].as_i64().expect("source z") as i32;
-        let _ = world
-            .generate_to_status(
-                bcore_core::ChunkPos::new(x, z),
-                bcore_worldgen::generation::ChunkStatus::Features,
-            )
-            .expect("replay native feature source");
+        let result = generate(bcore_core::ChunkPos::new(x, z), ChunkStatus::Features);
+        let history = result.coverage;
+        assert_eq!(history.pyramid, ChunkPyramid::Generation);
+        assert_eq!(history.target.statuses(), ChunkStatus::ALL_26_3);
+        assert_eq!(history.target.stage(ChunkStatus::Terrain).attempts, 1);
+        assert_eq!(history.target.stage(ChunkStatus::Features).attempts, 1);
+        assert_eq!(history.layers[4].required_chunks, 9);
+        assert_eq!(history.layers[4].complete, 9);
+        assert_eq!(history.feature_sources.len(), 1);
+        assert_eq!(history.feature_sources[0].sequence, index as u64 + 1);
+        assert_eq!(
+            history.feature_sources[0].source,
+            bcore_core::ChunkPos::new(x, z)
+        );
     }
     let catalog = bcore_worldgen::block_predicate::catalog();
     let mut total = 0usize;
@@ -241,9 +348,16 @@ fn native_26_3_captured_chunk_states_match_staged_worldgen() {
     for (_, payload) in chunks {
         let decoded = decode_payload_26_3(payload).expect("native 26.3 chunk payload");
         let pos = bcore_core::ChunkPos::new(decoded.x, decoded.z);
-        let generated = world
-            .generate_to_status(pos, bcore_worldgen::generation::ChunkStatus::Full)
-            .unwrap_or_else(|error| panic!("generate 26.3 full at {pos:?}: {error}"));
+        let generated = generate(pos, ChunkStatus::Full);
+        assert_eq!(generated.coverage.layers.len(), 10);
+        assert_eq!(generated.coverage.layers[4].complete, 25);
+        assert!(generated.coverage.incoming_sources_finished);
+        assert_eq!(generated.coverage.feature_sources.len(), 9);
+        assert!(generated
+            .coverage
+            .feature_sources
+            .iter()
+            .all(|source| source.sequence <= 25));
         let states = generated.chunk.states();
         let mut chunk_mismatch = 0usize;
         for (section_index, section) in decoded.sections.iter().enumerate() {
@@ -276,7 +390,7 @@ fn native_26_3_captured_chunk_states_match_staged_worldgen() {
     top.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
     let mut ys: Vec<_> = by_y.into_iter().collect();
     ys.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
-    println!("26.3 FULL state mismatches: {mismatches}/{total}; per_chunk={per_chunk:?}");
+    println!("26.3 FULL state mismatches: {mismatches}/{total}; worker={worker}; per_chunk={per_chunk:?}");
     for ((actual, expected), count) in top.into_iter().take(12) {
         println!("  {count:6} actual={actual} native={expected}");
     }

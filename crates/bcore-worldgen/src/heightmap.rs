@@ -91,9 +91,8 @@ pub(crate) struct PlacementHeights {
     pub ocean_floor: i32,
 }
 
-/// First-free WG heights, updated through CARVERS and retained during decoration.
-/// Native ProtoChunk switches to the final heightmap set once its persisted
-/// status reaches CARVERS; later feature writes must not change these two maps.
+/// First-free WG heights freeze after CARVERS (26.2) or TERRAIN (26.3).
+/// Later feature writes update the four runtime maps while the proto retains these two.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct WorldgenHeightmaps {
     pub world_surface: Vec<i32>,

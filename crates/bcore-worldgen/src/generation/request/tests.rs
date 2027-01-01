@@ -11,6 +11,9 @@ use std::time::{Duration, Instant};
 
 type Point = (i32, i32, ChunkStatus, bool);
 
+#[path = "version_tests.rs"]
+mod versions;
+
 #[derive(Default)]
 struct ControlState {
     gates: BTreeMap<Point, bool>,
@@ -307,11 +310,12 @@ fn retained_ticket_minima_relax_all_eight_neighbours_and_overlaps() {
         (ChunkPos::new(-5, -4), 34),
     ];
     let mut tickets = LoadingTickets::default();
+    let version = WorldgenVersion::V26_2;
     for (pos, level) in sources {
         tickets.add(pos, level);
     }
     let settled: BTreeMap<_, _> = tickets
-        .settle()
+        .settle(version)
         .into_iter()
         .map(|(p, l)| ((p.x, p.z), l))
         .collect();
@@ -330,9 +334,9 @@ fn retained_ticket_minima_relax_all_eight_neighbours_and_overlaps() {
     }
     tickets.add(sources[0].0, 44);
     tickets.add(sources[0].0, 33);
-    assert!(tickets.settle().is_empty());
+    assert!(tickets.settle(version).is_empty());
     tickets.add(sources[1].0, 33);
-    assert!(!tickets.settle().is_empty());
+    assert!(!tickets.settle(version).is_empty());
 }
 
 #[test]

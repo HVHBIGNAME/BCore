@@ -7,6 +7,13 @@ fn invalid_first_native_request_does_not_bind_the_world_to_the_rejected_thread()
     let world = World::in_memory(37);
     let other = world.clone();
     std::thread::spawn(move || {
+        assert!(matches!(
+            other.request_native_chunk(0, 0, ChunkStatus::Terrain, true),
+            Err(WorldError::Generation(GenerationError::UnsupportedStatus {
+                status: ChunkStatus::Terrain,
+                ..
+            }))
+        ));
         for (x, z) in [(i32::MAX, 0), (0, i32::MIN)] {
             assert!(matches!(
                 other.request_native_chunk(x, z, ChunkStatus::Light, true),
@@ -24,6 +31,44 @@ fn invalid_first_native_request_does_not_bind_the_world_to_the_rejected_thread()
         .unwrap()
         .unwrap();
     assert_eq!(object.kind(), ChunkAccessKind::Proto);
+    world.native_requests().unwrap().shutdown();
+}
+
+#[test]
+fn worker_and_direct_terrain_match_including_biomes_heights_and_ordered_marks() {
+    use bcore_core::ChunkPos;
+    use bcore_protocol::chunk_store::ChunkStoreVersion;
+    use bcore_worldgen::GenerationWorld;
+
+    let seed = 846692123413862008;
+    let world = World::in_memory_version(seed, ChunkStoreVersion::V26_3);
+    let direct = GenerationWorld::new_26_3(seed);
+    for (x, z) in [(-1, 0), (0, 0), (-1, 0)] {
+        let pos = ChunkPos::new(x, z);
+        let expected = direct
+            .generate_to_status(pos, ChunkStatus::Terrain)
+            .unwrap();
+        let object = world
+            .request_native_chunk(x, z, ChunkStatus::Terrain, true)
+            .unwrap()
+            .unwrap();
+        let actual = object.view().unwrap();
+        assert_eq!(actual.kind, ChunkAccessKind::Proto);
+        assert_eq!(actual.persisted_status, ChunkStatus::Terrain);
+        assert_eq!(actual.coverage, expected.coverage);
+        assert_eq!(actual.chunk, expected.chunk);
+        assert_eq!(
+            actual.coverage.target.stage(ChunkStatus::Terrain).attempts,
+            1
+        );
+        assert_eq!(
+            actual.coverage.target.stage(ChunkStatus::Features).attempts,
+            0
+        );
+        let holder = world.native_requests().unwrap().holder(pos).unwrap();
+        assert_eq!(holder.ready_statuses, ChunkStatus::ALL_26_3[..5]);
+        assert_eq!(holder.highest_allowed_status, Some(ChunkStatus::Terrain));
+    }
     world.native_requests().unwrap().shutdown();
 }
 

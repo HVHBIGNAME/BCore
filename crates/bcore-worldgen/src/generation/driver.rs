@@ -10,8 +10,7 @@ use crate::ChunkPos;
 
 use super::placed::Outcome;
 use super::{
-    graph::layer_positions, ChunkStatus, FeatureWork, GenerationState, MissingFeature,
-    SourceFeatureCoverage,
+    graph::layer_positions, FeatureWork, GenerationState, MissingFeature, SourceFeatureCoverage,
 };
 
 #[derive(Clone, Copy)]
@@ -65,10 +64,11 @@ fn structure_slots() -> Vec<(usize, usize, SourceStructure)> {
 impl GenerationState {
     fn source_features(&self, source: ChunkPos) -> Vec<(usize, usize, &'static str)> {
         let mut biomes = BTreeSet::new();
+        let terrain = self.region.version().terrain_status();
         for pos in layer_positions(source, 1) {
             let chunk = self
                 .region
-                .chunk_at_status(pos, ChunkStatus::Carvers)
+                .chunk_at_status(pos, terrain)
                 .expect("source palette dependency");
             biomes.extend(
                 chunk

@@ -2,7 +2,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 
 use super::{lock, ChunkFuture, ChunkStatus, MainTask, NativeRequestError, Shared, Task};
-use crate::generation::{graph::layer_positions, ChunkPyramid, GenerationError};
+use crate::generation::{graph::layer_positions, GenerationError};
 
 pub(super) fn run(shared: Arc<Shared>) {
     let result = catch_unwind(AssertUnwindSafe(|| run_queue(&shared)));
@@ -60,11 +60,8 @@ fn run_queue(shared: &Shared) {
 }
 
 fn run_task(shared: &Shared, task: Task) -> Result<(), NativeRequestError> {
-    let step = ChunkPyramid::Generation.step(task.target);
-    for status in ChunkStatus::ALL {
-        let Some(radius) = step.layer_radius(status) else {
-            continue;
-        };
+    let step = shared.world.generation_step(task.target)?;
+    for (status, radius) in step.layers() {
         for pos in layer_positions(task.pos, radius) {
             {
                 let state = lock(&shared.state);

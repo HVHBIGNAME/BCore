@@ -243,6 +243,7 @@ impl GenerationWorld {
         pos: ChunkPos,
         requested: ChunkStatus,
     ) -> Result<Option<ReturnedChunk>, GenerationError> {
+        self.generation_step(requested)?;
         let mut state = self.state.lock().map_err(|_| GenerationError::Poisoned)?;
         let Some(holder) = state.holders.get_mut(&(pos.x, pos.z)) else {
             return Ok(None);

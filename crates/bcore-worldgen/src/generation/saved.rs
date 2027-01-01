@@ -135,6 +135,12 @@ impl GenerationWorld {
         let chunks = data
             .into_iter()
             .map(|data| {
+                if data.worldgen_26_3 != (self.version() == crate::WorldgenVersion::V26_3) {
+                    return Err(GenerationError::InvalidSavedChunk {
+                        pos: data.pos,
+                        detail: "saved registry and generation version differ".into(),
+                    });
+                }
                 if !positions.insert((data.pos.x, data.pos.z)) {
                     return Err(GenerationError::InvalidSavedChunk {
                         pos: data.pos,
@@ -182,15 +188,13 @@ impl GenerationWorld {
             .collect::<Result<Vec<_>, GenerationError>>()?;
         for (chunk, light) in prepared {
             let key = (chunk.pos.x, chunk.pos.z);
-            let mut holder = ChunkHolder::new(chunk.pos);
+            let mut holder = ChunkHolder::for_version(chunk.pos, self.version());
             holder.saved = true;
             holder.structures = chunk.structures.clone();
-            holder.progress.stages = std::array::from_fn(|_| {
-                StageProgress {
+            holder.progress.stages.fill(StageProgress {
                 state: StageState::Partial,
                 attempts: 0,
                 missing: vec!["Saved BCC data has no native generation history, WG maps or world registration".into()],
-            }
             });
             holder.lifecycle = super::full::ChunkLifecycle::Level(Box::new(
                 super::LevelChunkState::from_saved(&chunk),

@@ -10,7 +10,9 @@ mod tickets;
 mod worker;
 
 pub use future::ChunkFuture;
-pub use tickets::{generation_status, maximum_loading_level, ticket_level, FULL_CHUNK_LEVEL};
+pub use tickets::{
+    generation_status, maximum_loading_level, ticket_level, FullChunkStatus, FULL_CHUNK_LEVEL,
+};
 
 use std::collections::{BTreeMap, VecDeque};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -20,6 +22,7 @@ use std::thread::{self, JoinHandle, ThreadId};
 use bcore_core::ChunkPos;
 
 use super::{validate_generation_pos, ChunkStatus, GenerationError, GenerationWorld, Key};
+use crate::WorldgenVersion;
 use cache::RequestCache;
 use future::Outcome;
 use tickets::LoadingTickets;
@@ -200,16 +203,17 @@ impl NativeChunkRequests {
         let holder = state
             .holders
             .entry((pos.x, pos.z))
-            .or_insert_with(RequestHolder::new);
+            .or_insert_with(|| RequestHolder::new(self.shared.world.version()));
         if holder.saved {
             return Ok(());
         }
         holder.saved = true;
         holder.allowed = Some(ChunkStatus::Full);
-        for future in holder.futures[..ChunkStatus::Full.index()].iter().flatten() {
+        let (full, lower) = holder.futures.split_last_mut().expect("FULL slot");
+        for future in lower.iter().flatten() {
             future.complete(Ok(Some(imposter.clone())));
         }
-        if let Some(future) = &holder.futures[ChunkStatus::Full.index()] {
+        if let Some(future) = full.as_ref() {
             future.complete(Ok(Some(level.clone())));
         }
         if let Some(supplier) = &holder.full_supplier {
@@ -218,12 +222,8 @@ impl NativeChunkRequests {
         holder.target = None;
         holder.revision += 1;
         holder.main_queued = false;
-        let lower = ChunkFuture::completed(&owner, Ok(Some(imposter)));
-        for slot in &mut holder.futures[..ChunkStatus::Full.index()] {
-            *slot = Some(lower.clone());
-        }
-        holder.futures[ChunkStatus::Full.index()] =
-            Some(ChunkFuture::completed(&owner, Ok(Some(level))));
+        lower.fill(Some(ChunkFuture::completed(&owner, Ok(Some(imposter)))));
+        *full = Some(ChunkFuture::completed(&owner, Ok(Some(level))));
         state.pending.retain(|task| task.pos != pos);
         state.worker_queue.retain(|task| task.pos != pos);
         state
@@ -267,7 +267,10 @@ impl NativeChunkRequests {
     ) -> Result<ChunkFuture, NativeRequestError> {
         Self::validate_position(pos)?;
         self.check_main_thread()?;
-        let level = ticket_level(status);
+        let version = self.shared.world.version();
+        let level = version
+            .ticket_level(status)
+            .ok_or(GenerationError::UnsupportedStatus { version, status })?;
         let absent = {
             let mut state = lock(&self.shared.state);
             state.check_open()?;
@@ -395,22 +398,23 @@ impl NativeChunkRequests {
     }
 
     fn run_distance_updates(&self) -> Result<bool, NativeRequestError> {
+        let version = self.shared.world.version();
         let (changed, admissions) = {
             let mut state = lock(&self.shared.state);
             state.check_open()?;
-            let changes = state.tickets.settle();
+            let changes = state.tickets.settle(version);
             // Pass one: every changed holder receives its new ceiling before
             // any accessibility transition can request its neighbours.
             for &(pos, level) in &changes {
                 let holder = state
                     .holders
                     .entry((pos.x, pos.z))
-                    .or_insert_with(RequestHolder::new);
+                    .or_insert_with(|| RequestHolder::new(version));
                 holder.level = level;
                 holder.allowed = if holder.saved {
                     Some(ChunkStatus::Full)
                 } else {
-                    generation_status(level)
+                    version.generation_status(level)
                 };
             }
             let mut admissions = Vec::new();
@@ -418,15 +422,15 @@ impl NativeChunkRequests {
             // Pass two: update futures/accessibility, preserving range z/x order.
             for &(pos, _) in &changes {
                 let holder = state.holders.get_mut(&(pos.x, pos.z)).unwrap();
-                let accessible = holder.level <= FULL_CHUNK_LEVEL;
+                let accessible = FullChunkStatus::at_level(holder.level) >= FullChunkStatus::Full;
                 if accessible && !holder.accessible {
                     holder.accessibility = Some(Accessibility::new(&owner));
                     let mut demands = Vec::with_capacity(9);
                     for dz in -1i32..=1 {
                         for dx in -1i32..=1 {
-                            let status =
-                                generation_status(FULL_CHUNK_LEVEL + dx.abs().max(dz.abs()) as u8)
-                                    .expect("accessible range status");
+                            let status = version
+                                .generation_status(FULL_CHUNK_LEVEL + dx.abs().max(dz.abs()) as u8)
+                                .expect("accessible range status");
                             demands.push((ChunkPos::new(pos.x + dx, pos.z + dz), status));
                         }
                     }
@@ -502,12 +506,18 @@ impl NativeChunkRequests {
                     .accessibility
                     .as_ref()
                     .is_some_and(|a| a.callback_executed),
-                ready_statuses: ChunkStatus::ALL
-                    .into_iter()
-                    .filter(|s| {
-                        holder.futures[s.index()]
+                ready_statuses: self
+                    .shared
+                    .world
+                    .version()
+                    .statuses()
+                    .iter()
+                    .zip(holder.futures.iter())
+                    .filter_map(|(&status, future)| {
+                        future
                             .as_ref()
                             .is_some_and(ChunkFuture::is_done)
+                            .then_some(status)
                     })
                     .collect(),
                 saved_data_admitted: holder.saved,
@@ -647,7 +657,7 @@ struct RequestHolder {
     accessible: bool,
     accessibility: Option<Accessibility>,
     full_supplier: Option<ChunkFuture>,
-    futures: [Option<ChunkFuture>; 12],
+    futures: Box<[Option<ChunkFuture>]>,
     target: Option<ChunkStatus>,
     revision: u64,
     main_queued: bool,
@@ -655,15 +665,15 @@ struct RequestHolder {
 }
 
 impl RequestHolder {
-    fn new() -> Self {
+    fn new(version: WorldgenVersion) -> Self {
         Self {
             saved: false,
-            level: maximum_loading_level() + 1,
+            level: version.maximum_loading_level() + 1,
             allowed: None,
             accessible: false,
             accessibility: None,
             full_supplier: None,
-            futures: Default::default(),
+            futures: vec![None; version.statuses().len()].into_boxed_slice(),
             target: None,
             revision: 0,
             main_queued: false,
@@ -770,13 +780,14 @@ impl Shared {
         pos: ChunkPos,
         status: ChunkStatus,
     ) -> Result<ChunkFuture, NativeRequestError> {
+        let index = self.world.generation_step(status)?.index;
         {
             let state = lock(&self.state);
             state.check_open()?;
             if let Some(future) = state
                 .holders
                 .get(&(pos.x, pos.z))
-                .and_then(|holder| holder.futures[status.index()].as_ref())
+                .and_then(|holder| holder.futures[index].as_ref())
                 .filter(|future| future.is_done())
             {
                 return Ok(future.clone());
@@ -798,7 +809,7 @@ impl Shared {
         if !holder.allowed.is_some_and(|ceiling| status <= ceiling) {
             return Err(NativeRequestError::Admission { pos, status });
         }
-        let future = holder.futures[status.index()]
+        let future = holder.futures[index]
             .get_or_insert_with(|| ChunkFuture::pending(&owner))
             .clone();
         if let Some(object) = available {
@@ -831,6 +842,7 @@ impl Shared {
     }
 
     fn publish(&self, pos: ChunkPos, status: ChunkStatus) -> Result<(), NativeRequestError> {
+        let index = self.world.generation_step(status)?.index;
         let object = self
             .world
             .returned_chunk(pos, status)?
@@ -844,7 +856,7 @@ impl Shared {
             .holders
             .get_mut(&(pos.x, pos.z))
             .ok_or(NativeRequestError::Admission { pos, status })?;
-        holder.futures[status.index()]
+        holder.futures[index]
             .get_or_insert_with(|| ChunkFuture::pending(&owner))
             .complete(Ok(Some(object)));
         if status >= ChunkStatus::InitializeLight {
@@ -876,14 +888,12 @@ impl Shared {
         let holder = state.holders.get_mut(&(pos.x, pos.z)).unwrap();
         // Replace the slot references. Never complete old lower-status futures
         // with another object or rewrite entries in the returned-object cache.
-        for slot in &mut holder.futures[..ChunkStatus::Full.index()] {
-            *slot = Some(replacement.clone());
-        }
+        let (full, lower) = holder.futures.split_last_mut().expect("FULL slot");
+        lower.fill(Some(replacement));
         if let Some(supplier) = &holder.full_supplier {
             supplier.complete(Ok(Some(level.clone())));
         }
-        holder.futures[ChunkStatus::Full.index()]
-            .get_or_insert_with(|| ChunkFuture::pending(&owner))
+        full.get_or_insert_with(|| ChunkFuture::pending(&owner))
             .complete(Ok(Some(level)));
         state.refresh_accessibility_near(pos);
         self.wake.notify_all();

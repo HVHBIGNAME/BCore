@@ -86,7 +86,7 @@ impl GenerationState {
                 self.region.owned_chunk_mut(ChunkPos::new(x, z)).light = None;
             }
             for status in [ChunkStatus::InitializeLight, ChunkStatus::Light] {
-                let progress = &mut holder.progress.stages[status.index()];
+                let progress = holder.progress.stage_mut(status);
                 if progress.state.has_data() {
                     progress.state = StageState::Partial;
                     progress.missing.push(reason.clone());

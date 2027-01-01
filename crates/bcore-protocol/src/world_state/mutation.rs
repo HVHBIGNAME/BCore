@@ -573,7 +573,7 @@ mod tests {
             .into_iter()
             .map(|(key, mut col)| {
                 assert!(col.set_light(light.chunk_light(key)));
-                col.into_saved_data(key)
+                col.into_saved_data_with_worldgen(key, true)
             })
             .collect();
         world.inner.generation.admit_saved_chunks(saved).unwrap();

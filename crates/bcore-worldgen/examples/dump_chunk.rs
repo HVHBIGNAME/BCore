@@ -96,10 +96,12 @@ fn dump(
 }
 
 fn coverage_json(coverage: &GenerationCoverage) -> Value {
-    let stages: Vec<_> = ChunkStatus::ALL
-        .into_iter()
-        .map(|status| {
-            let progress = coverage.target.stage(status);
+    let stages: Vec<_> = coverage
+        .target
+        .statuses()
+        .iter()
+        .zip(coverage.target.stages.iter())
+        .map(|(status, progress)| {
             json!({
                 "status": status.name(), "state": format!("{:?}", progress.state),
                 "attempts": progress.attempts, "missing": progress.missing,

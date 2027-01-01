@@ -48,14 +48,18 @@ use bcore_core::ChunkPos;
 
 use crate::region::FeatureRegion;
 use crate::structure::mineshaft::region::StructureData;
-use crate::{GeneratedChunk, WorldGenerator};
-use graph::layer_positions;
+use crate::{GeneratedChunk, WorldGenerator, WorldgenVersion};
+use graph::{layer_positions, ChunkStep};
 
 type Key = (i32, i32);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GenerationError {
     CoordinateOutOfRange(ChunkPos),
+    UnsupportedStatus {
+        version: WorldgenVersion,
+        status: ChunkStatus,
+    },
     NotConverted(ChunkPos),
     InvalidSavedChunk {
         pos: ChunkPos,
@@ -86,6 +90,9 @@ impl std::fmt::Display for GenerationError {
                 f,
                 "generation dependencies exceed block coordinate bounds for {pos:?}"
             ),
+            Self::UnsupportedStatus { version, status } => {
+                write!(f, "chunk status {status} is unavailable in {version:?}")
+            }
             Self::NotConverted(pos) => write!(f, "no retained level chunk at {pos:?}"),
             Self::InvalidSavedChunk { pos, detail } => {
                 write!(f, "invalid saved chunk at {pos:?}: {detail}")
@@ -185,6 +192,21 @@ impl GenerationWorld {
         self.generator.seed()
     }
 
+    pub fn version(&self) -> WorldgenVersion {
+        self.generator.version()
+    }
+
+    /// Check the target before taking a claim, admitting saved data or binding a worker.
+    pub fn generation_step(
+        &self,
+        status: ChunkStatus,
+    ) -> Result<&'static ChunkStep, GenerationError> {
+        let version = self.version();
+        ChunkPyramid::Generation
+            .step_for(version, status)
+            .ok_or(GenerationError::UnsupportedStatus { version, status })
+    }
+
     /// Run the supported work in a fresh FULL target's native dependency envelope.
     /// Unsupported work is reported, never promoted to completed FEATURES/FULL.
     /// Repeated and concurrent calls reuse the same claims and source effects.
@@ -198,6 +220,7 @@ impl GenerationWorld {
         target: ChunkStatus,
     ) -> Result<GenerationResult, GenerationError> {
         validate_generation_pos(pos)?;
+        let step = self.generation_step(target)?;
         let _order = self
             .generation_order
             .lock()
@@ -212,11 +235,7 @@ impl GenerationWorld {
                 return Ok(state.result(pos, target));
             }
         }
-        let step = ChunkPyramid::Generation.step(target);
-        for status in ChunkStatus::ALL {
-            let Some(radius) = step.layer_radius(status) else {
-                continue;
-            };
+        for (status, radius) in step.layers() {
             for source in layer_positions(pos, radius) {
                 {
                     let mut state = self.state.lock().map_err(|_| GenerationError::Poisoned)?;
@@ -275,12 +294,14 @@ struct ChunkHolder {
 }
 
 impl ChunkHolder {
+    #[cfg(test)]
     fn new(pos: ChunkPos) -> Self {
+        Self::for_version(pos, WorldgenVersion::V26_2)
+    }
+
+    fn for_version(pos: ChunkPos, version: WorldgenVersion) -> Self {
         Self {
-            progress: ChunkProgress {
-                pos,
-                stages: std::array::from_fn(|_| StageProgress::default()),
-            },
+            progress: ChunkProgress::new(pos, version),
             lifecycle: full::ChunkLifecycle::Proto,
             objects: objects::ChunkObjects::default(),
             saved: false,
@@ -343,12 +364,16 @@ impl GenerationState {
         pos: ChunkPos,
         status: ChunkStatus,
     ) -> Result<(), GenerationError> {
+        let version = self.region.version();
+        let step = ChunkPyramid::Generation
+            .step_for(version, status)
+            .ok_or(GenerationError::UnsupportedStatus { version, status })?;
         let key = (pos.x, pos.z);
         let holder = self
             .holders
             .entry(key)
-            .or_insert_with(|| ChunkHolder::new(pos));
-        let progress = &mut holder.progress.stages[status.index()];
+            .or_insert_with(|| ChunkHolder::for_version(pos, version));
+        let progress = holder.progress.stage_mut(status);
         if progress.state.has_data() {
             return Ok(());
         }
@@ -364,7 +389,7 @@ impl GenerationState {
         progress.attempts += 1;
 
         let result = catch_unwind(AssertUnwindSafe(|| {
-            self.validate_dependencies(pos, status)?;
+            self.validate_dependencies(pos, step)?;
             if matches!(status, ChunkStatus::Features | ChunkStatus::Spawn) {
                 let available = self
                     .holders
@@ -384,16 +409,15 @@ impl GenerationState {
                     .begin_source_with_levels(pos, status, available, converted);
             }
             let missing = crate::block_predicate::with_feature_version_26_3(
-                generator.version() == crate::WorldgenVersion::V26_3,
+                version == WorldgenVersion::V26_3,
                 || self.execute_stage(generator, pos, status),
             )?;
-            if matches!(
-                status,
-                ChunkStatus::Noise | ChunkStatus::Surface | ChunkStatus::Carvers
-            ) {
+            if matches!(status, ChunkStatus::Noise | ChunkStatus::Surface)
+                || status == version.terrain_status()
+            {
                 self.region
                     .owned_chunk_mut(pos)
-                    .capture_worldgen_heightmaps(status == ChunkStatus::Carvers);
+                    .capture_worldgen_heightmaps(status == version.terrain_status());
             }
             Ok(missing)
         }));
@@ -431,7 +455,7 @@ impl GenerationState {
             self.region.end_source();
         }
         let holder = self.holders.get_mut(&key).unwrap();
-        let progress = &mut holder.progress.stages[status.index()];
+        let progress = holder.progress.stage_mut(status);
         match result {
             Ok(missing) => {
                 progress.state = if missing.is_empty() {
@@ -456,8 +480,8 @@ impl GenerationState {
         }
     }
 
-    fn validate_dependencies(&self, source: ChunkPos, status: ChunkStatus) -> Result<(), String> {
-        let deps = &ChunkPyramid::Generation.step(status).direct;
+    fn validate_dependencies(&self, source: ChunkPos, step: &ChunkStep) -> Result<(), String> {
+        let deps = &step.direct;
         if deps.by_radius.is_empty() {
             return Ok(());
         }
@@ -495,7 +519,7 @@ impl GenerationState {
         let key = (pos.x, pos.z);
         let graph = if matches!(
             status,
-            StructureStarts | Biomes | Noise | Surface | Carvers | Spawn
+            StructureStarts | Biomes | Noise | Surface | Carvers | Terrain | Spawn
         ) {
             Some(
                 self.graph
@@ -543,52 +567,18 @@ impl GenerationState {
                 generator.generate_biomes(chunk, graph.as_ref().unwrap());
                 Ok(Vec::new())
             }
-            Noise => {
-                let beardifier = if self.generate_structures {
-                    let starts = self.retained_jigsaw_starts(pos);
-                    crate::beardifier::Beardifier::for_chunk(pos, starts)
-                        .map_err(|error| error.to_string())?
-                } else {
-                    crate::beardifier::Beardifier::default()
-                };
-                generator.generate_noise_with_structures(
-                    self.region.owned_chunk_mut(pos),
-                    graph.as_ref().unwrap(),
-                    &beardifier,
-                );
-                Ok(Vec::new())
-            }
-            Surface => {
-                // BIOMES is immutable once filled. Copy only the nine palettes,
-                // retaining all live block/effect storage in the world region.
-                let palettes: BTreeMap<_, _> = layer_positions(pos, 1)
-                    .map(|p| {
-                        let chunk = self
-                            .region
-                            .owned_chunk(p)
-                            .expect("surface biome dependency");
-                        (
-                            (p.x, p.z),
-                            chunk
-                                .noise_biomes
-                                .clone()
-                                .expect("filled surface biome palette"),
-                        )
-                    })
-                    .collect();
-                generator.generate_surface_with_biomes(
-                    self.region.owned_chunk_mut(pos),
-                    graph.as_ref().unwrap(),
-                    |_, qx, qy, qz| {
-                        palettes[&(qx >> 2, qz >> 2)]
-                            [((qy - (crate::MIN_Y >> 2)) * 16 + (qz & 3) * 4 + (qx & 3)) as usize]
-                    },
-                );
-                Ok(Vec::new())
-            }
-            Carvers => {
-                generator
-                    .generate_carvers(self.region.owned_chunk_mut(pos), graph.as_ref().unwrap());
+            Noise | Surface | Carvers | Terrain => {
+                let graph = graph.as_ref().unwrap();
+                // A 26.3 TERRAIN claim publishes only after all three passes succeed.
+                if matches!(status, Noise | Terrain) {
+                    self.fill_noise(generator, graph, pos)?;
+                }
+                if matches!(status, Surface | Terrain) {
+                    self.build_surface(generator, graph, pos);
+                }
+                if matches!(status, Carvers | Terrain) {
+                    generator.generate_carvers(self.region.owned_chunk_mut(pos), graph);
+                }
                 Ok(Vec::new())
             }
             Features => {
@@ -616,13 +606,19 @@ impl GenerationState {
     }
 
     fn coverage(&self, pos: ChunkPos, target: ChunkStatus) -> GenerationCoverage {
+        let holder = &self.holders[&(pos.x, pos.z)];
+        let pyramid = if holder.saved {
+            ChunkPyramid::Loading
+        } else {
+            ChunkPyramid::Generation
+        };
+        let step = pyramid
+            .step_for(self.region.version(), target)
+            .expect("admitted chunk status");
         let mut layers = Vec::new();
         let mut missing_stages = BTreeSet::new();
         let mut feature_sources = Vec::new();
-        for status in ChunkStatus::ALL {
-            let Some(radius) = ChunkPyramid::Generation.step(target).layer_radius(status) else {
-                continue;
-            };
+        for (status, radius) in step.layers() {
             let mut layer = LayerCoverage {
                 status,
                 radius,
@@ -666,7 +662,8 @@ impl GenerationState {
         });
         GenerationCoverage {
             requested_status: target,
-            target: self.holders[&(pos.x, pos.z)].progress.clone(),
+            pyramid,
+            target: holder.progress.clone(),
             layers,
             feature_sources,
             missing_stages: missing_stages.into_iter().collect(),

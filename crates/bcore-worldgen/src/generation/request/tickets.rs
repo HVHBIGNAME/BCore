@@ -4,35 +4,85 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use bcore_core::ChunkPos;
 
 use super::super::{ChunkPyramid, ChunkStatus, Key};
+use crate::WorldgenVersion;
 
 pub const FULL_CHUNK_LEVEL: u8 = 33;
+const BLOCK_TICKING_LEVEL: u8 = 32;
+const ENTITY_TICKING_LEVEL: u8 = 31;
 
-/// ChunkLevel.byStatus uses the FULL step's accumulated radius, not ordinals.
+/// Eligibility from a ticket. Live ticking also requires registration and ready neighbours.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum FullChunkStatus {
+    Inaccessible,
+    Full,
+    BlockTicking,
+    EntityTicking,
+}
+
+impl FullChunkStatus {
+    pub const fn at_level(level: u8) -> Self {
+        if level <= ENTITY_TICKING_LEVEL {
+            Self::EntityTicking
+        } else if level <= BLOCK_TICKING_LEVEL {
+            Self::BlockTicking
+        } else if level <= FULL_CHUNK_LEVEL {
+            Self::Full
+        } else {
+            Self::Inaccessible
+        }
+    }
+
+    pub fn ticket_level(self, version: WorldgenVersion) -> u8 {
+        match self {
+            Self::Inaccessible => version.maximum_loading_level(),
+            Self::Full => FULL_CHUNK_LEVEL,
+            Self::BlockTicking => BLOCK_TICKING_LEVEL,
+            Self::EntityTicking => ENTITY_TICKING_LEVEL,
+        }
+    }
+}
+
+impl WorldgenVersion {
+    fn full_step(self) -> &'static super::super::graph::ChunkStep {
+        ChunkPyramid::Generation
+            .step_for(self, ChunkStatus::Full)
+            .expect("FULL step")
+    }
+
+    /// ChunkLevel.byStatus uses the FULL step's accumulated radius, not ordinals.
+    pub fn ticket_level(self, status: ChunkStatus) -> Option<u8> {
+        Some(FULL_CHUNK_LEVEL + self.full_step().layer_radius(status)? as u8)
+    }
+
+    pub fn maximum_loading_level(self) -> u8 {
+        FULL_CHUNK_LEVEL + self.full_step().accumulated.radius() as u8
+    }
+
+    pub fn generation_status(self, level: u8) -> Option<ChunkStatus> {
+        if level <= FULL_CHUNK_LEVEL {
+            Some(ChunkStatus::Full)
+        } else {
+            self.full_step()
+                .accumulated
+                .at_radius(usize::from(level - FULL_CHUNK_LEVEL))
+        }
+    }
+}
+
+/// Compatibility helpers for unversioned 26.2 callers and historical replay.
 pub fn ticket_level(status: ChunkStatus) -> u8 {
-    FULL_CHUNK_LEVEL
-        + ChunkPyramid::Generation
-            .step(ChunkStatus::Full)
-            .layer_radius(status)
-            .expect("FULL pyramid includes every status") as u8
+    status
+        .default_version()
+        .ticket_level(status)
+        .expect("known chunk status")
 }
 
 pub fn maximum_loading_level() -> u8 {
-    FULL_CHUNK_LEVEL
-        + ChunkPyramid::Generation
-            .step(ChunkStatus::Full)
-            .accumulated
-            .radius() as u8
+    WorldgenVersion::V26_2.maximum_loading_level()
 }
 
 pub fn generation_status(level: u8) -> Option<ChunkStatus> {
-    if level <= FULL_CHUNK_LEVEL {
-        Some(ChunkStatus::Full)
-    } else {
-        ChunkPyramid::Generation
-            .step(ChunkStatus::Full)
-            .accumulated
-            .at_radius(usize::from(level - FULL_CHUNK_LEVEL))
-    }
+    WorldgenVersion::V26_2.generation_status(level)
 }
 
 #[derive(Default)]
@@ -58,9 +108,9 @@ impl LoadingTickets {
 
     /// Relax all eight adjacent chunks at cost one, stopping at the unloaded
     /// boundary. Returns changed positions only, for the holder's two passes.
-    pub fn settle(&mut self) -> Vec<(ChunkPos, u8)> {
+    pub fn settle(&mut self, version: WorldgenVersion) -> Vec<(ChunkPos, u8)> {
         let mut changed = BTreeSet::new();
-        let maximum = maximum_loading_level();
+        let maximum = version.maximum_loading_level();
         while let Some(((x, z), level)) = self.pending.pop_front() {
             if level > maximum || self.levels.get(&(x, z)).is_some_and(|&old| old <= level) {
                 continue;

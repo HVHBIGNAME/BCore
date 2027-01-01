@@ -132,7 +132,7 @@ use bcore_core::ChunkPos;
 use bcore_worldgen::generation::{
     graph::layer_positions,
     request::{NativeChunkRequests, NativeRequestError},
-    ChunkPyramid, ChunkStatus, ReturnedChunk, StageState,
+    ChunkStatus, ReturnedChunk, StageState,
 };
 use bcore_worldgen::{
     block, generation::ChunkProgress, GenerationCoverage, GenerationError, GenerationResult,
@@ -385,6 +385,7 @@ impl World {
     ) -> Result<Option<ReturnedChunk>, WorldError> {
         let pos = ChunkPos::new(x, z);
         NativeChunkRequests::validate_position(pos)?;
+        self.inner.generation.generation_step(status)?;
         if let Some(requests) = self.inner.native_requests.get() {
             requests.as_ref().map_err(Clone::clone)?.check_admission()?;
         }
@@ -466,8 +467,10 @@ impl World {
         let Some(store) = &self.inner.store else {
             return Ok(());
         };
-        let radius = ChunkPyramid::Generation
-            .step(ChunkStatus::Full)
+        let radius = self
+            .inner
+            .generation
+            .generation_step(ChunkStatus::Full)?
             .accumulated
             .radius();
         let mut saved = Vec::new();

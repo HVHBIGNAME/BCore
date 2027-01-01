@@ -41,11 +41,7 @@ fn chest_world(
 ) -> Arc<GenerationWorld> {
     let world = Arc::new(generator);
     let mut state = world.state.lock().unwrap();
-    let mut holder = ChunkHolder::new(POS);
-    for status in ChunkStatus::ALL.into_iter().take(ChunkStatus::Full.index()) {
-        holder.progress.stages[status.index()].state = StageState::Complete;
-        holder.progress.stages[status.index()].attempts = 1;
-    }
+    let holder = ready_for_conversion(&world, POS);
     state.holders.insert((POS.x, POS.z), holder);
     let chunk = state.region.owned_chunk_mut(POS);
     let blocks = &StructureAssets::bundled().blocks;
@@ -67,6 +63,18 @@ fn chest_world(
     }
     drop(state);
     world
+}
+
+fn ready_for_conversion(world: &GenerationWorld, pos: ChunkPos) -> ChunkHolder {
+    let mut holder = ChunkHolder::for_version(pos, world.version());
+    for &status in world.version().statuses() {
+        if status != ChunkStatus::Full {
+            let stage = holder.progress.stage_mut(status);
+            stage.state = StageState::Complete;
+            stage.attempts = 1;
+        }
+    }
+    holder
 }
 
 fn convert(world: &GenerationWorld) {

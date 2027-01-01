@@ -2,13 +2,56 @@ use super::*;
 use crate::generation::graph::layer_positions;
 
 fn shared(source: ChunkPos, status: ChunkStatus) -> FeatureRegion {
-    let mut region = FeatureRegion::shared(WorldGenerator::new(1234));
-    let step = ChunkPyramid::Generation.step(status);
+    shared_for(WorldGenerator::new(1234), source, status)
+}
+
+fn shared_for(generator: WorldGenerator, source: ChunkPos, status: ChunkStatus) -> FeatureRegion {
+    let mut region = FeatureRegion::shared(generator);
+    let step = ChunkPyramid::Generation
+        .step_for(generator.version(), status)
+        .unwrap();
     let available = layer_positions(source, step.direct.radius())
         .map(|pos| ((pos.x, pos.z), step.direct.at(source, pos).unwrap()))
         .collect();
     region.begin_source(source, status, available);
     region
+}
+
+#[test]
+fn terrain_and_feature_windows_check_version_and_direct_radius() {
+    use ChunkStatus::*;
+    let source = ChunkPos::new(-2, 3);
+    let near = ChunkPos::new(-1, 2);
+    let outer = ChunkPos::new(-10, 11);
+    let beyond = ChunkPos::new(-11, 12);
+    let current = WorldGenerator::new_26_3(1234);
+    let terrain = shared_for(current, source, Terrain);
+    assert!(terrain.check_access(near, Biomes).is_ok());
+    assert!(terrain.check_access(source, Terrain).is_err());
+    assert!(terrain.check_access(outer, StructureStarts).is_ok());
+    assert!(terrain.check_access(outer, Biomes).is_err());
+    assert!(terrain.check_access(beyond, Empty).is_err());
+    assert!(terrain.can_write_feature((-32, 80, 48)));
+    assert!(!terrain.can_write_feature((-16, 80, 32)));
+    let mut features = shared_for(current, source, Features);
+    assert!(features.set_feature_block((-16, 80, 32), block::STONE, 18));
+    assert_eq!(
+        features
+            .chunk_at_status(near, Terrain)
+            .unwrap()
+            .get(0, 80, 0),
+        Some(block::STONE)
+    );
+    for absent in [Noise, Surface, Carvers] {
+        assert_eq!(
+            features.check_access(near, absent).unwrap_err().allowed,
+            Some(Terrain)
+        );
+    }
+    assert!(features.check_access(outer, StructureStarts).is_ok());
+    assert!(features.check_access(beyond, Empty).is_err());
+    assert!(features.check_access(near, Features).is_err());
+    assert_eq!(features.chunks.borrow().len(), 1);
 }
 
 #[test]

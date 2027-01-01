@@ -1,5 +1,61 @@
 //! Real pre-feature stage boundaries. Metadata and feature effects survive each pass.
-use crate::{density, GeneratedChunk, VanillaGraph, WorldGenerator, MAX_Y, MIN_Y};
+use std::collections::BTreeMap;
+
+use super::{graph::layer_positions, GenerationState};
+use crate::{density, ChunkPos, GeneratedChunk, VanillaGraph, WorldGenerator, MAX_Y, MIN_Y};
+
+impl GenerationState {
+    pub(super) fn fill_noise(
+        &mut self,
+        generator: WorldGenerator,
+        graph: &VanillaGraph,
+        pos: ChunkPos,
+    ) -> Result<(), String> {
+        let beardifier = if self.generate_structures {
+            let starts = self.retained_jigsaw_starts(pos);
+            crate::beardifier::Beardifier::for_chunk(pos, starts)
+                .map_err(|error| error.to_string())?
+        } else {
+            crate::beardifier::Beardifier::default()
+        };
+        generator.generate_noise_with_structures(
+            self.region.owned_chunk_mut(pos),
+            graph,
+            &beardifier,
+        );
+        Ok(())
+    }
+
+    pub(super) fn build_surface(
+        &mut self,
+        generator: WorldGenerator,
+        graph: &VanillaGraph,
+        pos: ChunkPos,
+    ) {
+        // Copy the nine immutable BIOMES palettes. Blocks and effects remain in the region.
+        let palettes: BTreeMap<_, _> = layer_positions(pos, 1)
+            .map(|p| {
+                let chunk = self
+                    .region
+                    .owned_chunk(p)
+                    .expect("surface biome dependency");
+                let palette = chunk
+                    .noise_biomes
+                    .clone()
+                    .expect("filled surface biome palette");
+                ((p.x, p.z), palette)
+            })
+            .collect();
+        generator.generate_surface_with_biomes(
+            self.region.owned_chunk_mut(pos),
+            graph,
+            |_, qx, qy, qz| {
+                palettes[&(qx >> 2, qz >> 2)]
+                    [((qy - (MIN_Y >> 2)) * 16 + (qz & 3) * 4 + (qx & 3)) as usize]
+            },
+        );
+    }
+}
 
 struct DensityScope;
 impl DensityScope {

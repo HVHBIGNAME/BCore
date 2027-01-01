@@ -23,11 +23,10 @@ fn probe_26_3_chunk_density_low_y_matches_direct() {
             ..Default::default()
         },
     );
-    let worldgen = crate::GenerationWorld::new_26_3_without_structures(seed);
-    let noise = worldgen
-        .generate_to_status(pos, crate::generation::ChunkStatus::Noise)
-        .unwrap();
-    let state = noise.chunk.get(8, -51, 0).unwrap();
+    // Inspect the density fill before the remaining work of the 26.3 TERRAIN task.
+    let mut noise = crate::GeneratedChunk::new(pos);
+    crate::WorldGenerator::new_26_3(seed).generate_noise(&mut noise, &graph.fork());
+    let state = noise.get(8, -51, 0).unwrap();
     println!(
         "probe root={actual} direct={direct} noise={:?}",
         crate::block_predicate::catalog()

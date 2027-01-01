@@ -168,11 +168,7 @@ pub(super) fn pair(
     let mut s = world.state.lock().unwrap();
     for (i, pos) in positions.into_iter().enumerate() {
         let key = pos.chunk();
-        let mut holder = ChunkHolder::new(key);
-        for status in ChunkStatus::ALL.into_iter().take(ChunkStatus::Full.index()) {
-            holder.progress.stages[status.index()].state = StageState::Complete;
-            holder.progress.stages[status.index()].attempts = 1;
-        }
+        let holder = ready_for_conversion(&world, key);
         s.holders.insert((key.x, key.z), holder);
         let chunk = s.region.owned_chunk_mut(key);
         let (x, y, z) = local(pos);
