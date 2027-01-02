@@ -1,5 +1,6 @@
 import { initLanguage } from './language.js';
 import { island } from './island.js';
+import { renderBranches } from './branches.js';
 
 const byId = id => document.getElementById(id);
 const command = byId('command');
@@ -37,22 +38,12 @@ function renderProgress() {
   }
   byId('version').textContent = data.minecraft;
   const counts = {done: 0, partial: 0, planned: 0};
-  const rows = data.categories.map(({name, items}) => {
-    const row = document.createElement('div');
-    const title = document.createElement('span');
-    title.textContent = strings.categories[name] ?? name;
-    const bar = document.createElement('progress');
-    bar.setAttribute('aria-label', `${title.textContent}: ${strings.done}`);
-    bar.max = items.length;
-    bar.value = items.filter(item => item.status === 'done').length;
-    const count = document.createElement('span');
-    count.textContent = `${bar.value} / ${bar.max}`;
-    row.append(title, bar, count);
+  for (const {items} of data.categories) {
     for (const {status} of items) counts[status]++;
-    return row;
-  });
-  byId('categories').replaceChildren(...rows);
+  }
+  renderBranches(data.categories, strings);
   const total = counts.done + counts.partial + counts.planned;
+  byId('total').textContent = `${counts.done} / ${total}`;
   byId('percent').textContent = new Intl.NumberFormat(document.documentElement.lang, {
     style: 'percent', maximumFractionDigits: 0
   }).format(counts.done / total);

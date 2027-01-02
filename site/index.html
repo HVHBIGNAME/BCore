@@ -67,10 +67,10 @@
       </div>
     </section>
 
-    <section class="tracker">
+    <section class="tracker" id="progress">
       <div class="heading">
         <h2 data-i18n="progress">Development progress</h2>
-        <strong id="percent">—</strong>
+        <div class="completion"><span id="total"></span> <strong id="percent">—</strong></div>
       </div>
       <div id="bar" aria-hidden="true"><span></span><span></span><span></span></div>
       <p id="unavailable" role="status" hidden data-i18n="error"></p>
@@ -79,13 +79,52 @@
         <li><span data-i18n="partial">Partial</span> <b id="partial">—</b></li>
         <li><span data-i18n="planned">Planned</span> <b id="planned">—</b></li>
       </ul>
-      <details>
+      <details id="branches">
         <summary>
           <span data-i18n="details">Details</span>
+          <span id="branch-count"></span>
           <svg width="16" height="16" aria-hidden="true"><use href="#down"/></svg>
         </summary>
+        <div class="search-row">
+          <label for="search">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+              <circle cx="7.5" cy="7.5" r="5.5"/><path d="m12 12 4.5 4.5"/>
+            </svg>
+            <input id="search" type="search" autocomplete="off" maxlength="100" disabled>
+          </label>
+          <output id="matches" for="search"></output>
+        </div>
+        <div id="task-error" role="status" hidden>
+          <span data-i18n="error"></span> <button type="button" data-i18n="retry"></button>
+        </div>
         <div id="categories"></div>
+        <p id="empty" hidden data-i18n="empty"></p>
       </details>
+      <template id="branch-template">
+        <details class="branch">
+          <summary>
+            <span class="branch-title"></span>
+            <span class="meter" aria-hidden="true"><span></span><span></span><span></span></span>
+            <span class="fraction"></span>
+            <svg width="16" height="16" aria-hidden="true"><use href="#down"/></svg>
+          </summary>
+          <div class="branch-body">
+            <p class="note"></p>
+            <div class="tools">
+              <div class="filters" role="group"></div>
+              <div class="sources">
+                <a class="source">GitHub ↗</a>
+                <a class="permalink">
+                  <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                    <path d="M12 5.5 14 3.5a3 3 0 0 1 4 4l-4.5 4.6a3.5 3.5 0 0 1-5 0M8 14.5l-2 2a3 3 0 0 1-4-4l4.5-4.6a3.5 3.5 0 0 1 5 0"/>
+                  </svg>
+                </a>
+              </div>
+            </div>
+            <ul class="tasks"></ul>
+          </div>
+        </details>
+      </template>
     </section>
 
     <section id="start">

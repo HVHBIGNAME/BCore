@@ -67,7 +67,7 @@
   "current_status": {
     "label": "26.3 uses 10 generation stages, including TERRAIN for noise, surface and carving. The optional 26.2 path keeps 12 stages.",
     "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, 26.3 BCC admission, 26.3 worldgen noise/density/material-rule/biome path and item/entity/biome remaps; legacy --protocol 26.2 opt-in",
-    "latest_code_slice": "Operators can query and save 58 game rules. Twelve affect clocks, client flags, survival or block drops. The other 46 are stored for future mechanics.",
+    "latest_code_slice": "Operators can query and save 58 game rules. Thirteen affect clocks, client flags, command feedback, survival or block drops. The other 45 are stored for future mechanics.",
     "latest_tests": "Release workspace: 1,263 passed, 0 failed, 4 ignored in 80 suites. Both protocols passed TCP checks for command permissions, login flags, rule updates and changing keep_inventory between restart and respawn. Chromium dashboard checks passed on both versions.",
     "java_client": "The Java 26.3 player kept 13 bread and 8 levels through death, restart, manual respawn and a second death with immediate respawn. The Overworld clock stayed at midnight.",
     "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/game-rules-26_3.json",
@@ -247,571 +247,722 @@
       "items": [
         {
           "name": "26.3 default runtime: real Java client joined; extended codecs in progress",
-          "status": "partial"
+          "status": "partial",
+          "id": "java-client"
         },
         {
           "name": "Handshake",
-          "status": "done"
+          "status": "done",
+          "id": "handshake"
         },
         {
           "name": "Server list ping (status)",
-          "status": "done"
+          "status": "done",
+          "id": "status"
         },
         {
           "name": "Login (offline mode)",
-          "status": "done"
+          "status": "done",
+          "id": "offline-login"
         },
         {
           "name": "Login (online auth + encryption)",
-          "status": "planned"
+          "status": "planned",
+          "id": "online-login"
         },
         {
           "name": "Configuration state (registry sync)",
-          "status": "done"
+          "status": "done",
+          "id": "configuration"
         },
         {
           "name": "Play state (join + spawn)",
-          "status": "done"
+          "status": "done",
+          "id": "play"
         },
         {
           "name": "Incremental play framing across socket timeout boundaries",
-          "status": "done"
+          "status": "done",
+          "id": "framing"
         },
         {
           "name": "Compression",
-          "status": "planned"
+          "status": "planned",
+          "id": "compression"
         },
         {
           "name": "Gameplay packets",
-          "status": "partial"
+          "status": "partial",
+          "id": "game-packets"
         }
-      ]
+      ],
+      "id": "network",
+      "source": "crates/bcore-protocol/src/protocol.rs"
     },
     {
       "name": "World Generation",
       "items": [
         {
           "name": "Chunk data structure (776; native-decoded terrain)",
-          "status": "done"
+          "status": "done",
+          "id": "chunk-data"
         },
         {
           "name": "Native chunk encoding with 26.2 registry-aware schema checks",
-          "status": "done"
+          "status": "done",
+          "id": "chunk-codec"
         },
         {
           "name": "Flat (superflat) world",
-          "status": "done"
+          "status": "done",
+          "id": "flat"
         },
         {
           "name": "Terrain parity across seeds and biomes",
-          "status": "partial"
+          "status": "partial",
+          "id": "terrain"
         },
         {
           "name": "3D biome sampling and network palettes",
-          "status": "partial"
+          "status": "partial",
+          "id": "biomes"
         },
         {
           "name": "Bundled worldgen assets / offline reference tests",
-          "status": "done"
+          "status": "done",
+          "id": "assets"
         },
         {
           "name": "Region-aware standing trees (13 configs; component fixtures)",
-          "status": "partial"
+          "status": "partial",
+          "id": "trees"
         },
         {
           "name": "Additional tree variants (24 configs; 688 historical 26.1 cases)",
-          "status": "partial"
+          "status": "partial",
+          "id": "tree-variants"
         },
         {
           "name": "Fallen trees and cross-chunk writes (5 presets; component fixtures)",
-          "status": "partial"
+          "status": "partial",
+          "id": "fallen-trees"
         },
         {
           "name": "Leaf litter placement and state properties",
-          "status": "partial"
+          "status": "partial",
+          "id": "leaf-litter"
         },
         {
           "name": "Ore features and placement streams (392 + 360 historical 26.1 cases)",
-          "status": "partial"
+          "status": "partial",
+          "id": "ore"
         },
         {
           "name": "Cave/canyon carvers and surface rules (1431 historical 26.1 cases)",
-          "status": "partial"
+          "status": "partial",
+          "id": "carving"
         },
         {
           "name": "Cave/sculk features and proven glow-lichen attachment shapes",
-          "status": "partial"
+          "status": "partial",
+          "id": "sculk"
         },
         {
           "name": "Noise aquifers and fluid decisions (32256 historical 26.1 checks)",
-          "status": "partial"
+          "status": "partial",
+          "id": "aquifers"
         },
         {
           "name": "Dungeons: blocks, loot and spawner data",
-          "status": "partial"
+          "status": "partial",
+          "id": "dungeons"
         },
         {
           "name": "Mineshafts: admission, pieces, carts and persistence",
-          "status": "partial"
+          "status": "partial",
+          "id": "mineshafts"
         },
         {
           "name": "Villages, ancient cities, trail ruins and trial chambers: integrated native jigsaws",
-          "status": "partial"
+          "status": "partial",
+          "id": "jigsaw"
         },
         {
           "name": "Treasure, swamp huts, jungle and desert pyramids: starts, references and placement",
-          "status": "partial"
+          "status": "partial",
+          "id": "temples"
         },
         {
           "name": "Fossils: 16 templates, native RNG, clipping and shape callbacks",
-          "status": "partial"
+          "status": "partial",
+          "id": "fossils"
         },
         {
           "name": "Desert wells: descent, supports, cellar, archaeology loot",
-          "status": "partial"
+          "status": "partial",
+          "id": "wells"
         },
         {
           "name": "Historical 26.1 NOISE improvements; new 26.2 baseline uses the same measured contract",
-          "status": "done"
+          "status": "done",
+          "id": "noise"
         },
         {
           "name": "26.2 sulfur templates and speleothems: repeat-verified native runtime/codec fixtures",
-          "status": "partial"
+          "status": "partial",
+          "id": "sulfur"
         },
         {
           "name": "Generation and loading graphs, stage requests and ticket levels (26.3: 10 stages, 26.2: 12)",
-          "status": "done"
+          "status": "done",
+          "id": "stages"
         },
         {
           "name": "Shared status-aware generation and source coverage",
-          "status": "partial"
+          "status": "partial",
+          "id": "coverage"
         },
         {
           "name": "Historical 26.1 matched-history checks: 91 requests / 15 histories",
-          "status": "done"
+          "status": "done",
+          "id": "history-tests"
         },
         {
           "name": "Native stair and bamboo updateShape callbacks",
-          "status": "done"
+          "status": "done",
+          "id": "shapes"
         },
         {
           "name": "Biome identity bridge (13932 historical 26.1 feature-membership checks)",
-          "status": "done"
+          "status": "done",
+          "id": "biome-features"
         },
         {
           "name": "Job-local density-cache reuse and context/unwind isolation",
-          "status": "done"
+          "status": "done",
+          "id": "density-cache"
         },
         {
           "name": "Persisted generation history/holder graph and bounded eviction",
-          "status": "planned"
+          "status": "planned",
+          "id": "holders"
         },
         {
           "name": "Tick preparation and runtime integration (native container fixtures)",
-          "status": "partial"
+          "status": "partial",
+          "id": "ticks"
         },
         {
           "name": "Nether and End parity",
-          "status": "planned"
+          "status": "planned",
+          "id": "dimensions"
         },
         {
           "name": "Skylight/blocklight: native initialization, propagation and ordered updates",
-          "status": "partial"
+          "status": "partial",
+          "id": "light"
         }
-      ]
+      ],
+      "id": "worldgen",
+      "source": "crates/bcore-worldgen/src/generation.rs"
     },
     {
       "name": "Chunk Streaming & Persistence",
       "items": [
         {
           "name": "Chunk sending",
-          "status": "done"
+          "status": "done",
+          "id": "send"
         },
         {
           "name": "View distance (configurable)",
-          "status": "done"
+          "status": "done",
+          "id": "distance"
         },
         {
           "name": "Per-world asynchronous generation queue and bounded lookahead",
-          "status": "done"
+          "status": "done",
+          "id": "generation-queue"
         },
         {
           "name": "Refreshable per-view demand, disconnect cancellation and ready-chunk selection",
-          "status": "done"
+          "status": "done",
+          "id": "demand"
         },
         {
           "name": "Motion-directed prefetch within view; fresh/saved/turn/60-second TCP probes",
-          "status": "done"
+          "status": "done",
+          "id": "prefetch"
         },
         {
           "name": "Client-acknowledged, clock-paced chunk delivery",
-          "status": "done"
+          "status": "done",
+          "id": "pacing"
         },
         {
           "name": "Revisioned asynchronous dirty saves and durability acknowledgements",
-          "status": "done"
+          "status": "done",
+          "id": "dirty-saves"
         },
         {
           "name": "Chunk unloading",
-          "status": "done"
+          "status": "done",
+          "id": "unload"
         },
         {
           "name": "World save/load (persistence)",
-          "status": "done"
+          "status": "done",
+          "id": "world-saves"
         },
         {
           "name": "Generated NBT, raw ticks, deferred marks and native light (.bcc v6)",
-          "status": "done"
+          "status": "done",
+          "id": "bcc"
         },
         {
           "name": "Registry-bound BCC v6 admission; incompatible/unidentified saves rejected",
-          "status": "done"
+          "status": "done",
+          "id": "registry"
         },
         {
           "name": "Canonical Level/Imposter data admission, saved neighbours and stored light",
-          "status": "done"
+          "status": "done",
+          "id": "admission"
         },
         {
           "name": "Fresh-world native-decoded reconnect, clean shutdown and persisted edit after restart",
-          "status": "done"
+          "status": "done",
+          "id": "reconnect"
         },
         {
           "name": "Offline player profiles: gzip NBT, inventory, position and survival state across reconnect and restart",
-          "status": "done"
+          "status": "done",
+          "id": "profiles"
         },
         {
           "name": "Recovery of related BCC and offline player saves after a process exits (776 and 777)",
-          "status": "done"
+          "status": "done",
+          "id": "recovery"
         },
         {
           "name": "Decorated-pot full/update NBT and scattered piece-state persistence",
-          "status": "done"
+          "status": "done",
+          "id": "block-entities"
         },
         {
           "name": "Region format (.mca) compat",
-          "status": "planned"
+          "status": "planned",
+          "id": "region"
         }
-      ]
+      ],
+      "id": "chunks",
+      "source": "crates/bcore-protocol/src/world_state.rs"
     },
     {
       "name": "Blocks",
       "items": [
         {
           "name": "Basic blocks (bedrock/dirt/grass/air)",
-          "status": "done"
+          "status": "done",
+          "id": "basic"
         },
         {
           "name": "Stone/sand/gravel/water/ores",
-          "status": "done"
+          "status": "done",
+          "id": "minerals"
         },
         {
           "name": "Block breaking & placing",
-          "status": "partial"
+          "status": "partial",
+          "id": "edits"
         },
         {
           "name": "Tick-owned creative full-cube edits, viewers and dirty-save restart",
-          "status": "done"
+          "status": "done",
+          "id": "creative"
         },
         {
           "name": "Full-cube pillars on all six faces (56 shared items and four new poplar variants in 26.3)",
-          "status": "done"
+          "status": "done",
+          "id": "pillars"
         },
         {
           "name": "Grass/podzol/mycelium support and creative break states",
-          "status": "done"
+          "status": "done",
+          "id": "soil"
         },
         {
           "name": "Block physics (sand/gravel gravity)",
-          "status": "planned"
+          "status": "planned",
+          "id": "gravity"
         },
         {
           "name": "Chests & containers",
-          "status": "partial"
+          "status": "partial",
+          "id": "containers"
         },
         {
           "name": "Single chest windows, shared viewer updates and saved transfers (53 seeded loot tables)",
-          "status": "done"
+          "status": "done",
+          "id": "chest"
         },
         {
           "name": "Double and trapped chest windows, saved transfers across chunk boundaries and trapped chest source strength",
-          "status": "done"
+          "status": "done",
+          "id": "double-chest"
         },
         {
           "name": "Chest placement, pairing, waterlogging, mining and recovery of each half’s items",
-          "status": "done"
+          "status": "done",
+          "id": "chest-edits"
         },
         {
           "name": "Furnaces & crafting",
-          "status": "planned"
+          "status": "planned",
+          "id": "furnaces"
         },
         {
           "name": "Redstone & pistons",
-          "status": "planned"
+          "status": "planned",
+          "id": "redstone"
         }
-      ]
+      ],
+      "id": "blocks",
+      "source": "crates/bcore-protocol/src/blocks/actions.rs"
     },
     {
       "name": "Items & Inventory",
       "items": [
         {
           "name": "Shared native 26.2 item registry (1537 IDs)",
-          "status": "done"
+          "status": "done",
+          "id": "registry"
         },
         {
           "name": "26.3 item catalog (1658 IDs), stack limits and version checks for inventories, profiles, drops and chests",
-          "status": "done"
+          "status": "done",
+          "id": "catalog"
         },
         {
           "name": "Inventory & hotbar",
-          "status": "partial"
+          "status": "partial",
+          "id": "inventory"
         },
         {
           "name": "Creative unpatched block-item hotbar (197 native bindings)",
-          "status": "done"
+          "status": "done",
+          "id": "creative"
         },
         {
           "name": "Creative axis-only block-item hotbar (56 additional bindings)",
-          "status": "done"
+          "status": "done",
+          "id": "axes"
         },
         {
           "name": "Item motion, merging, delayed and partial pickup, despawn and restart recovery",
-          "status": "done"
+          "status": "done",
+          "id": "drops"
         },
         {
           "name": "Dropped item health, fire and cactus damage, extinguishing and recovery on 776 and 777",
-          "status": "done"
+          "status": "done",
+          "id": "damage"
         },
         {
           "name": "Player throws, death scatter, vanishing gear and creative drop rate limits on 776 and 777",
-          "status": "done"
+          "status": "done",
+          "id": "throws"
         },
         {
           "name": "Item motion in Overworld water and lava currents, including pickup after restart",
-          "status": "done"
+          "status": "done",
+          "id": "flow"
         },
         {
           "name": "Item damage from explosions, chunk ticket activation and unloading",
-          "status": "partial"
+          "status": "partial",
+          "id": "activation"
         },
         {
           "name": "Crafting & smelting",
-          "status": "planned"
+          "status": "planned",
+          "id": "crafting"
         }
-      ]
+      ],
+      "id": "items",
+      "source": "crates/bcore-protocol/src/blocks/inventory.rs"
     },
     {
       "name": "Entities & Mobs",
       "items": [
         {
           "name": "Player join & movement",
-          "status": "done"
+          "status": "done",
+          "id": "movement"
         },
         {
           "name": "Player physics (gravity, support, static collision and movement checks)",
-          "status": "partial"
+          "status": "partial",
+          "id": "physics"
         },
         {
           "name": "Breathing, fire, frost and environmental damage",
-          "status": "partial"
+          "status": "partial",
+          "id": "environment"
         },
         {
           "name": "Generation-spawn component: 19 overworld CREATURE finalizers",
-          "status": "done"
+          "status": "done",
+          "id": "creatures"
         },
         {
           "name": "Retained SPAWN, saved-mob identity and initial LOAD/pairing delivery",
-          "status": "partial"
+          "status": "partial",
+          "id": "pairing"
         },
         {
           "name": "World-local clocks connected; complete spawn/settings coverage",
-          "status": "partial"
+          "status": "partial",
+          "id": "spawning"
         },
         {
           "name": "Hostile mobs & AI",
-          "status": "planned"
+          "status": "planned",
+          "id": "ai"
         },
         {
           "name": "Combat & damage",
-          "status": "partial"
+          "status": "partial",
+          "id": "combat"
         }
-      ]
+      ],
+      "id": "entities",
+      "source": "crates/bcore-protocol/src/entity.rs"
     },
     {
       "name": "Chat & Commands",
       "items": [
         {
           "name": "Player chat (broadcast and single-recipient /msg, /tell, /w)",
-          "status": "done"
+          "status": "done",
+          "id": "chat"
         },
         {
           "name": "System messages",
-          "status": "done"
+          "status": "done",
+          "id": "system"
         },
         {
-          "name": "Commands and console: /tp, /gamemode, /give, /clear, /kill, /effect, /xp, /difficulty, /data and /gamerule (58 persisted, 12 connected to gameplay or client flags)",
-          "status": "partial"
+          "name": "Commands and console: /tp, /gamemode, /give, /clear, /kill, /effect, /xp, /difficulty, /data and /gamerule (58 persisted, 13 connected to gameplay or client flags)",
+          "status": "partial",
+          "id": "commands"
         },
         {
           "name": "Operator system (/op /deop + ops.json)",
-          "status": "done"
+          "status": "done",
+          "id": "operators"
         },
         {
           "name": "Offline name bans: storage, /ban, /banlist, /pardon, /unban and login enforcement",
-          "status": "done"
+          "status": "done",
+          "id": "bans"
         },
         {
           "name": "Target selectors (@a @p @r @s + flags)",
-          "status": "partial"
+          "status": "partial",
+          "id": "selectors"
         },
         {
           "name": "Scoreboards (/scoreboard)",
-          "status": "partial"
+          "status": "partial",
+          "id": "scoreboard"
         },
         {
           "name": "Russian localization",
-          "status": "done"
+          "status": "done",
+          "id": "localization"
         },
         {
           "name": "Tab completion (declare commands)",
-          "status": "done"
+          "status": "done",
+          "id": "completion"
         },
         {
           "name": "Permissions (full Vault-like)",
-          "status": "planned"
+          "status": "planned",
+          "id": "permissions"
         }
-      ]
+      ],
+      "id": "commands",
+      "source": "crates/bcore-protocol/src/command.rs"
     },
     {
       "name": "Gameplay Mechanics",
       "items": [
         {
           "name": "Health, hunger, saturation, regeneration and 27 plain foods",
-          "status": "partial"
+          "status": "partial",
+          "id": "hunger"
         },
         {
           "name": "Status effects, experience and levels",
-          "status": "partial"
+          "status": "partial",
+          "id": "effects"
         },
         {
           "name": "World time (/time set)",
-          "status": "done"
+          "status": "done",
+          "id": "time"
         },
         {
           "name": "Abilities & gamemode",
-          "status": "done"
+          "status": "done",
+          "id": "abilities"
         },
         {
           "name": "F3+F4 permissions and switch packet flow",
-          "status": "partial"
+          "status": "partial",
+          "id": "mode-switch"
         },
         {
           "name": "Spectator (fly + invisible)",
-          "status": "done"
+          "status": "done",
+          "id": "spectator"
         },
         {
           "name": "Day/night cycle (tick loop)",
-          "status": "done"
+          "status": "done",
+          "id": "day-cycle"
         },
         {
           "name": "TPS 20 (fixed-rate tick)",
-          "status": "done"
+          "status": "done",
+          "id": "tick-rate"
         },
         {
           "name": "Deferred gameplay during generation and bounded action batches",
-          "status": "done"
+          "status": "done",
+          "id": "actions"
         },
         {
           "name": "Server console (stdin)",
-          "status": "done"
+          "status": "done",
+          "id": "console"
         },
         {
           "name": "Generated minecart persistence and chunk spawn/unload streaming",
-          "status": "partial"
+          "status": "partial",
+          "id": "minecarts"
         },
         {
           "name": "Entity physics, loot unpacking and gameplay simulation",
-          "status": "partial"
+          "status": "partial",
+          "id": "simulation"
         },
         {
           "name": "Weather",
-          "status": "planned"
+          "status": "planned",
+          "id": "weather"
         },
         {
           "name": "Death, inventory drops and respawn",
-          "status": "partial"
+          "status": "partial",
+          "id": "death"
         }
-      ]
+      ],
+      "id": "gameplay",
+      "source": "crates/bcore-protocol/src/blocks/life.rs"
     },
     {
       "name": "Server monitoring and mobile support",
       "items": [
         {
           "name": "Read-only HTTP dashboard: live tick windows, roster, chunk payloads and recovery after disconnect",
-          "status": "done"
+          "status": "done",
+          "id": "dashboard"
         },
         {
           "name": "Read-only C ABI and Java JNI status handles",
-          "status": "done"
+          "status": "done",
+          "id": "ffi"
         },
         {
           "name": "Android APK and runtime checks on x86_64 and ARM64",
-          "status": "partial"
+          "status": "partial",
+          "id": "android"
         },
         {
           "name": "Mobile server hosting and release packaging",
-          "status": "planned"
+          "status": "planned",
+          "id": "hosting"
         }
-      ]
+      ],
+      "id": "mobile",
+      "source": "docs/control-api.md"
     },
     {
       "name": "Native Plugin System",
       "items": [
         {
           "name": "Plugin trait + metadata",
-          "status": "done"
+          "status": "done",
+          "id": "api"
         },
         {
           "name": "PluginManager (thread-safe)",
-          "status": "done"
+          "status": "done",
+          "id": "manager"
         },
         {
           "name": "Event system",
-          "status": "done"
+          "status": "done",
+          "id": "events"
         },
         {
           "name": "Dynamic loading (cdylib ABI)",
-          "status": "partial"
+          "status": "partial",
+          "id": "dynamic"
         },
         {
           "name": "WASM backend",
-          "status": "planned"
+          "status": "planned",
+          "id": "wasm"
         }
-      ]
+      ],
+      "id": "plugins",
+      "source": "crates/bcore-plugin/src/lib.rs"
     },
     {
       "name": "Java Plugin Bridge",
       "items": [
         {
           "name": "JVM discovery",
-          "status": "done"
+          "status": "done",
+          "id": "jvm"
         },
         {
           "name": "Load jar + invoke onEnable (M1)",
-          "status": "done"
+          "status": "done",
+          "id": "jar"
         },
         {
           "name": "Bukkit API stubs (M2)",
-          "status": "planned"
+          "status": "planned",
+          "id": "bukkit"
         },
         {
           "name": "Event bridging (M3)",
-          "status": "planned"
+          "status": "planned",
+          "id": "events"
         },
         {
           "name": "Hot-path JIT/AOT (M4)",
-          "status": "planned"
+          "status": "planned",
+          "id": "compilation"
         }
-      ]
+      ],
+      "id": "java",
+      "source": "crates/bcore-plugin-java/src/bridge.rs"
     }
   ]
 }
