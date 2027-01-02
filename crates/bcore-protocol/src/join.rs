@@ -35,7 +35,7 @@ use crate::packet::{
     read_frame, read_string, read_varint, write_packet, write_string, PacketError,
 };
 use crate::protocol_stream::{decode_input, GameStream, PlayInput};
-use crate::shared::{PlayerHandle, SharedServer};
+use crate::shared::{PlayerHandle, ServerState, SharedServer};
 use crate::world::{
     PlayerView, CB_CHUNK_BATCH_FINISHED, CB_CHUNK_BATCH_START, CB_MAP_CHUNK, CB_PING_RESPONSE,
     SB_CHUNK_BATCH_RECEIVED, SB_PING_REQUEST,
@@ -700,8 +700,11 @@ fn run_command<S: GameStream>(
     };
     let outcome = command::execute(command, &ctx);
 
+    // Keep multi-line responses (e.g. /help) in a single queue entry.
+    let mut feedback = Vec::new();
     for packet in &outcome.packets {
         match packet.destination {
+            Destination::Sender if packet.feedback => feedback.extend_from_slice(&packet.bytes),
             Destination::Sender => stream.write_all(&packet.bytes)?,
             Destination::Everyone => {
                 stream.write_all(&packet.bytes)?;
@@ -711,6 +714,9 @@ fn run_command<S: GameStream>(
         }
     }
 
+    if !feedback.is_empty() {
+        actions.submit(server, handle, GameAction::Feedback(feedback))?;
+    }
     for effect in &outcome.effects {
         apply_effect(server, handle, effect, actions)?;
     }
@@ -759,12 +765,7 @@ fn apply_effect(
             handle,
             GameAction::World(WorldCommand::SetDayTime(*ticks)),
         ),
-        Effect::BanList(page) => {
-            handle
-                .outbox
-                .push(&encode_system_message(&server.ban_page(*page)));
-            Ok(())
-        }
+        Effect::BanList(page) => ban_reply(server, handle, actions, server.ban_page(*page)),
         Effect::Whisper { target, message } => {
             let reply = server.whisper(&handle.name, target, message);
             handle.outbox.push(&encode_system_message(&reply));
@@ -772,16 +773,11 @@ fn apply_effect(
         }
         Effect::SetBan { name, reason } => {
             let reply = server.ban_feedback(name, reason.as_deref());
-            handle.outbox.push(&encode_system_message(&reply));
-            Ok(())
+            ban_reply(server, handle, actions, reply)
         }
         Effect::Kick(name) => {
             if let Some(target) = server.find_by_name(name) {
-                let notice = encode_system_chat(
-                    &Component::colored(format!("{name} was kicked from the game"), "yellow"),
-                    false,
-                );
-                server.broadcast_except(target.id, &notice);
+                // The command sender already has a queued success reply.
                 target
                     .outbox
                     .push(&encode_system_message("You were kicked."));
@@ -801,6 +797,25 @@ fn apply_effect(
             Ok(())
         }
         Effect::Stop => actions.submit(server, handle, GameAction::World(WorldCommand::Stop)),
+    }
+}
+
+fn ban_reply(
+    server: &ServerState,
+    handle: &PlayerHandle,
+    actions: &mut PendingActions,
+    result: Result<String, String>,
+) -> Result<(), PacketError> {
+    match result {
+        Ok(text) => actions.submit(
+            server,
+            handle,
+            GameAction::Feedback(encode_system_message(&text)),
+        ),
+        Err(text) => {
+            handle.outbox.push(&encode_system_message(&text));
+            Ok(())
+        }
     }
 }
 

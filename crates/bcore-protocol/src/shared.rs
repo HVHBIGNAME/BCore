@@ -618,12 +618,12 @@ impl ServerState {
         format!("Вы → {target}: {message}")
     }
 
-    pub(crate) fn ban_page(&self, page: usize) -> String {
+    pub(crate) fn ban_page(&self, page: usize) -> Result<String, String> {
         const SIZE: usize = 20;
         let bans = self.bans.lock().expect("ban lock");
         let pages = bans.len().div_ceil(SIZE).max(1);
         if !(1..=pages).contains(&page) {
-            return format!("Укажите страницу от 1 до {pages}");
+            return Err(format!("Укажите страницу от 1 до {pages}"));
         }
         let mut text = format!("Блокировки: {} ({page}/{pages})", bans.len());
         for (name, reason) in bans.iter().skip((page - 1) * SIZE).take(SIZE) {
@@ -634,7 +634,7 @@ impl ServerState {
                 text.extend(reason.chars().take(256));
             }
         }
-        text
+        Ok(text)
     }
 
     // A ban during configuration must either prevent registration or find
@@ -691,24 +691,24 @@ impl ServerState {
         Ok(true)
     }
 
-    pub(crate) fn ban_feedback(&self, name: &str, reason: Option<&str>) -> String {
+    pub(crate) fn ban_feedback(&self, name: &str, reason: Option<&str>) -> Result<String, String> {
         match self.change_ban(name, reason) {
-            Ok(true) if reason.is_some() => format!("Игрок {name} заблокирован"),
-            Ok(true) => format!("Блокировка игрока {name} снята"),
-            Ok(false) if reason.is_some() => format!("Игрок {name} уже заблокирован"),
-            Ok(false) => format!("Игрок {name} не заблокирован"),
+            Ok(true) if reason.is_some() => Ok(format!("Игрок {name} заблокирован")),
+            Ok(true) => Ok(format!("Блокировка игрока {name} снята")),
+            Ok(false) if reason.is_some() => Err(format!("Игрок {name} уже заблокирован")),
+            Ok(false) => Err(format!("Игрок {name} не заблокирован")),
             Err(error) => {
                 eprintln!("[bcore] cannot save bans: {error}");
-                "Не удалось сохранить список блокировок".into()
+                Err("Не удалось сохранить список блокировок".into())
             }
         }
     }
 
     pub fn ban(&self, name: &str, reason: &str) {
-        self.ban_feedback(name, Some(reason));
+        let _ = self.ban_feedback(name, Some(reason));
     }
     pub fn pardon(&self, name: &str) {
-        self.ban_feedback(name, None);
+        let _ = self.ban_feedback(name, None);
     }
     pub fn bans(&self) -> BTreeMap<String, String> {
         self.bans.lock().map(|b| b.clone()).unwrap_or_default()

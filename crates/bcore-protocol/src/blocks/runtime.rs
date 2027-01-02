@@ -129,6 +129,11 @@ impl BlockOwner {
             } else if let GameAction::World(command) = work.action {
                 Self::world_command(server, Some(player), command);
                 Ok(())
+            } else if let GameAction::Feedback(bytes) = work.action {
+                if server.rule(crate::game_rules::Rule::SendCommandFeedback) {
+                    player.outbox.push(&bytes);
+                }
+                Ok(())
             } else {
                 // Resolve state in FIFO order. A queued edit sees the preceding
                 // accepted move and never a later mode change or client prediction.
@@ -301,7 +306,9 @@ impl BlockOwner {
         action: GameAction,
     ) {
         match action {
-            GameAction::World(_) => unreachable!("world commands have no player target"),
+            GameAction::World(_) | GameAction::Feedback(_) => {
+                unreachable!("handled before player edits")
+            }
             GameAction::Confirm(id, movement) => {
                 if context.pending_teleport == Some(id) {
                     context.pending_teleport = None;

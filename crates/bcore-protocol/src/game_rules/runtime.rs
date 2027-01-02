@@ -132,7 +132,7 @@ impl ServerState {
     }
 
     pub(crate) fn apply_rule(&self, source: Option<PlayerId>, command: RuleCommand) {
-        let reply = {
+        let (reply, feedback) = {
             let mut state = self.world().settings().lock();
             let current = &mut state.current;
             let before = current.login();
@@ -148,10 +148,13 @@ impl ServerState {
                     self.broadcast(&update);
                 }
             }
-            reply
+            // Java checks the player's command source after the assignment.
+            (reply, current.values.enabled(Rule::SendCommandFeedback))
         };
         if let Some(player) = source {
-            self.send_to(player, &reply.packet());
+            if feedback || reply.key == "commands.gamerule.not_set" {
+                self.send_to(player, &reply.packet());
+            }
         } else {
             println!("[BCore] {}", reply.console());
         }

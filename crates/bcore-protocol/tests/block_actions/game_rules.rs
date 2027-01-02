@@ -36,6 +36,70 @@ fn command(client: &mut Client, args: &str, expected: &[&str]) {
 }
 
 #[test]
+fn feedback_follows_tick_order_without_silencing_errors_or_messages() {
+    for version in ProtocolVersion::ALL {
+        let fixture = Fixture::with_layout(version, |_, _| {});
+        let live = fixture.live();
+        let mut op = Client::join_version(live.address, "Builder", 1, true, version);
+        let mut guest = Client::join_version(live.address, "Guest", 2, true, version);
+        let chat = Wire::PlaySystemChat.id(version);
+        let has = |body: &[u8], key: &str| body.windows(key.len()).any(|s| s == key.as_bytes());
+        // Drain the join notice and wait for the operator's first tick before
+        // counting the replies in the batch below.
+        command(
+            &mut op,
+            "send_command_feedback",
+            &["commands.gamerule.query", "true"],
+        );
+        op.clear();
+        guest.clear();
+        for line in [
+            "gamerule send_command_feedback false",
+            "gamerule send_command_feedback false",
+            "gamerule keep_inventory",
+            "gamerule immediate_respawn true",
+            "list",
+            "help",
+            "banlist",
+            "time set midnight",
+            "give @s bread 3",
+            "gamerule keep_inventory invalid",
+            "msg Guest still-visible",
+            "gamerule send_command_feedback true",
+        ] {
+            op.command(line);
+        }
+        assert!(op.wait(|ps| ps.iter().any(|p| p.id == chat
+            && has(&p.body, "commands.gamerule.set")
+            && has(&p.body, "send_command_feedback")
+            && has(&p.body, "true"))));
+        let messages: Vec<_> = op.seen.iter().filter(|p| p.id == chat).collect();
+        let count = |s| messages.iter().filter(|p| has(&p.body, s)).count();
+        assert_eq!(count("commands.gamerule.set"), 1);
+        assert_eq!(
+            count("commands.gamerule.not_set"),
+            usize::from(version == ProtocolVersion::V26_3)
+        );
+        assert_eq!(count("Укажите true"), 1);
+        assert_eq!(count("still-visible"), 1);
+        assert_eq!(messages.len(), 3 + count("commands.gamerule.not_set"));
+        assert!(guest.wait(|ps| {
+            ps.iter()
+                .any(|p| p.id == chat && has(&p.body, "still-visible"))
+                && ps.iter().any(|p| {
+                    p.id == Wire::PlayGameEvent.id(version) && p.body == [11, 63, 128, 0, 0]
+                })
+        }));
+        op.clear();
+        op.command("data get entity @s");
+        assert!(op.wait(|ps| ps
+            .iter()
+            .any(|p| p.id == chat && has(&p.body, "minecraft:bread"))));
+        live.stop();
+    }
+}
+
+#[test]
 fn gamerule_permissions_validation_and_persistence() {
     for version in ProtocolVersion::ALL {
         let fixture = Fixture::with_layout(version, |_, _| {});

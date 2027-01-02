@@ -30,6 +30,8 @@ pub(crate) enum GameAction {
     Confirm(i32, Option<Movement>),
     Loaded,
     World(WorldCommand),
+    /// Resolve successful sender feedback after any earlier /gamerule.
+    Feedback(Vec<u8>),
     Command {
         source: Option<crate::shared::PlayerId>,
         command: crate::command::PlayerCommand,

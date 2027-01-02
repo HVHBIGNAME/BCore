@@ -39,6 +39,7 @@ pub enum Destination {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutboundPacket {
     pub destination: Destination,
+    pub(crate) feedback: bool,
     /// Fully framed packet bytes (length prefix + id + payload).
     pub bytes: Vec<u8>,
     pub(crate) console_text: Option<String>,
@@ -48,6 +49,7 @@ impl OutboundPacket {
     fn sender(component: Component) -> Self {
         Self {
             destination: Destination::Sender,
+            feedback: true,
             bytes: encode_system_chat(&component, false),
             console_text: Some(component.text),
         }
@@ -104,6 +106,7 @@ impl CommandOutcome {
         Self {
             packets: vec![OutboundPacket {
                 destination: Destination::Everyone,
+                feedback: false,
                 bytes,
                 console_text: None,
             }],
@@ -118,7 +121,9 @@ impl CommandOutcome {
 
     /// An error reply in vanilla's red.
     fn error(message: &str) -> Self {
-        Self::to_sender(Component::colored(message, ERROR_COLOR))
+        let mut outcome = Self::to_sender(Component::colored(message, ERROR_COLOR));
+        outcome.packets[0].feedback = false;
+        outcome
     }
 
     /// An informational reply in yellow.

@@ -67,12 +67,19 @@ fn execute_line(server: &SharedServer, line: &str) {
             }
             Effect::Difficulty(mode) => queue(server, WorldCommand::Difficulty(*mode)),
             Effect::GameRule(rule) => queue(server, WorldCommand::Rule(*rule)),
-            Effect::BanList(page) => println!("[BCore] {}", server.ban_page(*page)),
+            Effect::BanList(page) => {
+                println!("[BCore] {}", server.ban_page(*page).unwrap_or_else(|e| e))
+            }
             Effect::Whisper { target, message } => {
                 println!("[BCore] {}", server.whisper("Server", target, message))
             }
             Effect::SetBan { name, reason } => {
-                println!("[BCore] {}", server.ban_feedback(name, reason.as_deref()))
+                println!(
+                    "[BCore] {}",
+                    server
+                        .ban_feedback(name, reason.as_deref())
+                        .unwrap_or_else(|e| e)
+                )
             }
             Effect::Kick(name) => {
                 if let Some(player) = server.find_by_name(name) {

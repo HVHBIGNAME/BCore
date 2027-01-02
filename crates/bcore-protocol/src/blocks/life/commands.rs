@@ -66,6 +66,12 @@ impl BlockOwner {
         source: Option<PlayerId>,
         result: Reply,
     ) {
+        if source.is_some()
+            && result.is_ok()
+            && !server.rule(crate::game_rules::Rule::SendCommandFeedback)
+        {
+            return;
+        }
         let (text, color) = match result {
             Ok(message) => (message, "yellow"),
             Err(error) => (error.to_owned(), "red"),
