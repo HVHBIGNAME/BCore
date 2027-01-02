@@ -39,6 +39,7 @@
 //! | `brigadier:double` | 2 | u8 flags (0 = no min/max) |
 //! | `minecraft:message` | 20 | none |
 //! | `minecraft:entity` | 6 | u8 flags (0x01 single, 0x02 players only) |
+//! | `minecraft:time` | 43 | i32 minimum in ticks |
 
 use bcore_core::varint::encode_varint;
 
@@ -56,6 +57,8 @@ pub const PARSER_STRING: i32 = 5;
 pub const PARSER_ENTITY: i32 = 6;
 /// Parser id for `minecraft:message`.
 pub const PARSER_MESSAGE: i32 = 20;
+/// Parser id for `minecraft:time`.
+pub const PARSER_TIME: i32 = 43;
 
 /// `brigadier:string` mode: a single unquoted word.
 pub const STRING_SINGLE_WORD: i32 = 0;
@@ -92,6 +95,9 @@ pub enum Parser {
     Double,
     /// One online player, suggested by the server.
     Player,
+    Time {
+        min: i32,
+    },
 }
 
 impl Parser {
@@ -103,6 +109,7 @@ impl Parser {
             Parser::Message => PARSER_MESSAGE,
             Parser::Double => PARSER_DOUBLE,
             Parser::Player => PARSER_ENTITY,
+            Parser::Time { .. } => PARSER_TIME,
         }
     }
 
@@ -123,6 +130,7 @@ impl Parser {
             // brigadier:double takes a flags byte; 0 means neither min nor max.
             Parser::Double => out.push(0x00),
             Parser::Player => out.push(ENTITY_SINGLE_PLAYER),
+            Parser::Time { min } => out.extend(min.to_be_bytes()),
             Parser::Message => {}
         }
     }
@@ -324,6 +332,11 @@ pub(crate) fn command_tree_for(operator: bool) -> CommandTree {
     }
     if operator {
         add_rules(&mut tree);
+        let weather = tree.literal("weather", false);
+        for mode in ["clear", "rain", "thunder"] {
+            let node = tree.child_literal(weather, mode, true);
+            tree.argument(node, "duration", Parser::Time { min: 1 }, true);
+        }
     }
 
     // /tp [player] <x> <y> <z> [yaw pitch]
@@ -399,7 +412,6 @@ pub(crate) fn command_tree_for(operator: bool) -> CommandTree {
         "unban-ip",
         "version",
         "w",
-        "weather",
         "xp",
     ] {
         let node = tree.literal(name, true);
@@ -715,6 +727,30 @@ mod tests {
                 "xp",
             ]
         );
+    }
+
+    #[test]
+    fn only_operators_get_weather_with_optional_positive_duration() {
+        assert!(!command_tree_for(false)
+            .nodes
+            .iter()
+            .any(|n| n.name == "weather"));
+        let tree = command_tree_for(true);
+        let weather = tree.nodes.iter().find(|n| n.name == "weather").unwrap();
+        assert!(!weather.executable);
+        assert_eq!(weather.children.len(), 3);
+        for (&idx, mode) in weather.children.iter().zip(["clear", "rain", "thunder"]) {
+            let node = &tree.nodes[idx];
+            assert_eq!(node.name, mode);
+            assert!(node.executable);
+            assert_eq!(node.children.len(), 1);
+            let duration = &tree.nodes[node.children[0]];
+            assert_eq!(duration.name, "duration");
+            assert!(duration.executable);
+            let mut bytes = Vec::new();
+            duration.write(&mut bytes);
+            assert!(bytes.ends_with(&[43, 0, 0, 0, 1]));
+        }
     }
 
     #[test]

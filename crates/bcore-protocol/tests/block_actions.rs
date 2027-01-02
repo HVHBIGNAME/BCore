@@ -9,6 +9,8 @@ mod player;
 mod server;
 #[path = "block_actions/survival.rs"]
 mod survival;
+#[path = "block_actions/weather.rs"]
+mod weather;
 
 use std::io::Cursor;
 use std::time::Duration;

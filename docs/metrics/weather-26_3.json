@@ -1,0 +1,24 @@
+{
+  "date": "2027-01-02",
+  "command": "cargo +nightly-2026-08-21 test --release --locked -j 2 -p bcore-protocol --lib --test block_actions",
+  "source_files": 725,
+  "source_manifest_sha256": "39eaf59bbfa9ed2b9fa68328cd64ee683d50c3322ce03562642d3a373706031a",
+  "log_sha256": "d0facba4b82371dda7a2daf1c79ca22b43d80c691a904a27eb616ef3d241d5bc",
+  "suites": 2,
+  "passed": 464,
+  "failed": 0,
+  "ignored": 0,
+  "oracle": {
+    "fixture": "crates/bcore-protocol/data/weather_26_3.json",
+    "sha256": "4bc18124d71506ac8b7c14c724b7dc8a00f8259b5ab0b72aeb51932dc01ff36e",
+    "versions": ["26.2", "26.3"],
+    "seed": 73,
+    "commands_per_version": 45,
+    "ticks_per_version": 300,
+    "ticks_with_packets_per_version": 246,
+    "packets_per_version": 455,
+    "restart_states": 4
+  },
+  "tcp": "paused_storm_reaches_both_players_and_survives_restart_until_cleared",
+  "open": ["lightning strikes", "snow accumulation", "water freezing", "precipitation effects on entities", "shared Java world RNG history"]
+}

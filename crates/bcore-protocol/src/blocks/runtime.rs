@@ -274,6 +274,7 @@ impl BlockOwner {
         }
         let text = match command {
             WorldCommand::Rule(rule) => return server.apply_rule(source, rule),
+            WorldCommand::Weather(weather) => return server.apply_weather(source, weather),
             WorldCommand::SetDayTime(ticks) => {
                 server.set_day_time(ticks);
                 format!("Set the time to {ticks}")

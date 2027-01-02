@@ -9,8 +9,9 @@ use crate::shared::{PlayerId, ServerState};
 
 const CLOCK_SAVE_INTERVAL: i64 = 200;
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub(crate) struct SettingsSnapshot {
+    pub(super) weather: super::weather::Weather,
     pub(super) values: Values,
     pub(super) clock: WorldClock,
     pub(super) difficulty: Difficulty,
@@ -128,7 +129,40 @@ impl ServerState {
         let state = self.world().settings().lock();
         let mut frames = sent.changes(state.current.login());
         frames.extend(state.current.clock_packet(true));
+        frames.extend(state.current.weather.login());
         self.send_to(player, &frames);
+    }
+
+    pub(crate) fn apply_weather(&self, source: Option<PlayerId>, command: super::WeatherCommand) {
+        let (feedback, log) = {
+            let mut state = self.world().settings().lock();
+            state.current.weather.apply(command, self.world().seed());
+            state.current.changed();
+            (
+                state.current.values.enabled(Rule::SendCommandFeedback),
+                state.current.values.enabled(Rule::LogAdminCommands),
+            )
+        };
+        if let Some(player) = source {
+            if feedback {
+                self.send_to(player, &super::command::weather_packet(command.key()));
+            }
+        } else {
+            println!("[BCore] {}", command.console());
+        }
+        let sender = source.and_then(|id| self.player(id));
+        let name = sender.as_ref().map_or("Server", |p| p.name.as_str());
+        if source.is_some() && log {
+            println!("[BCore] [{name}: {}]", command.console());
+        }
+        if feedback {
+            let notice = super::command::weather_notice(name, command.key());
+            for other in self.players() {
+                if Some(other.id) != source && self.is_op(&other.name) {
+                    self.send_to(other.id, &notice);
+                }
+            }
+        }
     }
 
     pub(crate) fn apply_rule(&self, source: Option<PlayerId>, command: RuleCommand) {
@@ -166,7 +200,9 @@ impl ServerState {
 
     pub fn send_clock(&self, player: PlayerId) {
         let state = self.world().settings().lock();
-        self.send_to(player, &state.current.clock_packet(true));
+        let mut frames = state.current.clock_packet(true);
+        frames.extend(state.current.weather.login());
+        self.send_to(player, &frames);
     }
 
     pub fn tick_clock(&self) -> WorldClock {
@@ -175,7 +211,12 @@ impl ServerState {
         current
             .clock
             .tick(current.values.enabled(Rule::AdvanceTime));
-        self.broadcast(&current.clock_packet(true));
+        let mut frames = current.clock_packet(true);
+        frames.extend(current.weather.tick(
+            current.values.enabled(Rule::AdvanceWeather),
+            self.world().seed(),
+        ));
+        self.broadcast(&frames);
         current.clock
     }
 

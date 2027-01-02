@@ -135,7 +135,7 @@
     "console": "Consola del servidor por stdin",
     "minecarts": "Guardar vagonetas generadas y sincronizarlas al cargar y descargar chunks",
     "simulation": "Física de entidades, generación de botín y simulación del juego",
-    "weather": "Clima",
+    "weather": "/weather: lluvia, tormentas, temporizadores y guardado. Faltan los rayos y la acumulación de nieve",
     "death": "Muerte, caída del inventario y reaparición"
   },
   "mobile": {

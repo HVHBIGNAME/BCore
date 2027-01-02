@@ -5,6 +5,7 @@ use std::sync::Mutex;
 
 use super::packets::BlockPacket;
 use crate::command::RuleCommand;
+use crate::game_rules::WeatherCommand;
 use crate::gameplay::{Difficulty, GameMode};
 use crate::packet::PacketError;
 use crate::shared::{PlayerHandle, ServerState};
@@ -17,6 +18,7 @@ const PER_CONNECTION: usize = 128;
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum WorldCommand {
     Rule(RuleCommand),
+    Weather(WeatherCommand),
     SetDayTime(i64),
     Difficulty(Option<Difficulty>),
     Stop,

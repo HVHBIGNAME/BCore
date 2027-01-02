@@ -67,8 +67,8 @@
   "current_status": {
     "label": "26.3 uses 10 generation stages, including TERRAIN for noise, surface and carving. The optional 26.2 path keeps 12 stages.",
     "runtime_activation": "default 26.3/protocol 777 with live join, shared presence/chat/commands, 26.3 chunk stream, 26.3 BCC admission, 26.3 worldgen noise/density/material-rule/biome path and item/entity/biome remaps; legacy --protocol 26.2 opt-in",
-    "latest_code_slice": "Operators can query and save 58 game rules. Thirteen affect clocks, client flags, command feedback, survival or block drops. The other 45 are stored for future mechanics.",
-    "latest_tests": "Release workspace: 1,263 passed, 0 failed, 4 ignored in 80 suites. Both protocols passed TCP checks for command permissions, login flags, rule updates and changing keep_inventory between restart and respawn. Chromium dashboard checks passed on both versions.",
+    "latest_code_slice": "Operators can query and save 58 game rules. Fifteen have effects, including weather timers and command feedback. Admin logging currently covers /weather only. The other 43 are stored for future mechanics.",
+    "latest_tests": "Protocol library and block_actions release tests: 464 passed, 0 failed. Weather replay covered 45 commands, 300 ticks, 455 ordered packets per version and four restart states. Both protocols passed two-player TCP checks for a paused storm, restart and clearing.",
     "java_client": "The Java 26.3 player kept 13 bread and 8 levels through death, restart, manual respawn and a second death with immediate respawn. The Overworld clock stayed at midnight.",
     "client_evidence": "https://github.com/HVHBIGNAME/BCore/blob/main/docs/metrics/game-rules-26_3.json",
     "full_vanilla_parity": false,
@@ -753,7 +753,7 @@
           "id": "system"
         },
         {
-          "name": "Commands and console: /tp, /gamemode, /give, /clear, /kill, /effect, /xp, /difficulty, /data and /gamerule (58 persisted, 13 connected to gameplay or client flags)",
+          "name": "Commands and console: /tp, /gamemode, /give, /clear, /kill, /effect, /xp, /difficulty, /data, /weather and /gamerule (58 persisted, 15 at least partially active)",
           "status": "partial",
           "id": "commands"
         },
@@ -860,8 +860,8 @@
           "id": "simulation"
         },
         {
-          "name": "Weather",
-          "status": "planned",
+          "name": "Weather: commands, cycle, client events and persistence; lightning and precipitation effects remain open",
+          "status": "partial",
           "id": "weather"
         },
         {

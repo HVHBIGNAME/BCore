@@ -135,7 +135,7 @@
     "console": "Server console commands via standard input",
     "minecarts": "Saving generated minecarts and spawning and unloading them with chunks",
     "simulation": "Entity physics, loot table resolution and gameplay simulation",
-    "weather": "Weather",
+    "weather": "/weather: rain, storms, timers and saving. Lightning strikes and snow accumulation are pending",
     "death": "Death, inventory drops and respawning"
   },
   "mobile": {

@@ -17,6 +17,7 @@ use crate::nbt::Component;
 
 mod player;
 pub use crate::game_rules::RuleCommand;
+use crate::game_rules::WeatherCommand;
 pub use player::{PlayerCommand, XpChange, XpUnit};
 
 /// Vanilla's colour for command errors.
@@ -60,6 +61,7 @@ impl OutboundPacket {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
     GameRule(RuleCommand),
+    Weather(WeatherCommand),
     /// Set the world's day time and tell everyone.
     SetDayTime(i64),
     Difficulty(Option<crate::gameplay::Difficulty>),
@@ -168,7 +170,7 @@ pub const HELP_LINES: &[&str] = &[
     "/difficulty [peaceful|easy|normal|hard] — сложность мира",
     "/seed — показать зерно мира",
     "/time set <время> — установить время",
-    "/weather <clear|rain|thunder> — погода",
+    "/weather <clear|rain|thunder> [длительность] — изменить погоду",
     "/kick <игрок> — исключить игрока",
     "/ban <игрок> [причина] — заблокировать игрока",
     "/unban <игрок> — снять блокировку",
@@ -235,7 +237,18 @@ pub fn execute(command: &str, ctx: &CommandContext<'_>) -> CommandOutcome {
             ctx.version.minecraft(),
             ctx.version.protocol_version()
         )),
-        "weather" => weather(rest),
+        "weather" => require_op(ctx).unwrap_or_else(|| match WeatherCommand::parse(rest) {
+            Ok(weather) => CommandOutcome::default().with_effect(Effect::Weather(weather)),
+            Err("argument.time.tick_count_too_low") => {
+                CommandOutcome::error("Длительность должна быть не меньше одного тика")
+            }
+            Err("argument.time.invalid_unit") => {
+                CommandOutcome::error("Укажите t (тики), s (секунды) или d (игровые дни)")
+            }
+            Err(_) => {
+                CommandOutcome::error("Использование: /weather <clear|rain|thunder> [длительность]")
+            }
+        }),
         "scoreboard" => scoreboard(rest),
         "difficulty" | "give" | "clear" | "kill" | "effect" | "xp" | "experience" | "gamemode"
         | "gm" | "tp" | "teleport" | "data" => {
@@ -401,13 +414,6 @@ fn private_message(argument: &str, ctx: &CommandContext<'_>) -> CommandOutcome {
         target: exact.unwrap_or(first).clone(),
         message: message.into(),
     })
-}
-
-fn weather(argument: &str) -> CommandOutcome {
-    match argument.split_whitespace().next() {
-        Some("clear") | Some("rain") | Some("thunder") => CommandOutcome::info("Погода изменена"),
-        _ => CommandOutcome::error("Использование: /weather <clear|rain|thunder>"),
-    }
 }
 
 fn scoreboard(argument: &str) -> CommandOutcome {
@@ -713,6 +719,7 @@ mod tests {
             "clear",
             "give @s bread",
             "difficulty hard",
+            "weather thunder 1t",
             "data get entity @s",
         ];
         for command in actions {
@@ -734,6 +741,7 @@ mod tests {
             "kill unknown",
             "data get entity @s Other",
             "tp 30000001 0 0",
+            "weather rain 0t",
         ] {
             assert!(execute(command, &context).effects.is_empty(), "{command}");
         }

@@ -135,7 +135,7 @@
     "console": "Standart giriş üzerinden sunucu konsolu komutları",
     "minecarts": "Oluşturulan vagonların kaydı, yığınlarla birlikte oyuna eklenmesi ve bellekten çıkarılması",
     "simulation": "Varlık fiziği, ganimet tablolarının işlenmesi ve oynanış simülasyonu",
-    "weather": "Hava durumu",
+    "weather": "/weather: yağmur, fırtına, zamanlayıcılar ve kayıt. Yıldırım düşmesi ve kar birikmesi henüz yok",
     "death": "Ölüm, envanterdeki eşyaların düşmesi ve yeniden doğma"
   },
   "mobile": {

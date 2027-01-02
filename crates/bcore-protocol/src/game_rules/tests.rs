@@ -15,6 +15,40 @@ use crate::world_state::World;
 
 mod storage;
 
+#[test]
+fn weather_feedback_reaches_only_the_sender_and_other_operators_when_enabled() {
+    for version in VERSIONS {
+        let server = ServerState::with_world(World::in_memory_version(73, version));
+        let sender = server.join("Builder", [1; 16]);
+        let admin = server.join("Admin", [2; 16]);
+        let guest = server.join("Guest", [3; 16]);
+        server.add_op("Builder");
+        server.add_op("Admin");
+        for enabled in [true, false] {
+            let args = format!("send_command_feedback {enabled}");
+            server.apply_rule(None, RuleCommand::parse(&args).unwrap());
+            for player in [&sender, &admin, &guest] {
+                player.outbox.drain();
+            }
+            let weather = WeatherCommand::parse("rain 2d").unwrap();
+            server.apply_weather(Some(sender.id), weather);
+            assert!(guest.outbox.is_empty());
+            if enabled {
+                assert_eq!(
+                    sender.outbox.drain(),
+                    command::weather_packet(weather.key())
+                );
+                assert_eq!(
+                    admin.outbox.drain(),
+                    command::weather_notice("Builder", weather.key())
+                );
+            } else {
+                assert!(sender.outbox.is_empty() && admin.outbox.is_empty());
+            }
+        }
+    }
+}
+
 pub(crate) const VERSIONS: [ChunkStoreVersion; 2] =
     [ChunkStoreVersion::V26_2, ChunkStoreVersion::V26_3];
 

@@ -68,6 +68,58 @@ fn both_native_tag_sets_round_trip_with_strict_identity_and_clock_types() {
 }
 
 #[test]
+fn weather_restarts_match_java_and_older_files_default_to_clear() {
+    let fixture: serde_json::Value =
+        serde_json::from_slice(include_bytes!("../../../data/weather_26_3.json")).unwrap();
+    for version in VERSIONS {
+        let decode = |bytes: &[u8]| SettingsSnapshot::decode(bytes, version, SEED);
+        let bytes = custom().encode(version, SEED).unwrap();
+        let mut root = file::read(bytes.as_slice()).unwrap();
+        root.compound_mut()
+            .unwrap()
+            .get_mut("bcore")
+            .unwrap()
+            .compound_mut()
+            .unwrap()
+            .remove("weather");
+        assert_eq!(decode(&file::encode(&root).unwrap()).unwrap(), custom());
+        for row in fixture["rules"]["restarts"].as_array().unwrap() {
+            let mut snapshot = custom();
+            let weather = &mut snapshot.weather;
+            weather.rain = 75;
+            weather.thunder = 75;
+            weather.raining = row[3].as_bool().unwrap();
+            weather.thundering = row[4].as_bool().unwrap();
+            weather.rain_level = 0.4;
+            weather.thunder_level = 0.6;
+            weather.rng = Some((1 << 48) - 1);
+            let saved = decode(&snapshot.encode(version, SEED).unwrap())
+                .unwrap()
+                .weather;
+            assert_eq!(saved.rng, snapshot.weather.rng);
+            assert_eq!(
+                serde_json::json!([
+                    saved.clear,
+                    saved.rain,
+                    saved.thunder,
+                    saved.raining,
+                    saved.thundering,
+                    saved.rain_level.to_bits(),
+                    saved.thunder_level.to_bits()
+                ]),
+                *row
+            );
+        }
+        let mut invalid = custom();
+        invalid.weather.rng = Some(1 << 48);
+        assert!(decode(&invalid.encode(version, SEED).unwrap()).is_err());
+        invalid.weather.rng = None;
+        invalid.weather.thunder = -1;
+        assert!(decode(&invalid.encode(version, SEED).unwrap()).is_err());
+    }
+}
+
+#[test]
 fn admission_and_saving_reject_invalid_settings_without_replacing_them() {
     for version in VERSIONS {
         let dir = Scratch::new(version);

@@ -135,7 +135,7 @@
     "console": "Serverkonsole über stdin",
     "minecarts": "Generierte Loren speichern und beim Laden und Entladen von Chunks synchronisieren",
     "simulation": "Objektphysik, Beutetabellen auswerten und Spielabläufe simulieren",
-    "weather": "Wetter",
+    "weather": "/weather: Regen, Gewitter, Timer und Speicherung. Blitzeinschläge und Schneedecken fehlen noch",
     "death": "Tod, Inventarverlust und Wiedereinstieg"
   },
   "mobile": {

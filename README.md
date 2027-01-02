@@ -334,7 +334,10 @@ plain system messages to one online player and echo them to the sender.
 Operators can query `/gamerule keep_inventory` or set `/gamerule keep_inventory true`.
 Both versions accept all 58 built-in rule names, with or without `minecraft:`.
 `/gamerule advance_time false` freezes both day clocks; `/time set midnight`
-still changes the Overworld clock. Rules, difficulty and time persist in
+still changes the Overworld clock. Use `/weather rain 30s`, `/weather thunder 1d`
+or `/weather clear`. `/gamerule advance_weather false` pauses weather timers
+while rain and thunder still fade in or out. See the [gameplay tracker](https://hvhbigname.github.io/BCore/#branch-gameplay)
+for current limits. Rules, difficulty, weather and time persist in
 `bcore-game-rules.dat` under the world root. Only [the listed mechanics](docs/migration-26.3-2026-11-09.md#game-rules)
 currently use the stored values.
 

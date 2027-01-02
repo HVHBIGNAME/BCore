@@ -91,12 +91,34 @@ impl Reply {
         body.extend(2_i32.to_be_bytes());
         write_nbt_string(self.rule.name(), &mut body);
         write_nbt_string(&self.text(), &mut body);
-        body.push(TAG_STRING);
-        write_nbt_string("translate", &mut body);
-        write_nbt_string(self.key, &mut body);
-        body.extend([TAG_END, 0]);
-        let mut packet = Vec::new();
-        crate::packet::write_packet(&mut packet, crate::chat::CB_SYSTEM_CHAT, &body);
-        packet
+        translated(body, self.key)
     }
+}
+
+pub(super) fn weather_packet(key: &str) -> Vec<u8> {
+    translated(vec![TAG_COMPOUND], key)
+}
+
+pub(super) fn weather_notice(name: &str, key: &str) -> Vec<u8> {
+    let mut body = vec![TAG_COMPOUND, TAG_LIST];
+    write_nbt_string("with", &mut body);
+    body.push(TAG_COMPOUND);
+    body.extend(2_i32.to_be_bytes());
+    for (field, value) in [("text", name), ("translate", key)] {
+        body.push(TAG_STRING);
+        write_nbt_string(field, &mut body);
+        write_nbt_string(value, &mut body);
+        body.push(TAG_END);
+    }
+    translated(body, "chat.type.admin")
+}
+
+fn translated(mut body: Vec<u8>, key: &str) -> Vec<u8> {
+    body.push(TAG_STRING);
+    write_nbt_string("translate", &mut body);
+    write_nbt_string(key, &mut body);
+    body.extend([TAG_END, 0]);
+    let mut packet = Vec::new();
+    crate::packet::write_packet(&mut packet, crate::chat::CB_SYSTEM_CHAT, &body);
+    packet
 }

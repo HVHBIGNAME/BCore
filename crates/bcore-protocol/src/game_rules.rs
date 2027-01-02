@@ -5,9 +5,11 @@ mod persistence;
 mod runtime;
 #[cfg(test)]
 pub(crate) mod tests;
+mod weather;
 
 pub use command::RuleCommand;
 pub(crate) use runtime::{LiveSettings, LoginRules, SettingsSnapshot};
+pub use weather::WeatherCommand;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Spec {

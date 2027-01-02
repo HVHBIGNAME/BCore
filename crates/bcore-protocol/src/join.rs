@@ -755,6 +755,11 @@ fn apply_effect(
         Effect::GameRule(rule) => {
             actions.submit(server, handle, GameAction::World(WorldCommand::Rule(*rule)))
         }
+        Effect::Weather(weather) => actions.submit(
+            server,
+            handle,
+            GameAction::World(WorldCommand::Weather(*weather)),
+        ),
         Effect::Difficulty(mode) => actions.submit(
             server,
             handle,

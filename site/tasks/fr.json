@@ -135,7 +135,7 @@
     "console": "Console du serveur via stdin",
     "minecarts": "Sauvegarde des wagonnets générés et synchronisation au chargement et au déchargement des tronçons",
     "simulation": "Physique des entités, tirage du butin et simulation du jeu",
-    "weather": "Météo",
+    "weather": "/weather : pluie, orages, minuteries et sauvegarde. La foudre et l’accumulation de neige restent à ajouter",
     "death": "Mort, chute des objets de l’inventaire et réapparition"
   },
   "mobile": {

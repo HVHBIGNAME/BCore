@@ -67,6 +67,7 @@ fn execute_line(server: &SharedServer, line: &str) {
             }
             Effect::Difficulty(mode) => queue(server, WorldCommand::Difficulty(*mode)),
             Effect::GameRule(rule) => queue(server, WorldCommand::Rule(*rule)),
+            Effect::Weather(weather) => queue(server, WorldCommand::Weather(*weather)),
             Effect::BanList(page) => {
                 println!("[BCore] {}", server.ban_page(*page).unwrap_or_else(|e| e))
             }

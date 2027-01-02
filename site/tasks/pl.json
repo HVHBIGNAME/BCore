@@ -135,7 +135,7 @@
     "console": "Konsola serwera ze standardowym wejściem",
     "minecarts": "Zapis wygenerowanych wagoników i synchronizacja przy wczytywaniu i zwalnianiu chunków",
     "simulation": "Fizyka bytów, generowanie zawartości z tabel łupów i symulacja rozgrywki",
-    "weather": "Pogoda",
+    "weather": "/weather: deszcz, burze, liczniki czasu i zapis. Brakuje uderzeń piorunów i gromadzenia się śniegu",
     "death": "Śmierć, utrata ekwipunku i odrodzenie"
   },
   "mobile": {

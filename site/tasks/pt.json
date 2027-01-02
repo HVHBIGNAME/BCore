@@ -135,7 +135,7 @@
     "console": "Console do servidor via stdin",
     "minecarts": "Salvamento de carrinhos gerados e sincronização ao carregar e descarregar chunks",
     "simulation": "Física de entidades, geração de saque e simulação do jogo",
-    "weather": "Clima",
+    "weather": "/weather: chuva, tempestades, temporizadores e salvamento. Faltam raios e acúmulo de neve",
     "death": "Morte, queda dos itens do inventário e renascimento"
   },
   "mobile": {

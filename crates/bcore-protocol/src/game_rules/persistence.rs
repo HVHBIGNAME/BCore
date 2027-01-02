@@ -4,6 +4,7 @@ use std::io;
 
 use bcore_worldgen::structure::template::Nbt;
 
+use super::weather::Weather;
 use super::{Rule, SettingsSnapshot, Spec, Values};
 use crate::chunk_store::ChunkStoreVersion;
 use crate::gameplay::{Difficulty, WorldClock};
@@ -47,6 +48,50 @@ impl Values {
     }
 }
 
+impl Weather {
+    fn tag(&self) -> Nbt {
+        Nbt::Compound(Fields::from([
+            ("clearWeatherTime".into(), Nbt::Int(self.clear)),
+            ("rainTime".into(), Nbt::Int(self.rain)),
+            ("thunderTime".into(), Nbt::Int(self.thunder)),
+            ("raining".into(), Nbt::Byte(self.raining.into())),
+            ("thundering".into(), Nbt::Byte(self.thundering.into())),
+            ("rng".into(), Nbt::Long(self.rng.map_or(-1, |s| s as i64))),
+        ]))
+    }
+
+    fn read(tag: &Nbt) -> io::Result<Self> {
+        let fields = tag
+            .compound()
+            .map_err(|_| invalid("expected weather compound"))?;
+        let timer = |name| {
+            let value = fields.int(name)?;
+            if value < 0 {
+                return Err(invalid("negative weather timer"));
+            }
+            Ok(value)
+        };
+        let raining = fields.boolean("raining")?;
+        let thundering = fields.boolean("thundering")?;
+        let rng = match fields.long("rng")? {
+            -1 => None,
+            n if (0..1_i64 << 48).contains(&n) => Some(n as u64),
+            _ => return Err(invalid("invalid weather RNG state")),
+        };
+        // Java reconstructs strengths from the flags on world load.
+        Ok(Self {
+            clear: timer("clearWeatherTime")?,
+            rain: timer("rainTime")?,
+            thunder: timer("thunderTime")?,
+            raining,
+            thundering,
+            rng,
+            rain_level: u8::from(raining) as f32,
+            thunder_level: u8::from(raining && thundering) as f32,
+        })
+    }
+}
+
 impl SettingsSnapshot {
     fn extension(&self, version: ChunkStoreVersion, seed: i64) -> Fields {
         let mut fields = identity(version, seed);
@@ -58,6 +103,7 @@ impl SettingsSnapshot {
             ),
             ("end_time".into(), Nbt::Long(self.clock.end_time)),
             ("difficulty".into(), Nbt::Byte(self.difficulty as i8)),
+            ("weather".into(), self.weather.tag()),
         ]);
         fields
     }
@@ -95,14 +141,21 @@ impl SettingsSnapshot {
             _ => return Err(invalid("invalid world difficulty")),
         };
         let snapshot = Self {
+            weather: extra
+                .get("weather")
+                .map(Weather::read)
+                .transpose()?
+                .unwrap_or_default(),
             clock,
             difficulty,
             values: Values::read(root.required("data")?)?,
             ..Self::default()
         };
-        if !(0..=clock.game_time).contains(&clock.end_time)
-            || *extra != snapshot.extension(version, seed)
-        {
+        let mut expected = snapshot.extension(version, seed);
+        if !extra.contains_key("weather") {
+            expected.remove("weather");
+        }
+        if !(0..=clock.game_time).contains(&clock.end_time) || *extra != expected {
             return Err(invalid("invalid clock or game rules world mismatch"));
         }
         Ok(snapshot)
